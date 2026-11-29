@@ -78,7 +78,6 @@
     <string name="bad_config_reason_unknown_attribute">Unbekanntes Attribut</string>
     <string name="bad_config_reason_unknown_section">Unbekannter Abschnitt</string>
     <string name="bad_config_reason_value_out_of_range">Wert ist außerhalb des gültigen Bereichs</string>
-    <string name="bad_extension_error">Dateiendung muss .conf oder .zip sein</string>
     <string name="error_no_qr_found">Es wurde kein QR-Code im Bild gefunden</string>
     <string name="error_qr_checksum">Die QR-Code Prüfsummenkontrolle ist fehlgeschlagen</string>
     <string name="cancel">Abbrechen</string>
@@ -89,11 +88,8 @@
     <string name="config_rename_error">Konfigurationsdatei „%s “ kann nicht umbenannt werden</string>
     <string name="config_save_error">Konfiguration für „%1$s“ kann nicht gespeichert werden: %2$s</string>
     <string name="config_save_success">Konfiguration für „%s ” erfolgreich gespeichert</string>
-    <string name="create_activity_title">RouteVPN-Tunnel erstellen</string>
     <string name="create_bin_dir_error">Lokales Anwendungsverzeichnis kann nicht erstellt werden</string>
     <string name="create_downloads_file_error">Datei kann im Download-Verzeichnis nicht erstellt werden</string>
-    <string name="create_empty">Neu erstellen</string>
-    <string name="create_from_file">Aus Datei oder Archiv importieren</string>
     <string name="create_from_qr_code">Von QR-Code scannen</string>
     <string name="create_output_dir_error">Konnte das Ausgabeverzeichnis nicht erstellen</string>
     <string name="create_temp_dir_error">Lokales temporäres Verzeichnis kann nicht erstellt werden</string>
@@ -103,10 +99,6 @@
     <string name="dark_theme_summary_on">Dunkles (Nacht) Design in Verwendung</string>
     <string name="dark_theme_title">Dunkles Design verwenden</string>
     <string name="delete">Entfernen</string>
-    <string name="tv_delete">Wählen Sie den zu löschenden Tunnel aus</string>
-    <string name="tv_select_a_storage_drive">Wählen Sie ein Speicherlaufwerk</string>
-    <string name="tv_no_file_picker">Bitte installieren Sie ein Dateiverwaltungsprogramm, um Dateien zu durchsuchen</string>
-    <string name="tv_add_tunnel_get_started">Fügen Sie einen Tunnel hinzu, um loszulegen</string>
     <string name="disable_config_export_title">Deaktivieren Sie den Konfigurationsexport</string>
     <string name="disable_config_export_description">Durch Deaktivieren des Konfigurationsexports werden private Schlüssel weniger zugänglich</string>
     <string name="dns_servers">Nameserver</string>
@@ -126,7 +118,6 @@
     <string name="hint_optional">(optional)</string>
     <string name="hint_optional_discouraged">(optional, nicht empfohlen)</string>
     <string name="hint_random">(zufällig)</string>
-    <string name="illegal_filename_error">Ungültiger Dateiname „%s“</string>
     <string name="import_error">Kann Tunnel nicht importieren: %s</string>
     <string name="import_from_qr_code">Tunnel aus QR-Code importieren</string>
     <string name="import_success">„%s” importiert</string>
@@ -164,7 +155,6 @@
     <string name="multiple_tunnels_title">Erlaube mehrere gleichzeitige Tunnel</string>
     <string name="name">Name</string>
     <string name="no_config_error">Es wurde versucht, einen Tunnel ohne Konfiguration zu starten</string>
-    <string name="no_configs_error">Keine Konfigurationen gefunden</string>
     <string name="no_tunnels_error">Keine Tunnel vorhanden</string>
     <string name="parse_error_generic">String (Zeichenkette)</string>
     <string name="parse_error_inet_address">IP-Adresse</string>

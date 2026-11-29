@@ -5,7 +5,7 @@
 #
 #   tests        :ui:connectedDebugAndroidTest (instrumented smoke tests)
 #   screenshots  install the debug APK, start the app and save real screenshots of the start page,
-#                the "add tunnel" sheet and the tunnel editor to $SHOT_DIR (default build/screenshots)
+#                the "add tunnel" sheet and the QR code scanner to $SHOT_DIR (default build/screenshots)
 #
 # Uses only adb, uiautomator and python3; no extra dependencies.
 set -euo pipefail
@@ -61,8 +61,8 @@ take_screenshots() {
   # The next screens are best effort: a missing element must not fail the run.
   if tap_node resource-id create_fab; then
     sleep 2; shot 02-add-tunnel-sheet
-    if tap_node text "Create from scratch"; then
-      sleep 3; shot 03-create-tunnel
+    if tap_node text "Scan from QR code"; then
+      sleep 3; shot 03-scan-qr-code   # camera permission prompt or the scanner
     fi
   fi
   rm -f "${OUT}/window.xml"

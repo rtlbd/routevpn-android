@@ -78,7 +78,6 @@
     <string name="bad_config_reason_unknown_attribute">Atribut desconegut</string>
     <string name="bad_config_reason_unknown_section">Secció desconeguda</string>
     <string name="bad_config_reason_value_out_of_range">Valor fora de rang</string>
-    <string name="bad_extension_error">El fitxer ha de ser .conf o .zip</string>
     <string name="cancel">Cancel·la</string>
     <string name="config_delete_error">No es pot esborrar fitxer de configuració %s</string>
     <string name="config_exists_error">Configuració per \"%s\" ja existeix</string>
@@ -87,11 +86,8 @@
     <string name="config_rename_error">No es pot cambiar el nom del fitxer de configuració \"%s\"</string>
     <string name="config_save_error">No es pot guardar la configuraxió per \"%1$s\": %2$s</string>
     <string name="config_save_success">La configuració per \"%s\" s\'ha guadat correctament</string>
-    <string name="create_activity_title">Crear túnel RouteVPN</string>
     <string name="create_bin_dir_error">No s\'ha pogut crear la carpeta local pels binaris</string>
     <string name="create_downloads_file_error">No es pot crear arxiu en la carpeta de descàrregues</string>
-    <string name="create_empty">Crea des de zero</string>
-    <string name="create_from_file">Importa des de fitxer o arxiu</string>
     <string name="create_from_qr_code">Escaneja codi QR</string>
     <string name="create_output_dir_error">Incapaç de crear directori de sortida</string>
     <string name="create_temp_dir_error">No s’ha pogut crear el directori local temporal</string>
@@ -101,10 +97,6 @@
     <string name="dark_theme_summary_on">Actualment fent servir el tema fosc (nit)</string>
     <string name="dark_theme_title">Utilitza tema fosc</string>
     <string name="delete">Elimina</string>
-    <string name="tv_delete">Slecciona túnel a esborrar</string>
-    <string name="tv_select_a_storage_drive">Seleccioneu un disc d\'emmagatzematge</string>
-    <string name="tv_no_file_picker">Si us plau, instsleu un gestor de fitxers per navegar pels arxius</string>
-    <string name="tv_add_tunnel_get_started">Afegeix un túnel per començar</string>
     <string name="disable_config_export_title">Desactiva l\'exportació de configuracions</string>
     <string name="disable_config_export_description">Desactivar l\'exportacio de configuracions fa que les claus privades siguin menys accessibles</string>
     <string name="dns_servers">Servidors DNS</string>
@@ -122,7 +114,6 @@
     <string name="hint_optional">(opcional)</string>
     <string name="hint_optional_discouraged">(opcional, no recomanat)</string>
     <string name="hint_random">(aleatori)</string>
-    <string name="illegal_filename_error">Nom de fitxer no vàlid \"%s\"</string>
     <string name="import_error">No s\'ha pogut importar el túnel: %s</string>
     <string name="import_from_qr_code">Importa túnel desde codi QR</string>
     <string name="import_success">Importat “%s”</string>
@@ -156,7 +147,6 @@
     <string name="multiple_tunnels_title">Permet múltiples túnels simultanis</string>
     <string name="name">Nom</string>
     <string name="no_config_error">Intentant activar un túnel que no té configuració</string>
-    <string name="no_configs_error">No s\'ha trobat cap configuració</string>
     <string name="no_tunnels_error">No existeixen túnels</string>
     <string name="parse_error_inet_address">Adreça IP</string>
     <string name="parse_error_inet_endpoint">extrem</string>

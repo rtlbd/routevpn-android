@@ -91,7 +91,6 @@
     <string name="bad_config_reason_unknown_attribute">Atribuit necunoscut</string>
     <string name="bad_config_reason_unknown_section">Secțiune necunoscută</string>
     <string name="bad_config_reason_value_out_of_range">Valoare în afara intervalului</string>
-    <string name="bad_extension_error">Fișierul trebuie să fie .conf sau .zip</string>
     <string name="error_no_qr_found">Codul QR nu a fost găsit în imagine</string>
     <string name="error_qr_checksum">Nu a putut fi efectuată verificarea sumei de control pentru codul QR</string>
     <string name="cancel">Anulare</string>
@@ -102,11 +101,8 @@
     <string name="config_rename_error">Fișierul de configurare „%s” nu poate fi redenumit</string>
     <string name="config_save_error">Nu poate fi salvată configurația pentru „%1$s”: %2$s</string>
     <string name="config_save_success">Configurația pentru „%s” a fost salvată</string>
-    <string name="create_activity_title">Creare tunel RouteVPN</string>
     <string name="create_bin_dir_error">Nu se poate crea directorul binar local</string>
     <string name="create_downloads_file_error">Fișierul nu poate fi creat în directorul pentru descărcări</string>
-    <string name="create_empty">Creare de la zero</string>
-    <string name="create_from_file">Importare din fișier sau arhivă</string>
     <string name="create_from_qr_code">Scanare din cod QR</string>
     <string name="create_output_dir_error">Nu se poate crea directorul de ieșire</string>
     <string name="create_temp_dir_error">Nu se poate crea directorul temporar local</string>
@@ -116,10 +112,6 @@
     <string name="dark_theme_summary_on">În prezent este utilizată tema întunecată (noapte)</string>
     <string name="dark_theme_title">Utilizare temă întunecată</string>
     <string name="delete">Ștergere</string>
-    <string name="tv_delete">Selectează tunelul de șters</string>
-    <string name="tv_select_a_storage_drive">Selectează o unitate de stocare</string>
-    <string name="tv_no_file_picker">Instalează un serviciu de administrare a fișierelor pentru a căuta fișiere</string>
-    <string name="tv_add_tunnel_get_started">Adaugă un tunel pentru a începe</string>
     <string name="disable_config_export_title">Dezactivează exportarea configurației</string>
     <string name="disable_config_export_description">Dezactivarea exportării configurației face mai puțin accesibile cheile private</string>
     <string name="dns_servers">Servere DNS</string>
@@ -139,7 +131,6 @@
     <string name="hint_optional">(opțională)</string>
     <string name="hint_optional_discouraged">(opțională, nerecomandată)</string>
     <string name="hint_random">(aleatorie)</string>
-    <string name="illegal_filename_error">Nume nepermis de fișier „%s”</string>
     <string name="import_error">Tunelul nu poate fi importat: %s</string>
     <string name="import_from_qr_code">Importare tunel din cod QR</string>
     <string name="import_success">„%s” importat</string>
@@ -177,7 +168,6 @@
     <string name="multiple_tunnels_title">Permite mai multe tuneluri simultane</string>
     <string name="name">Nume</string>
     <string name="no_config_error">Se încearcă pornirea unui tunel fără configurație</string>
-    <string name="no_configs_error">Nu au fost găsite configurații</string>
     <string name="no_tunnels_error">Nu există tuneluri</string>
     <string name="parse_error_generic">șir</string>
     <string name="parse_error_inet_address">Adresă IP</string>

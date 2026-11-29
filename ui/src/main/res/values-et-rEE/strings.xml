@@ -78,7 +78,6 @@
     <string name="bad_config_reason_unknown_attribute">Tundmatu atribuut</string>
     <string name="bad_config_reason_unknown_section">Tundmatu sektsioon</string>
     <string name="bad_config_reason_value_out_of_range">Väärtus lubatud vahemikust väljas</string>
-    <string name="bad_extension_error">Faililaiend peab olema .conf või .zip</string>
     <string name="error_no_qr_found">QR-koodi ei leitud pildilt</string>
     <string name="error_qr_checksum">QR-koodi kontrollsumma verifitseerimine ebaõnnestus</string>
     <string name="cancel">Tühista</string>
@@ -89,11 +88,8 @@
     <string name="config_rename_error">Seadistusfaili \"%s\" ümbernimetamine ebaõnnestus</string>
     <string name="config_save_error">\"%1$s\" seadistuse salvestamine ebaõnnestus: %2$s</string>
     <string name="config_save_success">\"%s\" seadistus salvestatud</string>
-    <string name="create_activity_title">Loo RouteVPN tunnel</string>
     <string name="create_bin_dir_error">Lokaalse programmfaili kataloogi tekitamine ebaõnnestus</string>
     <string name="create_downloads_file_error">Faili loomine allalaadimiste kataloogis ebaõnnestus</string>
-    <string name="create_empty">Sisesta käsitsi</string>
-    <string name="create_from_file">Impordi failist või arhiivist</string>
     <string name="create_from_qr_code">Skaneeri QR-koodist</string>
     <string name="create_output_dir_error">Väljundkataloogi tekitamine ebaõnnestus</string>
     <string name="create_temp_dir_error">Ajutise kataloogi tekitamine ebaõnnestus</string>
@@ -103,10 +99,6 @@
     <string name="dark_theme_summary_on">Hetkel kasutusel tume (öine) teema</string>
     <string name="dark_theme_title">Kasuta tumedat teemat</string>
     <string name="delete">Kustuta</string>
-    <string name="tv_delete">Vali tunnel, mida kustutada</string>
-    <string name="tv_select_a_storage_drive">Vali salvestusseade</string>
-    <string name="tv_no_file_picker">Failide vaatamiseks paigalda failide haldusvahend</string>
-    <string name="tv_add_tunnel_get_started">Alustamiseks lisa uus tunnel</string>
     <string name="disable_config_export_title">Keela seadistuste eksportimine</string>
     <string name="disable_config_export_description">Seadistuste eksportimise keelamine teeb privaatvõtmetele ligipääsu keerulisemaks</string>
     <string name="dns_servers">DNS-serverid</string>
@@ -126,7 +118,6 @@
     <string name="hint_optional">(valikuline)</string>
     <string name="hint_optional_discouraged">(valikuline, mittesoovituslik)</string>
     <string name="hint_random">(juhuslik)</string>
-    <string name="illegal_filename_error">Lubamatu failinimi \"%s\"</string>
     <string name="import_error">Tunneli importimine ebaõnnestus: %s</string>
     <string name="import_from_qr_code">Impordi tunnel QR-koodist</string>
     <string name="import_success">Imporditud \"%s\"</string>
@@ -164,7 +155,6 @@
     <string name="multiple_tunnels_title">Luba mitu samaaegset tunnelit</string>
     <string name="name">Nimi</string>
     <string name="no_config_error">Üritan käivitada tunnelit ilma konfiguratsioonita</string>
-    <string name="no_configs_error">Seadistusi ei leitud</string>
     <string name="no_tunnels_error">Tunneleid ei ole</string>
     <string name="parse_error_generic">string</string>
     <string name="parse_error_inet_address">IP-aadress</string>

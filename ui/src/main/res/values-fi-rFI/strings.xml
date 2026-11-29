@@ -30,16 +30,13 @@
     <string name="bad_config_reason_unknown_attribute">Tuntematon määrite</string>
     <string name="bad_config_reason_unknown_section">Tuntematon osio</string>
     <string name="bad_config_reason_value_out_of_range">Arvo alueen ulkopuolella</string>
-    <string name="bad_extension_error">Tiedoston on oltava .conf tai .zip</string>
     <string name="cancel">Peruuta</string>
     <string name="config_delete_error">Asetustiedostoa %s ei voi poistaa</string>
     <string name="config_not_found_error">Asetustiedostoa “%s” ei löydy</string>
     <string name="config_rename_error">Asetustiedostoa \"%s\" ei voi nimetä uudelleen</string>
     <string name="config_save_success">Asetustiedosto \"%s\" tallennettu onnistuneesti</string>
-    <string name="create_activity_title">Luo RouteVPN Tunnel</string>
     <string name="dark_theme_title">Käytä tummaa teemaa</string>
     <string name="delete">Poista</string>
-    <string name="tv_delete">Valitse poistettava tunneli</string>
     <string name="dns_servers">DNS palvelimet</string>
     <string name="dns_search_domains">Hakudomaini</string>
     <string name="edit">Muokkaa</string>
@@ -52,7 +49,6 @@
     <string name="hint_optional">(valinnainen)</string>
     <string name="hint_optional_discouraged">(valinnainen, ei suositeltava)</string>
     <string name="hint_random">(satunnainen)</string>
-    <string name="illegal_filename_error">Virheellinen tiedostonimi “%s”</string>
     <string name="import_error">Tunnelia \"%s\" ei voitu tuoda</string>
     <string name="import_from_qr_code">Tuo tunneli QR-koodista</string>
     <string name="import_success">Tuotu ”%s”</string>
@@ -66,7 +62,6 @@
     <string name="module_installer_error">Jokin meni pieleen. Yritä uudelleen</string>
     <string name="mtu">MTU</string>
     <string name="name">Nimi</string>
-    <string name="no_configs_error">Asetuksia ei löydy</string>
     <string name="no_tunnels_error">Tunneleita ei ole</string>
     <string name="parse_error_generic">merkkijono</string>
     <string name="parse_error_inet_address">IP-osoite</string>

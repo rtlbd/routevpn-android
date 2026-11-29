@@ -104,7 +104,6 @@
     <string name="bad_config_reason_unknown_attribute">Невідомий атрибут</string>
     <string name="bad_config_reason_unknown_section">Невідома секція</string>
     <string name="bad_config_reason_value_out_of_range">Значення поза діапазоном</string>
-    <string name="bad_extension_error">Файл повинен мати розширення .conf або .zip</string>
     <string name="error_no_qr_found">QR-код не знайдено на зображенні</string>
     <string name="error_qr_checksum">Не вдалося перевірити контрольну суму QR-коду</string>
     <string name="cancel">Скасувати</string>
@@ -115,11 +114,8 @@
     <string name="config_rename_error">Не вдалося перейменувати файл конфігурації \"%s\"</string>
     <string name="config_save_error">Не вдалося зберегти конфігурацію для \"%1$s\": %2$s</string>
     <string name="config_save_success">Конфігурацію успішно збережено для \"%s\"</string>
-    <string name="create_activity_title">Створити тунель RouteVPN</string>
     <string name="create_bin_dir_error">Не вдалося створити локальну бінарну теку</string>
     <string name="create_downloads_file_error">Не вдалося створити файл в папці завантажень</string>
-    <string name="create_empty">Створити з нуля</string>
-    <string name="create_from_file">Імпортувати з файлу або архіву</string>
     <string name="create_from_qr_code">Сканувати з QR-коду</string>
     <string name="create_output_dir_error">Неможливо створити вихідний каталог</string>
     <string name="create_temp_dir_error">Не вдалося створити локальну тимчасову папку</string>
@@ -129,10 +125,6 @@
     <string name="dark_theme_summary_on">Зараз використовується темна (нічна) тема</string>
     <string name="dark_theme_title">Використовувати темну тему</string>
     <string name="delete">Видалити</string>
-    <string name="tv_delete">Оберіть тунель для видалення</string>
-    <string name="tv_select_a_storage_drive">Виберіть диск зберігання</string>
-    <string name="tv_no_file_picker">Будь ласка, встановіть провідник для перегляду файлів</string>
-    <string name="tv_add_tunnel_get_started">Додайте тунель, щоб почати</string>
     <string name="disable_config_export_title">Вимкнути експорт конфігурації</string>
     <string name="disable_config_export_description">Вимкнення експорту налаштувань робить приватні ключі менш доступними</string>
     <string name="dns_servers">DNS-сервери</string>
@@ -152,7 +144,6 @@
     <string name="hint_optional">(необов\'язково)</string>
     <string name="hint_optional_discouraged">(необов\'язково, не рекомендується)</string>
     <string name="hint_random">(випадковий)</string>
-    <string name="illegal_filename_error">Некоректна назва файлу“%s”</string>
     <string name="import_error">Не вдалося імпортувати тунель: %s</string>
     <string name="import_from_qr_code">Імпортувати тунель з QR-коду</string>
     <string name="import_success">Імпортовано “%s”</string>
@@ -190,7 +181,6 @@
     <string name="multiple_tunnels_title">Дозволити кілька одночасних тунелів</string>
     <string name="name">Назва</string>
     <string name="no_config_error">Спроба підняти тунель без конфігурації</string>
-    <string name="no_configs_error">Немає конфігурацій</string>
     <string name="no_tunnels_error">Немає тунелів</string>
     <string name="parse_error_generic">рядок</string>
     <string name="parse_error_inet_address">ІР-адреса</string>

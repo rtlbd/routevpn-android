@@ -75,7 +75,6 @@
     <string name="bad_config_reason_unknown_attribute">अज्ञात एट्रिब्यूट</string>
     <string name="bad_config_reason_unknown_section">अज्ञात एट्रिब्यूट </string>
     <string name="bad_config_reason_value_out_of_range">मूल्य सीमा से बाहर</string>
-    <string name="bad_extension_error">फ़ाइल .conf या .zip होनी चाहिए</string>
     <string name="error_no_qr_found">छवि में क्यूआर कोड नहीं मिला</string>
     <string name="cancel">रद्द</string>
     <string name="config_delete_error">कॉन्फ़िगरेशन फ़ाइल %s को नहीं हटा सकता</string>
@@ -85,11 +84,8 @@
     <string name="config_rename_error">कॉन्फ़िगरेशन फ़ाइल “%s” का नाम नहीं बदल सकता</string>
     <string name="config_save_error">“%1$s” के लिए कॉन्फ़िगरेशन को नहीं बचा सकता: %2$s</string>
     <string name="config_save_success">“%s” के लिए सफलतापूर्वक सहेजा गया कॉन्फ़िगरेशन</string>
-    <string name="create_activity_title">वायरगार्ड टनल बनाएं</string>
     <string name="create_bin_dir_error">स्थानीय बाइनरी निर्देशिका नहीं बना सकते</string>
     <string name="create_downloads_file_error">डाउनलोड निर्देशिका में फ़ाइल नहीं बना सकते</string>
-    <string name="create_empty">शुरू से बनाएँ</string>
-    <string name="create_from_file">फ़ाइल या संग्रह से आयात करें</string>
     <string name="create_from_qr_code">QR कोड स्कैन करें</string>
     <string name="create_output_dir_error">आउटपुट निर्देशिका नहीं बना सकता</string>
     <string name="create_temp_dir_error">स्थानीय अस्थायी निर्देशिका नहीं बना सकते</string>
@@ -113,7 +109,6 @@
     <string name="hint_optional">(ऐच्छिक)</string>
     <string name="hint_optional_discouraged">(वैकल्पिक, अनुशंसित नहीं)</string>
     <string name="hint_random">(क्रमरहित)</string>
-    <string name="illegal_filename_error">अवैध फ़ाइल नाम “%s”</string>
     <string name="import_error">टनल को आयात करने में असमर्थ: %s</string>
     <string name="import_from_qr_code">क्यूआर कोड से टनल को आयात करें</string>
     <string name="import_success">आयातित “%s”</string>
@@ -149,7 +144,6 @@
     <string name="multiple_tunnels_title">एक साथ कई टनलस को अनुमति दें</string>
     <string name="name">नाम</string>
     <string name="no_config_error">बिना किसी कॉन्फ़िगरेशन के एक टनल को लाने की कोशिश करना</string>
-    <string name="no_configs_error">कोई कॉन्फ़िगरेशन नहीं मिला</string>
     <string name="no_tunnels_error">कोई टनल मौजूद नहीं है</string>
     <string name="parse_error_generic">पाठ</string>
     <string name="parse_error_inet_address">आईपी पता</string>

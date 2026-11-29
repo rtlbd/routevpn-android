@@ -78,7 +78,6 @@
     <string name="bad_config_reason_unknown_attribute">Atributo desconocido</string>
     <string name="bad_config_reason_unknown_section">Sección desconocida</string>
     <string name="bad_config_reason_value_out_of_range">Valor fuera de rango</string>
-    <string name="bad_extension_error">El archivo debe ser .conf o .zip</string>
     <string name="error_no_qr_found">Código QR no encontrado en la imagen</string>
     <string name="error_qr_checksum">Falló la verificación de la suma de comprobación del código QR</string>
     <string name="cancel">Cancelar</string>
@@ -89,11 +88,8 @@
     <string name="config_rename_error">No se puede renombrar el archivo de configuración “%s”</string>
     <string name="config_save_error">No se puede guardar la configuración para “%1$s”: %2$s</string>
     <string name="config_save_success">Configuración guardada correctamente para “%s”</string>
-    <string name="create_activity_title">Crear túnel RouteVPN</string>
     <string name="create_bin_dir_error">No se puede crear el directorio binario local</string>
     <string name="create_downloads_file_error">No se puede crear archivo en el directorio de descargas</string>
-    <string name="create_empty">Crear de cero</string>
-    <string name="create_from_file">Importar desde archivo</string>
     <string name="create_from_qr_code">Escanear desde código QR</string>
     <string name="create_output_dir_error">No se puede crear el directorio de salida</string>
     <string name="create_temp_dir_error">No se puede crear la carpeta temporal</string>
@@ -103,10 +99,6 @@
     <string name="dark_theme_summary_on">Actualmente usando tema oscuro (noche)</string>
     <string name="dark_theme_title">Usar tema oscuro</string>
     <string name="delete">Eliminar</string>
-    <string name="tv_delete">Seleccione el túnel para eliminar</string>
-    <string name="tv_select_a_storage_drive">Selecciones un dispositivo de almacenamiento</string>
-    <string name="tv_no_file_picker">Por favor, instale una herramienta de gestión de archivos para navegar por archivos</string>
-    <string name="tv_add_tunnel_get_started">Agregue un túnel para empezar</string>
     <string name="disable_config_export_title">Inhabilitar la exportación de configuración</string>
     <string name="disable_config_export_description">Desactivar la exportación de configuración hace que las claves privadas sean menos accesibles</string>
     <string name="dns_servers">Servidores DNS</string>
@@ -126,7 +118,6 @@
     <string name="hint_optional">(opcional)</string>
     <string name="hint_optional_discouraged">(opcional, no recomendado)</string>
     <string name="hint_random">(aleatorio)</string>
-    <string name="illegal_filename_error">Nombre de archivo no válido “%s”</string>
     <string name="import_error">No se puede importar túnel: %s</string>
     <string name="import_from_qr_code">Importar túnel desde código QR</string>
     <string name="import_success">Importado “%s”</string>
@@ -164,7 +155,6 @@
     <string name="multiple_tunnels_title">Permitir múltiples túneles simultáneos</string>
     <string name="name">Nombre</string>
     <string name="no_config_error">Intentando abrir un túnel sin configuración</string>
-    <string name="no_configs_error">No se encontraron configuraciones</string>
     <string name="no_tunnels_error">No existen túneles</string>
     <string name="parse_error_generic">cadena</string>
     <string name="parse_error_inet_address">Dirección IP</string>

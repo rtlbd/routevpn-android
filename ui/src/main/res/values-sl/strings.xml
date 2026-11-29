@@ -104,7 +104,6 @@
     <string name="bad_config_reason_unknown_attribute">Neznan atribut</string>
     <string name="bad_config_reason_unknown_section">Neznani odsek</string>
     <string name="bad_config_reason_value_out_of_range">Vrednost je zunaj veljavnega območja</string>
-    <string name="bad_extension_error">Datoteka mora biti .conf ali .zip</string>
     <string name="cancel">Prekliči</string>
     <string name="config_delete_error">Konfiguracijske datoteke %s ni bilo mogoče izbrisati</string>
     <string name="config_exists_error">Konfiguracija za „%s“ že obstaja</string>
@@ -113,11 +112,8 @@
     <string name="config_rename_error">Konfiguracijske datoteke „%s“ ni bilo mogoče preimenovati</string>
     <string name="config_save_error">Konfiguracijske datoteke za „%1$s“ ni bilo mogoče shraniti: %2$s</string>
     <string name="config_save_success">Konfiguracijska datoteka za „%s“ uspešno shranjena</string>
-    <string name="create_activity_title">Ustvarite tunel RouteVPN</string>
     <string name="create_bin_dir_error">Lokalnega imenika za aplikacijo ni bilo mogoče ustvariti</string>
     <string name="create_downloads_file_error">Datoteke v mapi prenosov ni bilo mogoče ustvariti</string>
-    <string name="create_empty">Ustvari na novo</string>
-    <string name="create_from_file">Uvozi iz datoteke ali arhiva</string>
     <string name="create_from_qr_code">Skreniraj kodo QR</string>
     <string name="create_output_dir_error">Izhodnega imenika ni bilo mogoče ustvariti</string>
     <string name="create_temp_dir_error">Lokalnega začasnega imenika ni bilo mogoče ustvariti</string>
@@ -127,10 +123,6 @@
     <string name="dark_theme_summary_on">V uporabi temna (nočna) tema</string>
     <string name="dark_theme_title">Uporabi temno temo</string>
     <string name="delete">Izbriši</string>
-    <string name="tv_delete">Izberi tunel za izbris</string>
-    <string name="tv_select_a_storage_drive">Izberite podatkovni pogon</string>
-    <string name="tv_no_file_picker">Prosim namesti orodje za upravljanje datotek za njihov ogled</string>
-    <string name="tv_add_tunnel_get_started">Za začetek dodaj tunel</string>
     <string name="disable_config_export_title">Onemogoči izvoz nastavitev</string>
     <string name="disable_config_export_description">Onemogočenje nastavitev za izvoz nastavitev naredi zasebne ključe manj dostopne</string>
     <string name="dns_servers">Strežniki DNS</string>
@@ -149,7 +141,6 @@
     <string name="hint_optional">(izbirno)</string>
     <string name="hint_optional_discouraged">(izbirno, ni priporočljivo)</string>
     <string name="hint_random">(naključno)</string>
-    <string name="illegal_filename_error">Neveljavno ime datoteke „%s“</string>
     <string name="import_error">Tunela ni bilo mogoče uvoziti: %s</string>
     <string name="import_from_qr_code">Uvozi tunel iz kode QR</string>
     <string name="import_success">„%s“ uvožen</string>
@@ -185,7 +176,6 @@
     <string name="multiple_tunnels_title">Dovoli več sočasnih tunelov</string>
     <string name="name">Ime</string>
     <string name="no_config_error">Poskus vzpostavitve tunela brez konfiguracije</string>
-    <string name="no_configs_error">Ni najdenih konfiguracij</string>
     <string name="no_tunnels_error">Ni tunelov</string>
     <string name="parse_error_generic">niz</string>
     <string name="parse_error_inet_address">Naslov IP</string>

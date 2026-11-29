@@ -10,6 +10,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [1.0.4]
 
+### Removed
+- Tunnels can now be added only by scanning a QR code: "Import from file or archive" and "Create
+  from scratch" are gone, together with file and archive import.
+- Android TV support (the TV launcher entry and its file import screen).
+
 ### Changed
 - Release builds now take `versionName` from `gradle.properties` and fail when the tag does not
   match it, when `versionCode` is not higher than in every earlier release tag, or when this

@@ -25,7 +25,6 @@
     <string name="bad_config_reason_unknown_attribute">Neznámy atribút</string>
     <string name="bad_config_reason_unknown_section">Neznáma sekcia</string>
     <string name="bad_config_reason_value_out_of_range">Hodnota mimo povoleného rozsahu</string>
-    <string name="bad_extension_error">Súbor musí byť .conf alebo .zip</string>
     <string name="cancel">Zrušiť</string>
     <string name="config_delete_error">Nemožete vymazať konfiguračný súbor %s</string>
     <string name="config_exists_error">Konfigurácia pre “%s” už existuje</string>
@@ -34,11 +33,8 @@
     <string name="config_rename_error">Nepodarilo sa premenovať konfiguračný súbor “%s”</string>
     <string name="config_save_error">Nepodarilo sa uložiť konfiguráciu pre “%1$s”: %2$s</string>
     <string name="config_save_success">Úspešne sa podarilo uložiť konfiguráciu pre “%s”</string>
-    <string name="create_activity_title">Vytvoriť RouteVPN tunel</string>
     <string name="create_bin_dir_error">Nepodarilo sa vytvoriť lokálny priečinok pre binárne súbory</string>
     <string name="create_downloads_file_error">Nepodarilo sa vytvoriť súbor v priečinku stiahnuté</string>
-    <string name="create_empty">Vytvoriť od počiatku</string>
-    <string name="create_from_file">Importovať zo súboru alebo archívu</string>
     <string name="create_from_qr_code">Skenovať z QR kódu</string>
     <string name="create_output_dir_error">Nepodarilo sa vytvoriť výstupný adresár</string>
     <string name="create_temp_dir_error">Nepodarilo sa vytvoriť lokálny dočasný priečinok</string>
@@ -48,10 +44,6 @@
     <string name="dark_theme_summary_on">Momentálne používate tmavý (nočný) vzhľad</string>
     <string name="dark_theme_title">Používať tmavý vzhľad</string>
     <string name="delete">Odstrániť</string>
-    <string name="tv_delete">Vyberte tunel na odstránenie</string>
-    <string name="tv_select_a_storage_drive">Vyberte úložnú jednotku</string>
-    <string name="tv_no_file_picker">Prosím nainštalujte manažéra súborov aby ste mohli prehliadať súbory</string>
-    <string name="tv_add_tunnel_get_started">Pridajte tunel aby ste mohli začať</string>
     <string name="disable_config_export_title">Zakázať export konfigurácie</string>
     <string name="disable_config_export_description">Zakázanie exportu konfigurácie spôsobí, že prístup k súkromným kľúčom sa stáva zložitým</string>
     <string name="dns_servers">Servery DNS</string>
@@ -70,7 +62,6 @@
     <string name="hint_optional">(voliteľné)</string>
     <string name="hint_optional_discouraged">(voliteľné, neodporúča sa)</string>
     <string name="hint_random">(náhodné)</string>
-    <string name="illegal_filename_error">Nepovolené meno súboru “%s”</string>
     <string name="import_error">Nepodarilo sa importovať tunel: %s</string>
     <string name="import_from_qr_code">Importovať tunel z QR kódu</string>
     <string name="import_success">Podarilo sa importovať “%s”</string>
@@ -101,7 +92,6 @@
     <string name="multiple_tunnels_title">Povoliť viacero tunelov naraz</string>
     <string name="name">Názov</string>
     <string name="no_config_error">Pokúšam sa zapnúť tunel bez konfigurácie</string>
-    <string name="no_configs_error">Nenašli sa žiadne konfigurácie</string>
     <string name="no_tunnels_error">Neexistujú žiadne tunely</string>
     <string name="parse_error_generic">reťazec</string>
     <string name="parse_error_inet_address">IP adresa</string>

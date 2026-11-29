@@ -79,7 +79,6 @@
     <string name="bad_config_reason_unknown_attribute">مشخصهٔ نامعلوم</string>
     <string name="bad_config_reason_unknown_section">بخش نامعلوم</string>
     <string name="bad_config_reason_value_out_of_range">مقدار خارج از محدوده</string>
-    <string name="bad_extension_error">پرونده باید .conf یا .zip باشد</string>
     <string name="error_no_qr_found">کد QR در تصویر یافت نشد</string>
     <string name="error_qr_checksum">بررسی checksum کد QR ناموفق بود</string>
     <string name="cancel">لغو</string>
@@ -90,11 +89,8 @@
     <string name="config_rename_error">نمی‌توان نام پرونده پیکربندی “%s” را تغییر داد</string>
     <string name="config_save_error">نمی‌توان پیکربندی برای “%1$s”: %2$s را ذخیره کرد</string>
     <string name="config_save_success">پیکربندی برای “%s” با موفقیت ذخیره شد</string>
-    <string name="create_activity_title">ساخت تونل RouteVPN</string>
     <string name="create_bin_dir_error">نمی‌توان دایرکتوری باینری محلی را ایجاد کرد</string>
     <string name="create_downloads_file_error">نمی‌توان در مسیر بارگیری پرونده‌ای ساخت</string>
-    <string name="create_empty">ساختن از ابتدا</string>
-    <string name="create_from_file">واردکردن از طریق پرونده یا آرشیو</string>
     <string name="create_from_qr_code">اسکن از کد QR</string>
     <string name="create_output_dir_error">نمی‌توان دایرکتوری خروجی را ایجاد کرد</string>
     <string name="create_temp_dir_error">نمی‌توان دایرکتوری موقت محلی را ساخت</string>
@@ -104,10 +100,6 @@
     <string name="dark_theme_summary_on">اکنون از پوسته تاریک(شب) استفاده می‌شود</string>
     <string name="dark_theme_title">استفاده از پوسته تاریک</string>
     <string name="delete">حذف</string>
-    <string name="tv_delete">موارد را برای حذف انتخاب کنید</string>
-    <string name="tv_select_a_storage_drive">حافظه ذخیره سازی موردنظر را انتخاب کنید</string>
-    <string name="tv_no_file_picker">برای مدیریت پوشه های حافظه، یک برنامه مدیریت فایل نصب کنید</string>
-    <string name="tv_add_tunnel_get_started">یک پروفایل تونل برای شروع انتخاب کنید</string>
     <string name="disable_config_export_title">غیرفعال سازی خروجی گرفتن از کانفیگ ها</string>
     <string name="disable_config_export_description">غیرفعال سازی خروجی گرفتن، دسترسی کلیدهای خصوصی را کم می کند</string>
     <string name="dns_servers">سرورهای DNS</string>
@@ -126,7 +118,6 @@
     <string name="hint_optional">(دلخواه)</string>
     <string name="hint_optional_discouraged">(اختیاری، پیشنهاد نمی‌شود)</string>
     <string name="hint_random">(تصادفی)</string>
-    <string name="illegal_filename_error">نام پرونده “%s” غیرمجاز است</string>
     <string name="import_error">نمی‌توان تونل را وارد کرد: %s</string>
     <string name="import_from_qr_code">وارد کردن تونل از کد QR</string>
     <string name="import_success">“%s” وارد شد</string>
@@ -162,7 +153,6 @@
     <string name="multiple_tunnels_title">تونل چندگانه همزمان</string>
     <string name="name">نام</string>
     <string name="no_config_error">تلاش برای فعالسازی تونل بدون تنظیمات</string>
-    <string name="no_configs_error">هیچ پیکربندی یافت نشد</string>
     <string name="no_tunnels_error">هیچ تونلی وجود ندارد</string>
     <string name="parse_error_generic">رشته</string>
     <string name="parse_error_inet_address">نشانی IP</string>

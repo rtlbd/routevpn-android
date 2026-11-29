@@ -78,7 +78,6 @@
     <string name="bad_config_reason_unknown_attribute">Onbekend attribuut</string>
     <string name="bad_config_reason_unknown_section">Onbekende sectie</string>
     <string name="bad_config_reason_value_out_of_range">Waarde buiten bereik</string>
-    <string name="bad_extension_error">Bestand moet .conf of .zip zijn</string>
     <string name="error_no_qr_found">QR-code niet gevonden in afbeelding</string>
     <string name="error_qr_checksum">QR-code checksum verificatie mislukt</string>
     <string name="cancel">Annuleren</string>
@@ -89,11 +88,8 @@
     <string name="config_rename_error">Kan configuratiebestand \"%s\" \" niet hernoemen</string>
     <string name="config_save_error">Kan de configuratie voor \"%1$s\" niet opslaan: %2$s</string>
     <string name="config_save_success">Configuratie succesvol opgeslagen voor \"%s\"</string>
-    <string name="create_activity_title">RouteVPN tunnel aanmaken</string>
     <string name="create_bin_dir_error">Kan geen lokale \'bin\' map aanmaken</string>
     <string name="create_downloads_file_error">Kan bestand niet maken in downloadmap</string>
-    <string name="create_empty">Begin met lege configuratie</string>
-    <string name="create_from_file">Importeren uit bestand of archief</string>
     <string name="create_from_qr_code">Scan van QR code</string>
     <string name="create_output_dir_error">Kan de output map niet aanmaken</string>
     <string name="create_temp_dir_error">Kan geen tijdelijke map aanmaken</string>
@@ -103,10 +99,6 @@
     <string name="dark_theme_summary_on">Momenteel wordt donker (nacht) thema gebruikt</string>
     <string name="dark_theme_title">Gebruik donker thema</string>
     <string name="delete">Verwijder</string>
-    <string name="tv_delete">Selecteer tunnel om te verwijderen</string>
-    <string name="tv_select_a_storage_drive">Selecteer een opslaglocatie</string>
-    <string name="tv_no_file_picker">Installeer een bestandsbeheer applicatie</string>
-    <string name="tv_add_tunnel_get_started">Voeg een tunnel toe om te beginnen</string>
     <string name="disable_config_export_title">Config export uitschakelen</string>
     <string name="disable_config_export_description">Het uitschakelen van configuratie export maakt privésleutels minder toegankelijk</string>
     <string name="dns_servers">DNS-servers</string>
@@ -126,7 +118,6 @@
     <string name="hint_optional">(optioneel)</string>
     <string name="hint_optional_discouraged">(optioneel, niet aanbevolen)</string>
     <string name="hint_random">(willekeurig)</string>
-    <string name="illegal_filename_error">Ongeldige bestandsnaam \"%s\" \"</string>
     <string name="import_error">Kan tunnel niet importeren: %s</string>
     <string name="import_from_qr_code">Importeer Tunnel uit QR Code</string>
     <string name="import_success">Geïmporteerd \"%s\"</string>
@@ -164,7 +155,6 @@
     <string name="multiple_tunnels_title">Meerdere gelijktijdige tunnels toestaan</string>
     <string name="name">Naam</string>
     <string name="no_config_error">Probeer een tunnel zonder configuratie te starten</string>
-    <string name="no_configs_error">Geen configuraties gevonden</string>
     <string name="no_tunnels_error">Geen tunnels gedefinieerd</string>
     <string name="parse_error_generic">string</string>
     <string name="parse_error_inet_address">IP-adres</string>

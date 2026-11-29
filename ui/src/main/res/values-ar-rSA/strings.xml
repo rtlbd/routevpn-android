@@ -130,7 +130,6 @@
     <string name="bad_config_reason_unknown_attribute">سمة مجهولة</string>
     <string name="bad_config_reason_unknown_section">قسم مجهول</string>
     <string name="bad_config_reason_value_out_of_range">قيمة خارج النطاق</string>
-    <string name="bad_extension_error">يجب أن يكون تنسيق الملف .conf أو .zip</string>
     <string name="error_no_qr_found">لم يتم العثور على رمز الاستجابة السريعة (QR) في الصورة</string>
     <string name="error_qr_checksum">فشل التحقق من مجموعة رمز الاستجابة السريعة (QR)</string>
     <string name="cancel">إلغاء</string>
@@ -141,11 +140,8 @@
     <string name="config_rename_error">لا يمكن إعادة تسمية ملف التكوين \"%s\"</string>
     <string name="config_save_error">لا يمكن حفظ التكوين لـ \"%1$s\": %2$s</string>
     <string name="config_save_success">تم حفظ التكوين ل \"%s\" بنجاح</string>
-    <string name="create_activity_title">إنشاء نفق وايرجارد</string>
     <string name="create_bin_dir_error">لا يمكن إنشاء الدليل الثنائي المحلي</string>
     <string name="create_downloads_file_error">لا يمكن إنشاء ملف في دليل التنزيلات</string>
-    <string name="create_empty">الإنشاء من الصفر</string>
-    <string name="create_from_file">استيراد من ملف أو أرشيف</string>
     <string name="create_from_qr_code">مسح من رمز الاستجابة السريعة (QR)</string>
     <string name="create_output_dir_error">لا يمكن إنشاء دليل الإخراج</string>
     <string name="create_temp_dir_error">لا يمكن إنشاء دليل مؤقت محلي</string>
@@ -155,10 +151,6 @@
     <string name="dark_theme_summary_on">المظهر الغامق مستخدم حالياً</string>
     <string name="dark_theme_title">إستخدام المظهر الغامق</string>
     <string name="delete">حذف</string>
-    <string name="tv_delete">اختر نفقاً لحذفه</string>
-    <string name="tv_select_a_storage_drive">تحديد محرك تخزين</string>
-    <string name="tv_no_file_picker">الرجاء تثبيت مدير ملفات لتتمكن من تصفح الملفات</string>
-    <string name="tv_add_tunnel_get_started">أضف نفقاً لتبدأ</string>
     <string name="disable_config_export_title">تعطيل تصدير التكوين</string>
     <string name="disable_config_export_description">تعطيل تصدير الإعدادات يجعل المفاتيح الخاصة غير متاحة</string>
     <string name="dns_servers">خوادم DNS</string>
@@ -178,7 +170,6 @@
     <string name="hint_optional">(إختياري)</string>
     <string name="hint_optional_discouraged">(اختياري، غير مستحسن)</string>
     <string name="hint_random">(عشوائي)</string>
-    <string name="illegal_filename_error">اسم الملف غير مسموح به \"%s\"</string>
     <string name="import_error">غير قادر على استيراد النفق: %s</string>
     <string name="import_from_qr_code">استيراد نفق من رمز الاستجابة السريعة (QR)</string>
     <string name="import_success">تم استيراد \"%s\"</string>
@@ -216,7 +207,6 @@
     <string name="multiple_tunnels_title">السماح بأنفاق متعددة متزامنة</string>
     <string name="name">إسم</string>
     <string name="no_config_error">محاولة جلب نفق بدون تكوين</string>
-    <string name="no_configs_error">لم يتم العثور على تكوينات</string>
     <string name="no_tunnels_error">لا توجد أنفاق</string>
     <string name="parse_error_generic">سلسلة</string>
     <string name="parse_error_inet_address">عنوان بروتوكول الإنترنت (IP)</string>

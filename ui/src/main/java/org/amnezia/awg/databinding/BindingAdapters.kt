@@ -23,7 +23,6 @@ import org.amnezia.awg.R
 import org.amnezia.awg.databinding.ObservableKeyedRecyclerViewAdapter.RowConfigurationHandler
 import org.amnezia.awg.widget.ToggleSwitch
 import org.amnezia.awg.widget.ToggleSwitch.OnBeforeCheckedChangeListener
-import org.amnezia.awg.widget.TvCardView
 import org.amnezia.awg.config.Attribute
 import org.amnezia.awg.config.InetNetwork
 import java.net.InetAddress
@@ -178,17 +177,5 @@ object BindingAdapters {
         } catch (_: Throwable) {
             0
         }
-    }
-
-    @JvmStatic
-    @BindingAdapter("isUp")
-    fun setIsUp(card: TvCardView, up: Boolean) {
-        card.isUp = up
-    }
-
-    @JvmStatic
-    @BindingAdapter("isDeleting")
-    fun setIsDeleting(card: TvCardView, deleting: Boolean) {
-        card.isDeleting = deleting
     }
 }

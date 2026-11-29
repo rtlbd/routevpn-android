@@ -104,7 +104,6 @@
     <string name="bad_config_reason_unknown_attribute">Neznámý atribut</string>
     <string name="bad_config_reason_unknown_section">Neznámá sekce</string>
     <string name="bad_config_reason_value_out_of_range">Hodnota je mimo rozsah</string>
-    <string name="bad_extension_error">Soubor musí být .conf nebo .zip</string>
     <string name="cancel">Zrušit</string>
     <string name="config_delete_error">Nelze smazat konfigurační soubor %s</string>
     <string name="config_exists_error">Konfigurace pro „%s“ již existuje</string>
@@ -113,7 +112,6 @@
     <string name="config_rename_error">Konfigurační soubor „%s“ nelze přejmenovat</string>
     <string name="config_save_error">Nelze uložit konfiguraci pro „%1$s“: %2$s</string>
     <string name="config_save_success">Konfigurace pro „%s“ byla úspěšně uložena</string>
-    <string name="create_activity_title">Vytvořit RouteVPN tunel</string>
     <string name="delete">Smazat</string>
     <string name="log_viewer_pref_summary">Logy mohou pomoci s debuggingem</string>
     <string name="log_viewer_pref_title">Zobrazit log aplikace</string>
