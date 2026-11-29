@@ -75,7 +75,6 @@
     <string name="bad_config_reason_unknown_attribute">Ukendt egenskab</string>
     <string name="bad_config_reason_unknown_section">Ukendt sektion</string>
     <string name="bad_config_reason_value_out_of_range">Værdi udenfor området</string>
-    <string name="bad_extension_error">Filen skal være .conf eller .zip</string>
     <string name="error_no_qr_found">QR-kode ikke fundet i billede</string>
     <string name="cancel">Annullér</string>
     <string name="config_delete_error">Kunne ikke slette konfigurationsfilen %s</string>
@@ -85,9 +84,6 @@
     <string name="config_rename_error">Kan ikke omdøbe konfigurationsfilen \"%s\"</string>
     <string name="config_save_error">Kan ikke gemme konfigurationen for \"%1$s\": %2$s</string>
     <string name="config_save_success">Konfiguration for \"%s\" blev gemt</string>
-    <string name="create_activity_title">Opret RouteVPN tunnel</string>
-    <string name="create_empty">Opret fra ny</string>
-    <string name="create_from_file">Importér fra fil eller arkiv</string>
     <string name="create_from_qr_code">Scan fra QR-kode</string>
     <string name="create_tunnel">Opret Tunnel</string>
     <string name="copied_to_clipboard">%s kopieret til udklipsholder</string>
@@ -95,9 +91,6 @@
     <string name="dark_theme_summary_on">Bruger lige nu mørkt (nat) tema</string>
     <string name="dark_theme_title">Brug mørkt tema</string>
     <string name="delete">Slet</string>
-    <string name="tv_delete">Vælg tunnel du vil slette</string>
-    <string name="tv_select_a_storage_drive">Vælg et lagerdrev</string>
-    <string name="tv_add_tunnel_get_started">Tilføj en tunnel for at komme i gang</string>
     <string name="disable_config_export_title">Deaktivér eksportering af konfiguration</string>
     <string name="dns_servers">DNS-servere</string>
     <string name="dns_search_domains">DNS-søgedomæner</string>
@@ -113,7 +106,6 @@
     <string name="hint_optional">(valgfri)</string>
     <string name="hint_optional_discouraged">(valgfri, ikke anbefalet)</string>
     <string name="hint_random">(tilfældig)</string>
-    <string name="illegal_filename_error">Ugyldigt filnavn \"%s\"</string>
     <string name="import_error">Kunne ikke importere tunnel: %s</string>
     <string name="import_from_qr_code">Importér tunnel fra QR-kode</string>
     <string name="import_success">Importeret \"%s\"</string>
@@ -137,7 +129,6 @@
     <string name="mtu">MTU</string>
     <string name="multiple_tunnels_title">Tillad flere samtidige tunneler</string>
     <string name="name">Navn</string>
-    <string name="no_configs_error">Ingen konfigurationer fundet</string>
     <string name="no_tunnels_error">Ingen tilgængelige tunneler</string>
     <string name="parse_error_generic">streng</string>
     <string name="parse_error_inet_address">IP adresse</string>

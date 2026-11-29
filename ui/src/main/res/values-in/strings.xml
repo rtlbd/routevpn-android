@@ -65,7 +65,6 @@
     <string name="bad_config_reason_unknown_attribute">Atribut tak diketahui</string>
     <string name="bad_config_reason_unknown_section">Bagian tak diketahui</string>
     <string name="bad_config_reason_value_out_of_range">Nilai di luar rentang</string>
-    <string name="bad_extension_error">Berkas harus .conf atau .zip</string>
     <string name="error_no_qr_found">Kode QR tidak ditemukan dalam gambar</string>
     <string name="error_qr_checksum">Verifikasi ceksum kode QR gagal</string>
     <string name="cancel">Batalkan</string>
@@ -76,11 +75,8 @@
     <string name="config_rename_error">Tidak bisa mengganti nama konfigurasi “%s”</string>
     <string name="config_save_error">Konfigurasi “%1$s”: %2$s tidak bisa disimpan</string>
     <string name="config_save_success">Konfigurasi “%s” berhasil disimpan</string>
-    <string name="create_activity_title">Buat tunel RouteVPN</string>
     <string name="create_bin_dir_error">Tidak dapat membuat direktori biner lokal</string>
     <string name="create_downloads_file_error">Tidak dapat membuat file di direktori download</string>
-    <string name="create_empty">Buat dari awal</string>
-    <string name="create_from_file">Impor dari berkas atau arsip</string>
     <string name="create_from_qr_code">Pindai dari kode QR</string>
     <string name="create_output_dir_error">Tidak dapat membuat direktori keluaran</string>
     <string name="create_temp_dir_error">Tidak dapat membuat direktori lokal sementara</string>
@@ -90,10 +86,6 @@
     <string name="dark_theme_summary_on">Saat ini menggunakan tema gelap (malam)</string>
     <string name="dark_theme_title">Gunakan tema gelap</string>
     <string name="delete">Hapus</string>
-    <string name="tv_delete">Pilih tunnel yang akan dihapus</string>
-    <string name="tv_select_a_storage_drive">Pilih lokasi penyimpanan</string>
-    <string name="tv_no_file_picker">Silakan instal aplikasi file manajer untuk memilih file</string>
-    <string name="tv_add_tunnel_get_started">Tambahkan tunnel untuk memulai</string>
     <string name="disable_config_export_title">Nonaktifkan ekspor konfigurasi</string>
     <string name="disable_config_export_description">Menonaktifkan ekspor konfigurasi akan membuat kunci pribadi sulit diakses</string>
     <string name="dns_servers">Server DNS</string>
@@ -112,7 +104,6 @@
     <string name="hint_optional">(pilihan)</string>
     <string name="hint_optional_discouraged">(opsional, tidak disarankan)</string>
     <string name="hint_random">(acak)</string>
-    <string name="illegal_filename_error">Nama file “%s” ilegal</string>
     <string name="import_error">Tunel %s tidak bisa diimpor</string>
     <string name="import_from_qr_code">Mengimpor tunel dari kode QR</string>
     <string name="import_success">“%s” Sudah diimpor</string>
@@ -148,7 +139,6 @@
     <string name="multiple_tunnels_title">Izinkan beberapa sekaligus tunel</string>
     <string name="name">Nama</string>
     <string name="no_config_error">Lihat tunel tanpa konfigurasi</string>
-    <string name="no_configs_error">Tidak ditemukan konfigurasi</string>
     <string name="no_tunnels_error">Tidak ada tunel</string>
     <string name="parse_error_generic">rangkaian</string>
     <string name="parse_error_inet_address">Alamat IP</string>

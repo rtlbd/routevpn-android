@@ -78,7 +78,6 @@
     <string name="bad_config_reason_unknown_attribute">Attribut inconnu</string>
     <string name="bad_config_reason_unknown_section">Section inconnue</string>
     <string name="bad_config_reason_value_out_of_range">Valeur hors limite</string>
-    <string name="bad_extension_error">Le fichier doit être .conf ou .zip</string>
     <string name="error_no_qr_found">Le code QR est introuvable dans l’image</string>
     <string name="error_qr_checksum">La vérification de la somme de contrôle du QR code a échoué</string>
     <string name="cancel">Annuler</string>
@@ -89,11 +88,8 @@
     <string name="config_rename_error">Impossible de renommer le fichier de configuration « %s »</string>
     <string name="config_save_error">Impossible d’enregistrer la configuration pour « %1$s » : %2$s</string>
     <string name="config_save_success">Configuration enregistrée avec succès pour « %s »</string>
-    <string name="create_activity_title">Créer un tunnel RouteVPN</string>
     <string name="create_bin_dir_error">Impossible de créer le répertoire binaire local</string>
     <string name="create_downloads_file_error">Impossible de créer le fichier dans le répertoire des téléchargements</string>
-    <string name="create_empty">Créer à partir de zéro</string>
-    <string name="create_from_file">Importer depuis un fichier ou une archive</string>
     <string name="create_from_qr_code">Importer depuis un QR code</string>
     <string name="create_output_dir_error">Impossible de créer le répertoire de sortie</string>
     <string name="create_temp_dir_error">Impossible de créer le répertoire temporaire local</string>
@@ -103,10 +99,6 @@
     <string name="dark_theme_summary_on">Utilisation en cours du thème sombre (nuit)</string>
     <string name="dark_theme_title">Utilisez le thème sombre</string>
     <string name="delete">Supprimer</string>
-    <string name="tv_delete">Sélectionner le tunnel à supprimer</string>
-    <string name="tv_select_a_storage_drive">Sélectionner un disque de stockage</string>
-    <string name="tv_no_file_picker">Veuillez installer un utilitaire de gestion de fichiers pour parcourir les fichiers</string>
-    <string name="tv_add_tunnel_get_started">Ajouter un tunnel pour commencer</string>
     <string name="disable_config_export_title">Désactiver l\'export de configuration</string>
     <string name="disable_config_export_description">La désactivation de l\'export de configuration rend les clés privées moins accessibles</string>
     <string name="dns_servers">Serveurs DNS</string>
@@ -126,7 +118,6 @@
     <string name="hint_optional">(facultatif)</string>
     <string name="hint_optional_discouraged">(facultatif, non recommandé)</string>
     <string name="hint_random">(aléatoire)</string>
-    <string name="illegal_filename_error">Nom de fichier invalide “%s”</string>
     <string name="import_error">Impossible d\'importer le tunnel : %s</string>
     <string name="import_from_qr_code">Importer un tunnel depuis un QR-code</string>
     <string name="import_success">Importé «%s »</string>
@@ -164,7 +155,6 @@
     <string name="multiple_tunnels_title">Autoriser plusieurs tunnels simultanés</string>
     <string name="name">Nom</string>
     <string name="no_config_error">Tentative d\'établir un tunnel sans configuration</string>
-    <string name="no_configs_error">Aucune configuration trouvée</string>
     <string name="no_tunnels_error">Aucun tunnel existant</string>
     <string name="parse_error_generic">chaîne de caractères</string>
     <string name="parse_error_inet_address">Adresse IP</string>

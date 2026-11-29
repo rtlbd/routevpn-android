@@ -55,7 +55,6 @@
     <string name="bad_config_reason_unknown_attribute">නොදන්නා ගුණාංගය</string>
     <string name="bad_config_reason_unknown_section">නොදන්නා කොටස</string>
     <string name="bad_config_reason_value_out_of_range">අගය පරාසයෙන් පිටත</string>
-    <string name="bad_extension_error">ගොනුව .conf හෝ .zip විය යුතුය</string>
     <string name="error_no_qr_found">රූපයේ QR කේතය හමු නොවේ</string>
     <string name="error_qr_checksum">QR කේත චෙක්සම් සත්‍යාපනය අසාර්ථක විය</string>
     <string name="cancel">අවලංගු</string>
@@ -66,11 +65,8 @@
     <string name="config_rename_error">“%s” වින්‍යාස ගොනුව නැවත නම් කළ නොහැකිය</string>
     <string name="config_save_error">“%1$s”: %2$s සඳහා වින්‍යාසය සුරැකීමට නොහැකිය</string>
     <string name="config_save_success">“%s” සඳහා සාර්ථකව වින්‍යාසය සුරැකිණි</string>
-    <string name="create_activity_title">RouteVPN Tunnel සාදන්න</string>
     <string name="create_bin_dir_error">දේශීය ද්විමය නාමාවලිය සෑදිය නොහැක</string>
     <string name="create_downloads_file_error">බාගැනීම් නාමාවලියෙහි ගොනුව සෑදීමට නොහැකිය</string>
-    <string name="create_empty">මුල සිට නිර්මාණය කරන්න</string>
-    <string name="create_from_file">ගොනුවකින් හෝ සංරක්‍ෂිතයකින් ආයාතය</string>
     <string name="create_from_qr_code">QR කේතයෙන් සුපිරික්සන්න</string>
     <string name="create_output_dir_error">ප්‍රතිදාන නාමාවලිය සෑදිය නොහැකිය</string>
     <string name="create_temp_dir_error">තාවකාලික ස්ථානීය නාමාවලිය සෑදිය නොහැකිය</string>
@@ -79,8 +75,6 @@
     <string name="dark_theme_summary_on">දැනට අඳුරු (රාත්‍රී) තේමාව භාවිතා කරයි</string>
     <string name="dark_theme_title">අඳුරු තේමාව භාවිතය</string>
     <string name="delete">මකන්න</string>
-    <string name="tv_select_a_storage_drive">ගබඩා ධාවකයක් තෝරන්න</string>
-    <string name="tv_no_file_picker">කරුණාකර ගොනු පිරික්සීමට ගොනු කළමනාකරණ උපයෝගිතා ස්ථාපනය කරන්න</string>
     <string name="disable_config_export_description">වින්‍යාස අපනයනය අක්‍රිය කිරීම පුද්ගලික යතුරු වලට ප්‍රවේශ වීම අඩු කරයි</string>
     <string name="dns_servers">ව.නා.ප. සේවාදායක</string>
     <string name="dns_search_domains">වසම් සොයන්න</string>
@@ -95,7 +89,6 @@
     <string name="hint_optional">(විකල්ප)</string>
     <string name="hint_optional_discouraged">(විකල්ප, නිර්දේශ නොකරයි)</string>
     <string name="hint_random">(අහඹු)</string>
-    <string name="illegal_filename_error">“%s” නීතිවිරෝධී ගොනු නාමයකි</string>
     <string name="import_success">“%s” අයාත කළා</string>
     <string name="interface_title">අතුරුමුහුණත</string>
     <string name="key_contents_error">යතුරේ නරක අකුරු</string>
@@ -129,7 +122,6 @@
     <string name="multiple_tunnels_title">එකවර උමං මාර්ග කිහිපයකට ඉඩ දෙන්න</string>
     <string name="name">නම</string>
     <string name="no_config_error">කිසිදු වින්‍යාසයක් නොමැති උමගක් ගෙන ඒමට උත්සාහ කිරීම</string>
-    <string name="no_configs_error">වින්‍යාස කිරීම් හමු නොවිණි</string>
     <string name="no_tunnels_error">උමං මාර්ග නොමැත</string>
     <string name="parse_error_generic">නූල්</string>
     <string name="parse_error_inet_address">අ.ජා.කෙ. ලිපිනය</string>

@@ -65,7 +65,6 @@
     <string name="bad_config_reason_unknown_attribute">未知屬性</string>
     <string name="bad_config_reason_unknown_section">未知章節</string>
     <string name="bad_config_reason_value_out_of_range">內容值超出範圍</string>
-    <string name="bad_extension_error">必須是 .conf 或 .zip 的檔案</string>
     <string name="error_no_qr_found">圖片中找不到二維碼</string>
     <string name="error_qr_checksum">二維碼校驗和驗證失敗</string>
     <string name="cancel">取消</string>
@@ -76,11 +75,8 @@
     <string name="config_rename_error">無法重新命名設定檔「%s」</string>
     <string name="config_save_error">無法儲存設定「%1$s」: %2$s</string>
     <string name="config_save_success">成功儲存設定「%s」</string>
-    <string name="create_activity_title">新建 RouteVPN 通道</string>
     <string name="create_bin_dir_error">無法建立本地二進位目錄</string>
     <string name="create_downloads_file_error">無法在下載目錄建立檔案</string>
-    <string name="create_empty">從空白開始建立</string>
-    <string name="create_from_file">從檔案或壓縮檔匯入</string>
     <string name="create_from_qr_code">掃描 QR code</string>
     <string name="create_output_dir_error">無法建立輸出目錄</string>
     <string name="create_temp_dir_error">無法建立本地暫存目錄</string>
@@ -90,10 +86,6 @@
     <string name="dark_theme_summary_on">目前使用暗黑(夜晚)主題</string>
     <string name="dark_theme_title">使用暗黑主題</string>
     <string name="delete">刪除</string>
-    <string name="tv_delete">選擇要刪除的通道</string>
-    <string name="tv_select_a_storage_drive">選擇一個儲存裝置</string>
-    <string name="tv_no_file_picker">請安裝一個檔案管理程式以便瀏覽檔案</string>
-    <string name="tv_add_tunnel_get_started">新增第一個通道</string>
     <string name="disable_config_export_title">禁止匯出設定檔</string>
     <string name="disable_config_export_description">禁止匯出設定檔可以降低私鑰被存取的機會</string>
     <string name="dns_servers">DNS 伺服器</string>
@@ -112,7 +104,6 @@
     <string name="hint_optional">(可選的)</string>
     <string name="hint_optional_discouraged">(選填，不建議)</string>
     <string name="hint_random">(隨機)</string>
-    <string name="illegal_filename_error">不合規定的檔名「%s」</string>
     <string name="import_error">無法匯入通道: %s</string>
     <string name="import_from_qr_code">從 QR Code 匯入通道</string>
     <string name="import_success">已匯入「%s」</string>
@@ -148,7 +139,6 @@
     <string name="multiple_tunnels_title">允許同時使用多個通道</string>
     <string name="name">名稱</string>
     <string name="no_config_error">嘗試在沒有設定檔的情況下啟動通道</string>
-    <string name="no_configs_error">找不到設定檔</string>
     <string name="no_tunnels_error">沒有任何通道</string>
     <string name="parse_error_generic">字串</string>
     <string name="parse_error_inet_address">IP 位址</string>

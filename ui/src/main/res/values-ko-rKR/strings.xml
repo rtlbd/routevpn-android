@@ -65,7 +65,6 @@
     <string name="bad_config_reason_unknown_attribute">알 수 없는 속성</string>
     <string name="bad_config_reason_unknown_section">알수 없는 섹션</string>
     <string name="bad_config_reason_value_out_of_range">범위를 벗어난 값</string>
-    <string name="bad_extension_error">.conf 또는 .zip 파일이어야 함</string>
     <string name="error_no_qr_found">이미지에서 QR 코드를 찾을 수 없습니다</string>
     <string name="error_qr_checksum">QR 코드 체크섬 검증 실패</string>
     <string name="cancel">취소</string>
@@ -76,11 +75,8 @@
     <string name="config_rename_error">설정파일 \"%s\"의 이름을 변경할 수 없음</string>
     <string name="config_save_error">\"%1$s\"에 대한 설정을 저장할 수 없음: %2$s</string>
     <string name="config_save_success">\"%s\"에 대한 설정을 성공적으로 저장했습니다</string>
-    <string name="create_activity_title">RouteVPN 터널 만들기</string>
     <string name="create_bin_dir_error">로컬 바이너리 디렉터리를 만들 수 없음</string>
     <string name="create_downloads_file_error">다운로드 디렉토리에 파일을 만들 수 없음</string>
-    <string name="create_empty">직접 만들기</string>
-    <string name="create_from_file">파일 또는 압축파일에서 불러오기</string>
     <string name="create_from_qr_code">QR코드 스캔</string>
     <string name="create_output_dir_error">출력 디렉토리를 만들 수 없음</string>
     <string name="create_temp_dir_error">로컬 임시 디렉토리를 만들 수 없음</string>
@@ -90,10 +86,6 @@
     <string name="dark_theme_summary_on">다크(야간) 테마 사용 중</string>
     <string name="dark_theme_title">다크 테마 사용하기</string>
     <string name="delete">삭제</string>
-    <string name="tv_delete">삭제할 터널을 선택</string>
-    <string name="tv_select_a_storage_drive">저장소를 선택</string>
-    <string name="tv_no_file_picker">파일을 찾는 데 사용할 파일 관리자를 설치하시오</string>
-    <string name="tv_add_tunnel_get_started">시작하려면 터널을 추가하시오</string>
     <string name="disable_config_export_title">설정 내보내기 기능을 중지</string>
     <string name="disable_config_export_description">설정 내보내기 기능을 중지하면 개인키 유출을 줄일 수 있음</string>
     <string name="dns_servers">DNS 서버</string>
@@ -112,7 +104,6 @@
     <string name="hint_optional">(선택사항)</string>
     <string name="hint_optional_discouraged">(선택사항, 권장되지 않음)</string>
     <string name="hint_random">(무작위)</string>
-    <string name="illegal_filename_error">잘못된 파일 이름: \"%s\"</string>
     <string name="import_error">터널을 불러올 수 없음: %s</string>
     <string name="import_from_qr_code">QR코드에서 터널 불러오기</string>
     <string name="import_success">\"%s\" 불러옴</string>
@@ -148,7 +139,6 @@
     <string name="multiple_tunnels_title">여러 터널을 동시에 사용하기</string>
     <string name="name">이름</string>
     <string name="no_config_error">아무 설정 없이 터널을 시작할 수 없음</string>
-    <string name="no_configs_error">설정을 찾을 수 없음</string>
     <string name="no_tunnels_error">터널이 존재하지 않음</string>
     <string name="parse_error_generic">문자열</string>
     <string name="parse_error_inet_address">IP 주소</string>

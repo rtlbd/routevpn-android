@@ -65,7 +65,6 @@
     <string name="bad_config_reason_unknown_attribute">未知の属性</string>
     <string name="bad_config_reason_unknown_section">未知のセクション</string>
     <string name="bad_config_reason_value_out_of_range">範囲外の値</string>
-    <string name="bad_extension_error">ファイルの拡張子は .conf か .zip です</string>
     <string name="error_no_qr_found">QRコードが見つかりません</string>
     <string name="error_qr_checksum">QRコードのチェックサムの確認に失敗しました</string>
     <string name="cancel">キャンセル</string>
@@ -76,11 +75,8 @@
     <string name="config_rename_error">設定ファイル \"%s\" の名前を変更できません</string>
     <string name="config_save_error">“%1$s” の設定を保存できません: %2$s</string>
     <string name="config_save_success">\"%s\" の設定を保存しました</string>
-    <string name="create_activity_title">RouteVPN トンネルの作成</string>
     <string name="create_bin_dir_error">ローカルバイナリディレクトリを作成できません</string>
     <string name="create_downloads_file_error">ダウンロードディレクトリにファイルを作成できません</string>
-    <string name="create_empty">空の状態から作成</string>
-    <string name="create_from_file">ファイル、アーカイブからインポート</string>
     <string name="create_from_qr_code">QRコードをスキャン</string>
     <string name="create_output_dir_error">出力ディレクトリを作成できません</string>
     <string name="create_temp_dir_error">ローカルに一時ディレクトリを作成できません</string>
@@ -90,10 +86,6 @@
     <string name="dark_theme_summary_on">ダークテーマを使用中</string>
     <string name="dark_theme_title">ダークテーマを使用する</string>
     <string name="delete">削除</string>
-    <string name="tv_delete">削除するトンネルを選択</string>
-    <string name="tv_select_a_storage_drive">ストレージを選択</string>
-    <string name="tv_no_file_picker">ファイルを参照するにはファイル管理アプリをインストールしてください</string>
-    <string name="tv_add_tunnel_get_started">トンネルを追加して開始する</string>
     <string name="disable_config_export_title">設定のエクスポートを無効にする</string>
     <string name="disable_config_export_description">設定のエクスポートを無効にすると、秘密鍵にアクセスされにくくなります</string>
     <string name="dns_servers">DNS サーバ</string>
@@ -113,7 +105,6 @@
     <string name="hint_optional">(任意)</string>
     <string name="hint_optional_discouraged">(任意項目ですが、設定は推奨しません)</string>
     <string name="hint_random">(ランダム)</string>
-    <string name="illegal_filename_error">不正なファイル名 “%s”</string>
     <string name="import_error">トンネル設定をインポートできません: %s</string>
     <string name="import_from_qr_code">QR コードからトンネル設定をインポートします</string>
     <string name="import_success">“%s” をインポートしました</string>
@@ -151,7 +142,6 @@
     <string name="multiple_tunnels_title">複数トンネルの同時有効化</string>
     <string name="name">名前</string>
     <string name="no_config_error">未設定のままトンネルを有効化しようとしています</string>
-    <string name="no_configs_error">設定が見つかりません</string>
     <string name="no_tunnels_error">トンネルが存在しません</string>
     <string name="parse_error_generic">文字</string>
     <string name="parse_error_inet_address">IP アドレス</string>

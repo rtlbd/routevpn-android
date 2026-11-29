@@ -78,7 +78,6 @@
     <string name="bad_config_reason_unknown_attribute">Okänt attribut</string>
     <string name="bad_config_reason_unknown_section">Okänt avsnitt</string>
     <string name="bad_config_reason_value_out_of_range">Värde utanför giltigt intervall</string>
-    <string name="bad_extension_error">Filen måste vara .conf eller .zip</string>
     <string name="error_no_qr_found">QR-kod hittas inte i bilden</string>
     <string name="error_qr_checksum">QR-kods checksifferkontroll misslyckades</string>
     <string name="cancel">Avbryt</string>
@@ -89,11 +88,8 @@
     <string name="config_rename_error">Kan inte byta namn på konfigurationsfil ”%s”</string>
     <string name="config_save_error">Kan inte spara konfigurationen för ”%1$s”: %2$s</string>
     <string name="config_save_success">Konfigurationen för ”%s ” sparades</string>
-    <string name="create_activity_title">Skapa RouteVPN Tunnel</string>
     <string name="create_bin_dir_error">Kan inte skapa lokal binärkatalog</string>
     <string name="create_downloads_file_error">Kan inte skapa fil i nedladdningskatalogen</string>
-    <string name="create_empty">Skapa från grunden</string>
-    <string name="create_from_file">Importera från fil eller arkiv</string>
     <string name="create_from_qr_code">Skanna från QR-kod</string>
     <string name="create_output_dir_error">Kan inte skapa utdatakatalog</string>
     <string name="create_temp_dir_error">Kan inte skapa lokal temporär katalog</string>
@@ -103,10 +99,6 @@
     <string name="dark_theme_summary_on">Använder just nu mörkt (natt) tema</string>
     <string name="dark_theme_title">Använd mörkt tema</string>
     <string name="delete">Radera</string>
-    <string name="tv_delete">Välj tunnel att ta bort</string>
-    <string name="tv_select_a_storage_drive">Välj en lagringsenhet</string>
-    <string name="tv_no_file_picker">Installera ett filhanteringsverktyg för att bläddra bland filer</string>
-    <string name="tv_add_tunnel_get_started">Lägg till en tunnel för att komma igång</string>
     <string name="disable_config_export_title">Inaktivera export av konfiguration</string>
     <string name="disable_config_export_description">Inaktivering av konfigurationsexport gör privata nycklar mindre tillgängliga</string>
     <string name="dns_servers">DNS-servrar</string>
@@ -126,7 +118,6 @@
     <string name="hint_optional">(valfritt)</string>
     <string name="hint_optional_discouraged">(valfritt, rekommenderas inte)</string>
     <string name="hint_random">(slumpmässigt)</string>
-    <string name="illegal_filename_error">Ogiltigt filnamn ”%s”</string>
     <string name="import_error">Kan inte importera tunnel: %s</string>
     <string name="import_from_qr_code">Importera tunnel från QR-kod</string>
     <string name="import_success">Importerade ”%s”</string>
@@ -164,7 +155,6 @@
     <string name="multiple_tunnels_title">Tillåt flera samtidiga tunnlar</string>
     <string name="name">Namn</string>
     <string name="no_config_error">Försöker bygga en tunnel utan konfiguration</string>
-    <string name="no_configs_error">Inga konfigurationer hittades</string>
     <string name="no_tunnels_error">Inga tunnlar finns</string>
     <string name="parse_error_generic">sträng</string>
     <string name="parse_error_inet_address">IP-adress</string>

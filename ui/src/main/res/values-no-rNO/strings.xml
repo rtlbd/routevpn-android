@@ -78,7 +78,6 @@
     <string name="bad_config_reason_unknown_attribute">Ukjent attributt</string>
     <string name="bad_config_reason_unknown_section">Ukjent seksjon</string>
     <string name="bad_config_reason_value_out_of_range">Verdien er utenfor gyldig område</string>
-    <string name="bad_extension_error">Filen må være .conf eller .zip</string>
     <string name="error_no_qr_found">Ingen QR-kode funnet i bildet</string>
     <string name="error_qr_checksum">Feil ved sjekksumverifisering av QR-kode</string>
     <string name="cancel">Avbryt</string>
@@ -89,11 +88,8 @@
     <string name="config_rename_error">Kan ikke endre navn på konfigurasjonsfilen «%s»</string>
     <string name="config_save_error">Kan ikke lagre konfigurasjonen for “%1$s”: %2$s</string>
     <string name="config_save_success">Vellykket lagring av konfigurasjon for «%s»</string>
-    <string name="create_activity_title">Opprett RouteVPN tunnel</string>
     <string name="create_bin_dir_error">Kan ikke opprette lokal binærmappe</string>
     <string name="create_downloads_file_error">Kan ikke opprette fil i nedlastingsmappen</string>
-    <string name="create_empty">Lag fra begynnelsen</string>
-    <string name="create_from_file">Importer fra fil eller arkiv</string>
     <string name="create_from_qr_code">Skann QR-kode</string>
     <string name="create_output_dir_error">Kan ikke opprette utdata-katalog</string>
     <string name="create_temp_dir_error">Kan ikke opprette lokal, midlertidig mappe</string>
@@ -103,10 +99,6 @@
     <string name="dark_theme_summary_on">Bruker nå mørkt (natt) tema</string>
     <string name="dark_theme_title">Bruk mørkt tema</string>
     <string name="delete">Slett</string>
-    <string name="tv_delete">Velg tunnel som skal slettes</string>
-    <string name="tv_select_a_storage_drive">Velg en lagringsenhet</string>
-    <string name="tv_no_file_picker">Vennligst installer et filhåndteringsverktøy for å bla i filer</string>
-    <string name="tv_add_tunnel_get_started">Opprett en ny tunnel for å komme i gang</string>
     <string name="disable_config_export_title">Deaktiver eksport av konfigurasjon</string>
     <string name="disable_config_export_description">Deaktivering av konfigurasjonseksport gjør private nøkler mindre tilgjengelig</string>
     <string name="dns_servers">DNS tjenere</string>
@@ -126,7 +118,6 @@
     <string name="hint_optional">(valgfritt)</string>
     <string name="hint_optional_discouraged">(valgfritt, anbefales ikke)</string>
     <string name="hint_random">(tilfeldig)</string>
-    <string name="illegal_filename_error">Ugyldig filnavn «%s»</string>
     <string name="import_error">Kan ikke importere tunnel: %s</string>
     <string name="import_from_qr_code">Importer tunnel fra QR-kode</string>
     <string name="import_success">Importerte «%s»</string>
@@ -162,7 +153,6 @@
     <string name="multiple_tunnels_title">Tillat flere samtidige tunneler</string>
     <string name="name">Navn</string>
     <string name="no_config_error">Prøver å få opp en tunnel uten konfigurasjon</string>
-    <string name="no_configs_error">Ingen konfigurasjoner funnet</string>
     <string name="no_tunnels_error">Ingen tunneler er opprettet</string>
     <string name="parse_error_generic">streng</string>
     <string name="parse_error_inet_address">IP-adresse</string>

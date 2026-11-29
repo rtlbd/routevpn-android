@@ -78,7 +78,6 @@
     <string name="bad_config_reason_unknown_attribute">Bilinmeyen öznitelik</string>
     <string name="bad_config_reason_unknown_section">Bilinmeyen bölüm</string>
     <string name="bad_config_reason_value_out_of_range">Aralık dışı değer</string>
-    <string name="bad_extension_error">Dosya .conf veya .zip olmalıdır</string>
     <string name="error_no_qr_found">Görselde QR kod bulunamadı</string>
     <string name="error_qr_checksum">QR kod doğrulaması başarısız</string>
     <string name="cancel">İptal</string>
@@ -89,11 +88,8 @@
     <string name="config_rename_error">“%s” konfigürasyon dosyası yeniden adlandırılamıyor</string>
     <string name="config_save_error">“%1$s” için konfigürasyon kaydedilemiyor: %2$s</string>
     <string name="config_save_success">“%s“ için konfigürasyon başarıyla kaydedildi</string>
-    <string name="create_activity_title">RouteVPN Tüneli Yarat</string>
     <string name="create_bin_dir_error">Yerel ikili dizin oluşturulamıyor</string>
     <string name="create_downloads_file_error">İndirilenler klasöründe dosya oluşturulamadı</string>
-    <string name="create_empty">Sıfırdan oluştur</string>
-    <string name="create_from_file">Dosya veya arşivden ekle</string>
     <string name="create_from_qr_code">QR Kodu Tara</string>
     <string name="create_output_dir_error">Çıktı klasörü oluşturulamıyor</string>
     <string name="create_temp_dir_error">Yerel geçici dizin oluşturulamıyor</string>
@@ -103,10 +99,6 @@
     <string name="dark_theme_summary_on">Şu anda karanlık (gece) teması kullanılıyor</string>
     <string name="dark_theme_title">Koyu tema kullan</string>
     <string name="delete">Sil</string>
-    <string name="tv_delete">Silinecek tüneli seçin</string>
-    <string name="tv_select_a_storage_drive">Bir depolama sürücüsü seçin</string>
-    <string name="tv_no_file_picker">Dosyalara göz atmak için lütfen bir dosya yönetim aracı yükleyin</string>
-    <string name="tv_add_tunnel_get_started">Başlamak için bir tünel ekleyin</string>
     <string name="disable_config_export_title">Ayarları dışa aktarmayı kapa</string>
     <string name="disable_config_export_description">Ayarları dışa aktarmayı kapamak gizli anahtarları daha az erişilebilir kılar</string>
     <string name="dns_servers">DNS sunucuları</string>
@@ -126,7 +118,6 @@
     <string name="hint_optional">(isteğe bağlı)</string>
     <string name="hint_optional_discouraged">(isteğe bağlı, önerilmez)</string>
     <string name="hint_random">(rastgele)</string>
-    <string name="illegal_filename_error">Geçersiz dosya ismi “%s”</string>
     <string name="import_error">Tünel içeri aktarılamıyor: %s</string>
     <string name="import_from_qr_code">Tüneli QR Kod ile İçe Aktar</string>
     <string name="import_success">İçe aktarıldı “%s”</string>
@@ -164,7 +155,6 @@
     <string name="multiple_tunnels_title">Birden çok eşzamanlı tünele izin verin</string>
     <string name="name">İsim</string>
     <string name="no_config_error">Konfigürasyonsuz bir tünel açmaya çalışılıyor</string>
-    <string name="no_configs_error">Konfigürasyon bulunamadı</string>
     <string name="no_tunnels_error">Tünel yok</string>
     <string name="parse_error_generic">dizi</string>
     <string name="parse_error_inet_address">IP adresi</string>
