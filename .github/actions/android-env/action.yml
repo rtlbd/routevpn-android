@@ -59,9 +59,9 @@ runs:
         go-version-file: tunnel/tools/libwg-go/go.mod
         cache-dependency-path: tunnel/tools/libwg-go/go.sum
 
-    # The native build fetches Go 1.24.2 itself while go.mod requires >= 1.25, which relies on
-    # automatic toolchain download; setup-go v6 exports GOTOOLCHAIN=local, so restore the default
-    # for all later steps of the job.
+    # The native build fetches its own pinned Go (tunnel/tools/libwg-go/Makefile), which satisfies
+    # go.mod. setup-go v6 exports GOTOOLCHAIN=local; restore the default so a future go.mod bump
+    # ahead of the Makefile still builds instead of failing.
     - name: Allow Go toolchain download
       shell: bash
       run: echo "GOTOOLCHAIN=auto" >> "$GITHUB_ENV"

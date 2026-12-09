@@ -8,7 +8,7 @@
 | `tag 'X' is not a release tag` | Tag format | Use `v1.2.3` or `v1.2.3-rc.1` |
 | `Runner container ... is limited to N MiB` | Runner container memory too small | Raise the limit ([self-hosted-runner.md](self-hosted-runner.md)) or re-run on another runner |
 | `Gradle build daemon disappeared unexpectedly` | OOM kill; check `oom_kill` in "Container resources (after build)" | Same as above |
-| `go.mod requires go >= 1.25.0 (running go 1.24.2; GOTOOLCHAIN=local)` | Something set `GOTOOLCHAIN=local` after the shared setup | The `android-env` action sets `GOTOOLCHAIN=auto`; do not override it |
+| `go.mod requires go >= X (running go Y; GOTOOLCHAIN=local)` | `go.mod` was raised above `GO_VERSION` in `tunnel/tools/libwg-go/Makefile` and something set `GOTOOLCHAIN=local` after the shared setup; also bump `GO_VERSION` and its hashes | The `android-env` action sets `GOTOOLCHAIN=auto`; do not override it |
 | `missing ui/build/outputs/apk/release/ui-<abi>-release-unsigned.apk` / `expected 5 APKs` | ABI split configuration or AGP output naming changed | Check `splits` in `ui/build.gradle.kts` and the files in `apk/release` |
 | `package/versionCode/versionName do not match` | Build did not use `gradle.properties` values | Look for `-P` overrides or edits to `defaultConfig` |
 | `Signing secrets ... are not set` | Secrets missing or not available to the `github-release` environment | Add them ([secrets-and-permissions.md](secrets-and-permissions.md)) |
