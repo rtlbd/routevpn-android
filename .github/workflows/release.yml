@@ -19,7 +19,7 @@ concurrency:
 jobs:
   release:
     name: "Build, sign & publish ${{ github.ref_name }}"
-    runs-on: [self-hosted, docker-runner]
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     # Lets the signing secrets be scoped to this environment (and to v* tags); see
     # docs/ci-cd/secrets-and-permissions.md. Repository-level secrets keep working.

@@ -28,8 +28,8 @@
 ```
 
 `build.yml` (manual unsigned validation builds) and `emulator.yml` (manual instrumented tests on
-API 21–34 emulators) sit beside this flow. All jobs run on the self-hosted runner
-`[self-hosted, docker-runner]`; the shared setup is the composite action
+API 21–34 emulators) sit beside this flow. All jobs run on GitHub-hosted
+`ubuntu-latest` runners; the shared setup is the composite action
 `.github/actions/android-env`.
 
 ## Design decisions

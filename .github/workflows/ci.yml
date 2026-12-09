@@ -19,9 +19,7 @@ concurrency:
 jobs:
   build:
     name: "Unit tests & debug build"
-    # Pull requests from forks would run untrusted code on the self-hosted runner: skip them.
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: [self-hosted, docker-runner]
+    runs-on: ubuntu-latest
     timeout-minutes: 60
 
     steps:
@@ -44,7 +42,7 @@ jobs:
         python3 scripts/ci/test_release_tool.py
         python3 scripts/ci/test_play_publish.py
 
-    # Fewer parallel tasks keeps peak memory down on the shared runner container.
+    # Fewer parallel tasks keeps peak memory down.
     - name: Unit tests, debug APK and release dependency list
       shell: bash
       run: |

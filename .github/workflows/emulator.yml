@@ -3,7 +3,7 @@ run-name: "Emulator • ${{ inputs.mode || 'tests' }} • API ${{ inputs.api-lev
 
 # Runs the instrumented smoke tests (ui/src/androidTest) and/or takes real screenshots of the app
 # (scripts/ci/emulator-run.sh) on Android emulators, one API level at a time. Manual only: each level downloads a system image and boots an emulator (several minutes).
-# Needs /dev/kvm inside the runner container (docker run --device /dev/kvm ...).
+# Uses KVM, which GitHub-hosted Linux runners provide once /dev/kvm is made accessible (first step).
 on:
   workflow_dispatch:
     inputs:
@@ -20,7 +20,7 @@ on:
 permissions:
   contents: read
 
-# The runner host is small and shared: never run two emulator jobs at once.
+# Never run two emulator workflow runs at once.
 concurrency:
   group: emulator-tests
   cancel-in-progress: false
@@ -28,7 +28,7 @@ concurrency:
 jobs:
   smoke:
     name: "API ${{ matrix.api }}"
-    runs-on: [self-hosted, docker-runner]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -47,8 +47,14 @@ jobs:
       shell: bash
       run: |
         if [[ ! -e /dev/kvm ]]; then
-          echo "::error::/dev/kvm is missing inside the runner container. Start the runner container with --device /dev/kvm (and enable nested virtualization on the host VM)."
+          echo "::error::/dev/kvm is missing on this runner."
           exit 1
+        fi
+        # GitHub-hosted runners: let the non-root runner user open /dev/kvm.
+        if [[ "$(id -u)" != "0" ]]; then
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
         fi
         ls -l /dev/kvm
         nproc
@@ -117,14 +123,14 @@ jobs:
         MIN_FREE_MIB: "6144"
       run: |
         set -euo pipefail
-        sdk="${ANDROID_HOME:-/root/.android/sdk}"
-        avd_home="${ANDROID_AVD_HOME:-/root/.android/avd}"
+        sdk="${ANDROID_HOME:-${HOME}/.android/sdk}"
+        avd_home="${ANDROID_AVD_HOME:-${HOME}/.android/avd}"
         echo "== disk before cleanup =="; df -h / "${GITHUB_WORKSPACE}"
         if [[ -d "${sdk}/system-images" ]]; then
           for dir in "${sdk}"/system-images/android-*; do
             [[ -d "${dir}" && "$(basename "${dir}")" != "android-${API}" ]] || continue
             echo "removing unused system image ${dir}"
-            rm -rf "${dir}"
+            rm -rf "${dir}" || echo "could not remove ${dir}"
           done
         fi
         rm -rf "${avd_home}/test.avd" "${avd_home}/test.ini"   # AVD left behind by an earlier job
@@ -133,7 +139,7 @@ jobs:
         workspace_free_mib="$(df -Pm "${GITHUB_WORKSPACE}" | awk 'NR==2{print $4}')"
         if (( free_mib < MIN_FREE_MIB || workspace_free_mib < MIN_FREE_MIB )); then
           echo "::error::Only ${free_mib} MiB (/) and ${workspace_free_mib} MiB (workspace) are free; the emulator job needs about ${MIN_FREE_MIB} MiB. Free disk space on the runner host (docker system prune, old images/volumes, stale runner work directories)."
-          du -xsh /root/.android /root/.gradle /root/.cache "${GITHUB_WORKSPACE}" 2>/dev/null | sort -h || true
+          du -xsh "${HOME}/.android" "${HOME}/.gradle" "${HOME}/.cache" "${GITHUB_WORKSPACE}" 2>/dev/null | sort -h || true
           exit 1
         fi
 
@@ -144,7 +150,7 @@ jobs:
         echo "== memory =="; free -m
         echo "== /dev/shm =="; df -h /dev/shm
         echo "== disk =="; df -h / "${GITHUB_WORKSPACE}" 2>/dev/null
-        echo "== largest directories =="; du -xsh /root/.android /root/.gradle /root/.cache "${GITHUB_WORKSPACE}" 2>/dev/null | sort -h
+        echo "== largest directories =="; du -xsh "${HOME}/.android" "${HOME}/.gradle" "${HOME}/.cache" "${GITHUB_WORKSPACE}" 2>/dev/null | sort -h
         echo "== container cgroup (memory.events oom_kill > 0 means the kernel killed a process) =="
         for f in memory.max memory.current memory.events; do echo "-- $f"; cat "/sys/fs/cgroup/$f" 2>/dev/null; done
         echo "== largest processes =="; ps -eo pid,rss,comm --sort=-rss | head -n 8
@@ -177,7 +183,7 @@ jobs:
         echo "== memory =="; free -m
         echo "== /dev/shm =="; df -h /dev/shm
         echo "== disk =="; df -h / "${GITHUB_WORKSPACE}" 2>/dev/null
-        echo "== largest directories =="; du -xsh /root/.android /root/.gradle /root/.cache "${GITHUB_WORKSPACE}" 2>/dev/null | sort -h
+        echo "== largest directories =="; du -xsh "${HOME}/.android" "${HOME}/.gradle" "${HOME}/.cache" "${GITHUB_WORKSPACE}" 2>/dev/null | sort -h
         echo "== container cgroup (memory.events oom_kill > 0 means the kernel killed a process) =="
         for f in memory.max memory.current memory.events; do echo "-- $f"; cat "/sys/fs/cgroup/$f" 2>/dev/null; done
         echo "== largest processes =="; ps -eo pid,rss,comm --sort=-rss | head -n 8
@@ -189,7 +195,7 @@ jobs:
       if: ${{ always() }}
       shell: bash
       run: |
-        avd_home="${ANDROID_AVD_HOME:-/root/.android/avd}"
+        avd_home="${ANDROID_AVD_HOME:-${HOME}/.android/avd}"
         rm -rf "${avd_home}/test.avd" "${avd_home}/test.ini"
 
     - name: Upload test reports

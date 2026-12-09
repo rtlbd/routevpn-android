@@ -1,7 +1,11 @@
 # Self-hosted runner
 
-All workflows use runners with the labels `self-hosted` and `docker-runner` (group
-`docker-runners`). GitHub-hosted runners are not used or required.
+> **No longer used.** Since the repository became public, all workflows run on GitHub-hosted
+> `ubuntu-latest` runners. This page is kept for reference, in case a self-hosted runner is
+> brought back (change `runs-on` in `.github/workflows/*.yml`).
+
+Earlier, all workflows used runners with the labels `self-hosted` and `docker-runner` (group
+`docker-runners`).
 
 ## Requirements
 
