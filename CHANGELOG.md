@@ -8,6 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- The native tunnel library is built with Go 1.25.14 (was 1.24.2, below what `go.mod` requires).
+- Updated AndroidX, Material Components (1.13.0), Kotlin coroutines (1.11.0) and the desugared JDK
+  library to their newest versions that still support Android 5.0 (`minSdk` 21).
+
+### Security
+- `softprops/action-gh-release` is pinned to a commit SHA.
+
 ## [1.0.4]
 
 ### Removed

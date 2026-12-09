@@ -292,6 +292,7 @@ jobs:
     - name: Build provenance attestation
       id: attest
       continue-on-error: true
+      # Not pinned to a SHA yet (see docs/ci-cd/secrets-and-permissions.md#action-pinning).
       uses: actions/attest-build-provenance@v2
       with:
         subject-path: |
@@ -356,9 +357,8 @@ jobs:
         ls -l "${DIST}/upload"
 
     # Always a draft: review the assets, then publish the release in the GitHub UI.
-    # Not pinned to a SHA yet (see docs/ci-cd/secrets-and-permissions.md#action-pinning).
     - name: Publish draft GitHub Release
-      uses: softprops/action-gh-release@v2
+      uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
       with:
         tag_name: ${{ github.ref_name }}
         name: RouteVPN ${{ steps.version.outputs.version }}

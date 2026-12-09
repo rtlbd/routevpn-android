@@ -69,12 +69,12 @@ indirection, not the command line.
 | `android-actions/setup-android` | `9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407` (v3) |
 | `actions/upload-artifact` | `330a01c490aca151604b8cf639adc76d48f6c5d4` (v5) |
 | `reactivecircus/android-emulator-runner` | `a421e43855164a8197daf9d8d40fe71c6996bb0d` (v2) |
-| `softprops/action-gh-release` | **`@v2` (tag, not pinned)** |
+| `softprops/action-gh-release` | `3bb12739c298aeb8a4eeaf626c5b8d85266b0e65` (v2) |
 | `actions/attest-build-provenance` | **`@v2` (tag, not pinned)** |
 
 The SHAs are the commits the runner resolved for those tags in earlier runs of this repository
-("Download action repository ... (SHA:...)" in the job log). The two tag references could not be
-resolved from the environment where this was written. To pin them, take the SHA from the
+("Download action repository ... (SHA:...)" in the job log). `actions/attest-build-provenance` has
+not run in a release yet, so its SHA could not be taken from a log. To pin it, take the SHA from the
 "Set up job" log of the next release run and replace `@v2` with `@<sha> # v2`. Update pins
 deliberately (for example with Dependabot for GitHub Actions), not by editing tags blindly.
 
