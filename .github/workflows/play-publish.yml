@@ -39,7 +39,7 @@ jobs:
   disabled:
     name: "Google Play publishing is disabled"
     if: ${{ vars.PLAY_PUBLISHING_ENABLED != 'true' }}
-    runs-on: [self-hosted, docker-runner]
+    runs-on: ubuntu-latest
     steps:
     - name: Explain
       run: echo "::notice::Google Play publishing is disabled. Set the repository variable PLAY_PUBLISHING_ENABLED=true after following docs/ci-cd/google-play.md."
@@ -47,14 +47,14 @@ jobs:
   publish:
     name: "Upload ${{ inputs.tag }} to ${{ inputs.track }}"
     if: ${{ vars.PLAY_PUBLISHING_ENABLED == 'true' }}
-    runs-on: [self-hosted, docker-runner]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: google-play
     permissions:
       contents: read   # read the GitHub Release assets
 
     steps:
-    # Scripts come from the ref the workflow was started from (normally master), not from the tag.
+    # Scripts come from the ref the workflow was started from (normally main), not from the tag.
     - name: Checkout
       uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       with:

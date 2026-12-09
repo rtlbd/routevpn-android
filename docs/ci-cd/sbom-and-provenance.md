@@ -43,7 +43,6 @@ on GitHub Enterprise Cloud. If attestation fails, the release continues; `releas
 gh attestation verify routevpn-1.0.4-arm64-v8a.apk --repo rtlbd/routevpn-android
 ```
 
-The output shows the workflow, commit and tag that built the file. Self-hosted runners are recorded
-as such; provenance from a self-hosted runner is only as trustworthy as that runner.
+The output shows the workflow, commit and tag that built the file, built on a GitHub-hosted runner.
 
 `release.json` additionally records the commit, tag and workflow run URL (unsigned metadata).

@@ -1,12 +1,12 @@
 # Workflows
 
-All workflows run on `[self-hosted, docker-runner]` and use the composite action
+All workflows run on GitHub-hosted `ubuntu-latest` runners and use the composite action
 [`.github/actions/android-env`](../../.github/actions/android-env/action.yml) for JDK 17, Go (from
 `tunnel/tools/libwg-go/go.mod`), Gradle, the Android SDK, python3 and a container memory check.
 
 | Workflow | Trigger | Permissions | Secrets | Purpose |
 |---|---|---|---|---|
-| `ci.yml` | pull request (same repository only), push to `master`, manual | `contents: read` | none | Unit tests, debug APK, release tooling tests, SBOM dry run |
+| `ci.yml` | pull request (same repository only), push to `main`, manual | `contents: read` | none | Unit tests, debug APK, release tooling tests, SBOM dry run |
 | `release.yml` | push of a `v*` tag | `contents: write`, `id-token: write`, `attestations: write` (job level) | signing keys, optional checksum key | Signed APKs + AAB, checksums, SBOM, provenance, `release.json`, draft release |
 | `build.yml` | manual | `contents: read` | none | Unsigned validation builds of any ref, optional lint |
 | `emulator.yml` | manual | `contents: read` | none | Instrumented smoke tests on emulators (API 21, 23, 24, 26, 29, 34) |
@@ -17,8 +17,8 @@ All workflows run on `[self-hosted, docker-runner]` and use the composite action
 Runs `scripts/ci/test_release_tool.py` and `scripts/ci/test_play_publish.py`, then
 `:tunnel:testDebugUnitTest :ui:assembleDebug :ui:writeReleaseDependencies`, then generates and
 validates an SBOM with the debug APK as a stand-in artifact, so the release SBOM path is exercised
-on every pull request. Pull requests from forks are skipped so that untrusted code never runs on
-the self-hosted runner. Only `master` writes the Gradle cache.
+on every pull request, including pull requests from forks (they run on a fresh GitHub-hosted VM
+without secrets and with a read-only token). Only `main` writes the Gradle cache.
 
 ## release.yml
 
@@ -40,9 +40,8 @@ signing secrets are used only for version tags.
 Inputs: `api-levels` (a JSON array) and `mode` (`tests`, `screenshots` or `both`). `screenshots` runs
 `scripts/ci/emulator-run.sh`, which installs the debug APK, starts the app and saves real screenshots
 (start page, add-tunnel sheet, QR code scanner) as the artifact `screenshots-api-<N>`. Jobs run one at
-a time (`max-parallel: 1`, `concurrency`), need `/dev/kvm` and at least 3 GiB of container memory
-(4 GiB is recommended; 3.95 GiB is the largest limit tested with the smoke tests), and install the
-emulator's X11/GL libraries with `apt-get` ([self-hosted-runner.md](self-hosted-runner.md)). Before the
+a time (`max-parallel: 1`, `concurrency`), make `/dev/kvm` accessible to the runner user with a udev rule, and install the
+emulator's X11/GL libraries with `apt-get`. Before the
 emulator starts they delete the system images of other API levels and fail early when less than
 6 GiB of disk is free; the AVD is removed afterwards.
 

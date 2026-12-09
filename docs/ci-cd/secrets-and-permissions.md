@@ -31,7 +31,7 @@ available only to that job; then restrict the environment's deployment to tags `
 | Environment | Used by | Recommended protection |
 |---|---|---|
 | `github-release` | `release.yml` | Deployment: tags `v*` only; holds signing secrets |
-| `google-play` | `play-publish.yml` | Required reviewers; deployment: `master`; holds `PLAY_SERVICE_ACCOUNT_JSON` |
+| `google-play` | `play-publish.yml` | Required reviewers; deployment: `main`; holds `PLAY_SERVICE_ACCOUNT_JSON` |
 
 GitHub creates an environment without protection the first time a job uses it, so configure them
 before relying on them.
@@ -43,7 +43,7 @@ before relying on them.
 * Fork pull request workflows: require approval for all outside collaborators.
 * Rules → Rulesets: a tag ruleset for `v*` restricting creation/deletion to maintainers, so only
   they can trigger releases.
-* Branch protection on `master`: require the CI check.
+* Branch protection on `main`: require the CI check.
 
 ## Permissions per job
 
@@ -69,18 +69,18 @@ indirection, not the command line.
 | `android-actions/setup-android` | `9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407` (v3) |
 | `actions/upload-artifact` | `330a01c490aca151604b8cf639adc76d48f6c5d4` (v5) |
 | `reactivecircus/android-emulator-runner` | `a421e43855164a8197daf9d8d40fe71c6996bb0d` (v2) |
-| `softprops/action-gh-release` | **`@v2` (tag, not pinned)** |
+| `softprops/action-gh-release` | `3bb12739c298aeb8a4eeaf626c5b8d85266b0e65` (v2) |
 | `actions/attest-build-provenance` | **`@v2` (tag, not pinned)** |
 
 The SHAs are the commits the runner resolved for those tags in earlier runs of this repository
-("Download action repository ... (SHA:...)" in the job log). The two tag references could not be
-resolved from the environment where this was written. To pin them, take the SHA from the
+("Download action repository ... (SHA:...)" in the job log). `actions/attest-build-provenance` has
+not run in a release yet, so its SHA could not be taken from a log. To pin it, take the SHA from the
 "Set up job" log of the next release run and replace `@v2` with `@<sha> # v2`. Update pins
 deliberately (for example with Dependabot for GitHub Actions), not by editing tags blindly.
 
 ## Cache and artifacts
 
-* Gradle cache: written only on `master` (CI) and read-only elsewhere, so pull requests and tags
+* Gradle cache: written only on `main` (CI) and read-only elsewhere, so pull requests and tags
   cannot poison it. The Gradle wrapper JAR is validated by `setup-gradle`.
 * Workflow artifacts (debug APKs, unsigned validation builds, reports) are kept for 7 days. Signed
   release files are not uploaded as workflow artifacts, only to the release.

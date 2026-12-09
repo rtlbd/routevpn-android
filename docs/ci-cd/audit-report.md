@@ -14,7 +14,7 @@ that work; the others are still open.
 | Application ID | `io.routedns.awg` (`amneziawgPackageName`), `.debug` suffix for debug. Source namespace stays `org.amnezia.awg`. |
 | Build types | `debug`, `release` (R8 + resource shrinking), `googleplay` (`initWith(release)`; no source set and no code references, so identical to `release`). No product flavors. |
 | ABIs | No `abiFilters`: every build contains `armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`. `-PamneziawgSplitAbi` turns on ABI splits plus a universal APK. |
-| Native/Go | `libwg-go` is built by the NDK CMake step with Go 1.24.2 (Makefile) while `go.mod` requires Go 1.25.0, which only works through automatic toolchain download (`GOTOOLCHAIN=auto`). |
+| Native/Go | `libwg-go` is built by the NDK CMake step with Go 1.24.2 (Makefile) while `go.mod` requires Go 1.25.0, which only works through automatic toolchain download (`GOTOOLCHAIN=auto`). **[fixed]**: the Makefile now pins Go 1.25.14. |
 | Signing | No `signingConfig` in Gradle. Release artifacts are built unsigned and signed by the workflows (`apksigner` for APKs in `release.yml`, `jarsigner` for the AAB in `build.yml`). No keystore is committed (`*.jks` is in `.gitignore`). |
 
 ## 2. Version management
@@ -43,7 +43,7 @@ changelog existed.
 
 | Finding | Status |
 |---|---|
-| Actions referenced by mutable tags (`@v5`, `@v3`, ...) | **[fixed]** for 7 of 9 actions, pinned to the commit SHAs the runner resolved in earlier runs. `softprops/action-gh-release@v2` and `actions/attest-build-provenance@v2` remain on tags (SHA not verifiable from this environment). |
+| Actions referenced by mutable tags (`@v5`, `@v3`, ...) | **[fixed]** for 7 of 9 actions, pinned to the commit SHAs the runner resolved in earlier runs. `softprops/action-gh-release` is now pinned too (SHA from the v1.0.3 release log); `actions/attest-build-provenance@v2` remains on a tag until a release run shows its SHA. |
 | Fork pull requests execute on the self-hosted runner | **[fixed]** CI job skipped for PRs from forks. |
 | Signing secrets reachable from any ref via `build.yml` dispatch | **[fixed]** `build.yml` no longer uses secrets. |
 | Keystore present on disk while Gradle (third-party build code) ran | **[fixed]** keys are decoded after the build and removed right after signing. |

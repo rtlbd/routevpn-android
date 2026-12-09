@@ -3,8 +3,8 @@
 ## Requirements for local builds
 
 JDK 17, the Android SDK (`ANDROID_HOME`), and network access; Gradle downloads the NDK
-(`26.1.10909125`) and CMake. The native `libwg-go` build downloads Go 1.24.2 and, because `go.mod`
-requires Go 1.25, needs automatic Go toolchain download: do not set `GOTOOLCHAIN=local`.
+(`26.1.10909125`) and CMake. The native `libwg-go` build downloads Go 1.25.14 (pinned with its SHA-256 in
+`tunnel/tools/libwg-go/Makefile`), which satisfies `go.mod`, so no automatic toolchain download is needed.
 
 ```sh
 git clone --recurse-submodules https://github.com/rtlbd/routevpn-android

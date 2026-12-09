@@ -18,7 +18,7 @@ python3 scripts/ci/release_tool.py check-version --tag v1.0.5
 ## 2. Tag
 
 ```sh
-git checkout master && git pull
+git checkout main && git pull
 git tag v1.0.5            # or: git tag -a v1.0.5 -m "RouteVPN 1.0.5"
 git push origin v1.0.5
 ```
@@ -59,11 +59,11 @@ After publishing, run `play-publish.yml` ([google-play.md](google-play.md)).
 
 ## If something fails
 
-Fix the cause on `master`, then either tag a new version or move the tag (the workflow uses the
+Fix the cause on `main`, then either tag a new version or move the tag (the workflow uses the
 workflow file and code of the tagged commit):
 
 ```sh
-git push origin :refs/tags/v1.0.5 && git tag -f v1.0.5 origin/master && git push origin v1.0.5
+git push origin :refs/tags/v1.0.5 && git tag -f v1.0.5 origin/main && git push origin v1.0.5
 ```
 
 Only move a tag whose release was never published. Delete the leftover draft release first. See
