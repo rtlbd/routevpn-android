@@ -1,12 +1,12 @@
 name: CI
 run-name: "CI • ${{ github.event.pull_request.title || github.ref_name }}"
 
-# Fast feedback on every pull request and on master: unit tests, debug APK and a check of the
+# Fast feedback on every pull request and on main: unit tests, debug APK and a check of the
 # release tooling (dependency list -> SBOM). No secrets are used, so this never signs anything.
 on:
   pull_request:
   push:
-    branches: [master]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -34,8 +34,8 @@ jobs:
     - name: Set up build environment
       uses: ./.github/actions/android-env
       with:
-        # Only master writes the Gradle cache, so pull requests cannot poison it.
-        gradle-cache-read-only: ${{ github.ref != 'refs/heads/master' }}
+        # Only main writes the Gradle cache, so pull requests cannot poison it.
+        gradle-cache-read-only: ${{ github.ref != 'refs/heads/main' }}
         min-memory-mib: "1200"
 
     - name: Release tooling unit tests

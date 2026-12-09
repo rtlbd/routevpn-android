@@ -54,7 +54,7 @@ jobs:
       contents: read   # read the GitHub Release assets
 
     steps:
-    # Scripts come from the ref the workflow was started from (normally master), not from the tag.
+    # Scripts come from the ref the workflow was started from (normally main), not from the tag.
     - name: Checkout
       uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       with:

@@ -28,7 +28,7 @@ Implementation: `scripts/ci/play_publish.py` (standard library only, Android Pub
    Developer API*, create a JSON key; in Play Console → Users and permissions, invite the service
    account with release permissions for this app only.
 3. **GitHub environment `google-play`** (Settings → Environments): required reviewers, deployment
-   branches limited to `master`; add the secret `PLAY_SERVICE_ACCOUNT_JSON` (whole JSON key) to this
+   branches limited to `main`; add the secret `PLAY_SERVICE_ACCOUNT_JSON` (whole JSON key) to this
    environment only.
 4. **Upload key** (optional but recommended): secrets `PLAY_UPLOAD_KEYSTORE_BASE64`,
    `PLAY_UPLOAD_KEYSTORE_PASSWORD`, `PLAY_UPLOAD_KEY_ALIAS` (+ `PLAY_UPLOAD_KEY_PASSWORD`) and variable

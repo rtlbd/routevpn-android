@@ -2,7 +2,7 @@
 
 | Message | Cause | Fix |
 |---|---|---|
-| `tag vX does not match amneziawgVersionName=Y` | Tag and `gradle.properties` differ | Set `amneziawgVersionName` (and bump `amneziawgVersionCode`) on `master`, then tag that commit |
+| `tag vX does not match amneziawgVersionName=Y` | Tag and `gradle.properties` differ | Set `amneziawgVersionName` (and bump `amneziawgVersionCode`) on `main`, then tag that commit |
 | `amneziawgVersionCode=N must be greater than every released versionCode; vX already uses M` | `versionCode` not increased | Set `amneziawgVersionCode` above `M` |
 | `CHANGELOG.md has no '## [X]' section` / `is empty` | Missing release notes | Add the section, merge, re-tag |
 | `tag 'X' is not a release tag` | Tag format | Use `v1.2.3` or `v1.2.3-rc.1` |

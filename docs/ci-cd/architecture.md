@@ -1,7 +1,7 @@
 # Architecture
 
 ```
- pull request / push to master          git tag vX.Y.Z (= amneziawgVersionName)
+ pull request / push to main          git tag vX.Y.Z (= amneziawgVersionName)
             |                                        |
             v                                        v
          ci.yml                                release.yml  (environment: github-release)

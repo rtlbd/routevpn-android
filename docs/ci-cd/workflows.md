@@ -6,7 +6,7 @@ All workflows run on `[self-hosted, docker-runner]` and use the composite action
 
 | Workflow | Trigger | Permissions | Secrets | Purpose |
 |---|---|---|---|---|
-| `ci.yml` | pull request (same repository only), push to `master`, manual | `contents: read` | none | Unit tests, debug APK, release tooling tests, SBOM dry run |
+| `ci.yml` | pull request (same repository only), push to `main`, manual | `contents: read` | none | Unit tests, debug APK, release tooling tests, SBOM dry run |
 | `release.yml` | push of a `v*` tag | `contents: write`, `id-token: write`, `attestations: write` (job level) | signing keys, optional checksum key | Signed APKs + AAB, checksums, SBOM, provenance, `release.json`, draft release |
 | `build.yml` | manual | `contents: read` | none | Unsigned validation builds of any ref, optional lint |
 | `emulator.yml` | manual | `contents: read` | none | Instrumented smoke tests on emulators (API 21, 23, 24, 26, 29, 34) |
@@ -18,7 +18,7 @@ Runs `scripts/ci/test_release_tool.py` and `scripts/ci/test_play_publish.py`, th
 `:tunnel:testDebugUnitTest :ui:assembleDebug :ui:writeReleaseDependencies`, then generates and
 validates an SBOM with the debug APK as a stand-in artifact, so the release SBOM path is exercised
 on every pull request. Pull requests from forks are skipped so that untrusted code never runs on
-the self-hosted runner. Only `master` writes the Gradle cache.
+the self-hosted runner. Only `main` writes the Gradle cache.
 
 ## release.yml
 

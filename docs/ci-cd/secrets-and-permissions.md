@@ -31,7 +31,7 @@ available only to that job; then restrict the environment's deployment to tags `
 | Environment | Used by | Recommended protection |
 |---|---|---|
 | `github-release` | `release.yml` | Deployment: tags `v*` only; holds signing secrets |
-| `google-play` | `play-publish.yml` | Required reviewers; deployment: `master`; holds `PLAY_SERVICE_ACCOUNT_JSON` |
+| `google-play` | `play-publish.yml` | Required reviewers; deployment: `main`; holds `PLAY_SERVICE_ACCOUNT_JSON` |
 
 GitHub creates an environment without protection the first time a job uses it, so configure them
 before relying on them.
@@ -43,7 +43,7 @@ before relying on them.
 * Fork pull request workflows: require approval for all outside collaborators.
 * Rules → Rulesets: a tag ruleset for `v*` restricting creation/deletion to maintainers, so only
   they can trigger releases.
-* Branch protection on `master`: require the CI check.
+* Branch protection on `main`: require the CI check.
 
 ## Permissions per job
 
@@ -80,7 +80,7 @@ deliberately (for example with Dependabot for GitHub Actions), not by editing ta
 
 ## Cache and artifacts
 
-* Gradle cache: written only on `master` (CI) and read-only elsewhere, so pull requests and tags
+* Gradle cache: written only on `main` (CI) and read-only elsewhere, so pull requests and tags
   cannot poison it. The Gradle wrapper JAR is validated by `setup-gradle`.
 * Workflow artifacts (debug APKs, unsigned validation builds, reports) are kept for 7 days. Signed
   release files are not uploaded as workflow artifacts, only to the release.
