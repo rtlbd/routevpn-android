@@ -12,7 +12,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The native tunnel library is built with Go 1.25.14 (was 1.24.2, below what `go.mod` requires).
 - Updated AndroidX, Material Components (1.13.0), Kotlin coroutines (1.11.0) and the desugared JDK
   library to their newest versions that still support Android 5.0 (`minSdk` 21).
-
 - CI, release and emulator workflows run on GitHub-hosted `ubuntu-latest` runners instead of the
   self-hosted runner; pull requests from forks get CI again.
 
