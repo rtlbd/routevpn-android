@@ -18,9 +18,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   library to their newest versions that still support Android 5.0 (`minSdk` 21).
 - CI, release and emulator workflows run on GitHub-hosted `ubuntu-latest` runners instead of the
   self-hosted runner; pull requests from forks get CI again.
+- Pull requests get three more CI checks: Go static checks of the native tunnel library (gofmt,
+  go vet, staticcheck, govulncheck), a lint and security audit of the workflows (actionlint,
+  shellcheck, zizmor) and a dependency review. New pull request template, `CONTRIBUTING.md`,
+  `CODE_REVIEW.md`, `CODEOWNERS` and documented branch protection for `main`.
 
 ### Security
-- `softprops/action-gh-release` is pinned to a commit SHA.
+- `softprops/action-gh-release` and `actions/attest-build-provenance` are pinned to commit SHAs.
 
 ## [1.0.4]
 
