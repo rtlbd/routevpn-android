@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Changed
+- The AmneziaWG engine (`amneziawg-go`) is updated from v3.1.20260814 to v3.1.20261116, its
+  latest release: bug fixes only, no protocol or configuration-format change. Configurations
+  with `Jmin` greater than `Jmax` are now refused when the tunnel starts instead of producing
+  broken junk packets.
 - New RouteVPN app icon and logo, in the style of RouteDNS: a green shield with a red disc and a
   white keyhole. It replaces the upstream "W" on the launcher icon, the empty tunnel list, the
   Settings version entry and the Quick Settings tile. Android 8+ gets an adaptive icon, Android 13+

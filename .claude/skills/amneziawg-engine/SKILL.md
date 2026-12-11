@@ -87,6 +87,9 @@ obfuscation/tuning keys `Jc`, `Jmin`, `Jmax`, `S1`–`S4`, `H1`–`H4`, `I1`–`
   Show users `ErrorMessages[e]` (`ui/.../util/ErrorMessages.kt`), not raw exception text.
 - Serialisation: `toAwgQuickString()` (file/awg-quick format, contains secrets) and
   `toAwgUserspaceString()` (UAPI for the Go engine, contains secrets).
+- Since amneziawg-go v3.1.20261116, `IpcSet` rejects `Jmin > Jmax` (and negative lengths in
+  `I1`–`I5` tags); the Java parser does not check this, so such configs fail at `awgTurnOn`
+  (`GO_ACTIVATION_ERROR_CODE`).
 - AWG parameters must match the server exactly; a mismatch looks like "no handshake", not an error.
   Never "normalise" or default them in app code — pass through what the server/API sends.
 - When adding a key: parser + builder + both serialisers + `ConfigTest` cases + the editor proxy
