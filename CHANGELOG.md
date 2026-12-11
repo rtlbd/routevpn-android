@@ -24,6 +24,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `CODE_REVIEW.md`, `CODEOWNERS` and documented branch protection for `main`.
 - CodeQL code scanning (`codeql.yml`) builds the Java/Kotlin code with the native submodules and
   uses SHA-pinned actions; its automatic build failed and its unpinned actions failed workflow lint.
+- Developer tooling only: `CLAUDE.md` and Claude Code skills in `.claude/skills/` (six RouteVPN
+  skills for the AmneziaWG engine, VPN lifecycle, secure storage, tunnel testing, architecture and
+  build/release, plus nine unmodified official Android skills from Google). No app code changed.
 
 ### Security
 - `softprops/action-gh-release` and `actions/attest-build-provenance` are pinned to commit SHAs.

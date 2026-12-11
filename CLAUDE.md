@@ -1,0 +1,115 @@
+# CLAUDE.md — RouteVPN Android
+
+RouteVPN is an Android VPN client for the **AmneziaWG** protocol (WireGuard with traffic
+obfuscation). It is derived from `amnezia-vpn/amneziawg-android`, which derives from
+`wireguard-android`. Application ID `io.routedns.awg`; Java/Kotlin namespace `org.amnezia.awg`.
+
+## Non-negotiable constraints
+
+1. **The AmneziaWG engine stays.** `:tunnel` (Java backends, config parser), `tunnel/tools/libwg-go`
+   (Go + JNI on `amneziawg-go`) and the native submodules are the product's working VPN engine.
+   Do not replace, reimplement, or "simplify" them. New features call the existing `Backend` API
+   through `TunnelManager`.
+2. **JNI symbols are ABI.** Do not rename or move `org.amnezia.awg.GoBackend` (the class with the
+   `native` methods), its methods, or the `org.amnezia.awg` namespace. Keep the R8 rule that keeps
+   `native` methods.
+3. **Keep upstream files close to upstream.** Files with WireGuard/Amnezia copyright headers are
+   merged from upstream. Put RouteVPN logic in new classes/packages (or new modules), not inside
+   `GoBackend`, `AwgQuickBackend`, `Config`/`Interface`/`Peer` or `TunnelManager`, unless the task is
+   engine work.
+4. **Never log or commit secrets.** No private/preshared keys, full configs, AWG `H*`/`I*` values,
+   tokens or signing material in code, logs, tests, docs or CI output.
+5. **Engine and lifecycle calls block.** Run `Backend` calls on `Dispatchers.IO`; route every
+   connect/disconnect through `TunnelManager.setTunnelState`.
+6. **minSdk 21.** Do not raise `minSdk`, `targetSdk` or swap the UI toolkit as a side effect; those
+   are product decisions. Ask first.
+7. **CI stays least-privilege** (SHA-pinned actions, `permissions` minimal, no secrets on PR
+   jobs). Branch protection lives in GitHub settings, documented in `docs/ci-cd/branch-protection.md`.
+8. Do not modify business logic when a task is about tooling, docs or CI.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `tunnel/src/main/java/org/amnezia/awg/backend/` | `Backend`, `GoBackend` (+ inner `VpnService`), `AwgQuickBackend`, `Statistics`, `BackendException` |
+| `tunnel/src/main/java/org/amnezia/awg/config/` | AmneziaWG config model and parser |
+| `tunnel/src/main/java/org/amnezia/awg/GoBackend.java` | JNI bridge (static `native` methods) |
+| `tunnel/tools/libwg-go/` | Go engine wrapper (`api-android.go`, `jni.c`, `go.mod`, `Makefile` with pinned Go + SHA-256) |
+| `tunnel/tools/CMakeLists.txt`, `amneziawg-tools/`, `elf-cleaner/` | Native build (git submodules) |
+| `ui/src/main/java/org/amnezia/awg/` | App: `Application.kt`, `model/TunnelManager.kt`, activities/fragments (XML + data binding), `util/` (`UserKnobs`, `AdminKnobs`, `NetworkState`, `ErrorMessages`), `configStore/`, `QuickTileService`, `BootShutdownReceiver` |
+| `ui/src/androidTest/` | Instrumented `SmokeTest` |
+| `tunnel/src/test/` | Parser unit tests |
+| `scripts/ci/` | CI scripts (`go-checks.sh`, `emulator-run.sh`, release tooling + tests) |
+| `docs/ci-cd/` | Build, signing, release, workflows, branch protection |
+| `.claude/skills/` | Claude Code skills (below) |
+
+## Commands
+
+```sh
+git submodule update --init --recursive
+./gradlew :tunnel:testDebugUnitTest          # unit tests
+./gradlew :ui:assembleDebug                  # debug APK (also builds libwg-go for all ABIs)
+./gradlew :ui:assembleRelease                # unsigned, minified: catches R8/JNI issues
+./gradlew :ui:connectedDebugAndroidTest      # smoke tests on a device/emulator
+scripts/ci/go-checks.sh                      # gofmt, vet, staticcheck, govulncheck (JDK + network needed)
+python3 scripts/ci/test_release_tool.py && python3 scripts/ci/test_play_publish.py
+```
+
+Memory-constrained: add `--no-daemon --max-workers=2 -Dorg.gradle.parallel=false`.
+JDK 17, AGP 8.13, Kotlin 2.2, NDK 26.1, compile/target SDK 36.
+
+## Skills
+
+Project skills live in `.claude/skills/` and load automatically. Use the one that matches the task
+**before** editing; several can apply at once.
+
+### RouteVPN skills (written for this codebase)
+
+| Skill | Use when |
+|---|---|
+| `amneziawg-engine` | Anything in `:tunnel`, libwg-go, the config parser/AWG keys, Go toolchain or `amneziawg-go` bumps, or code that creates/starts/queries tunnels |
+| `vpn-lifecycle` | Connect/disconnect, consent, status, Always-on + kill switch (lockdown), boot restore, reconnection, DNS/MTU/routes, split tunnelling, tile, remote intents, battery |
+| `secure-config-storage` | Storing configs/keys/tokens, Keystore, JWT/session handling, API client/TLS/pinning, manifest components, logging, MASVS review |
+| `tunnel-testing` | Writing or running tests, proving a tunnel change on a real server, leak/kill-switch/reconnect scenarios, release device matrix |
+| `routevpn-architecture` | New screens/features (account, subscription, server list + AUTO), ViewModels, repositories, DI, Compose/Material 3 adoption, Kotlin style |
+| `routevpn-build-release` | Gradle, dependencies, R8, signing, versioning, release, GitHub Actions, failing CI checks |
+
+### Vendored official Android skills (Google, Apache-2.0, unmodified)
+
+`android-jni-security`, `android-intent-security`, `android-permissions-security`,
+`anr-audit-and-fix`, `android-profiler`, `r8-analyzer`, `testing-setup`,
+`migrate-xml-views-to-jetpack-compose`, `agp-9-upgrade`.
+Source, commit and licence: `.claude/skills/THIRD_PARTY_NOTICES.md`. Where a generic skill and a
+RouteVPN skill disagree (e.g. Hilt, Compose-only or root-detection advice), **the RouteVPN skill
+and this file win**.
+
+Category → skill:
+
+| Area | Skills |
+|---|---|
+| Kotlin / Android app code | `routevpn-architecture` |
+| Jetpack Compose, Material 3 | `routevpn-architecture`, `migrate-xml-views-to-jetpack-compose` |
+| MVVM / Clean Architecture | `routevpn-architecture` |
+| VpnService, native tunnel | `vpn-lifecycle`, `amneziawg-engine`, `android-jni-security` |
+| AmneziaWG / WireGuard engine | `amneziawg-engine` |
+| Secure API, JWT | `secure-config-storage` |
+| Keystore, secure config storage | `secure-config-storage` |
+| DNS, MTU, routing | `vpn-lifecycle` |
+| Kill switch, auto-connect, reconnection | `vpn-lifecycle` |
+| Android security, OWASP MASVS | `secure-config-storage`, `android-intent-security`, `android-permissions-security`, `android-jni-security` |
+| Unit / integration / UI testing | `tunnel-testing`, `testing-setup` |
+| Gradle, signing, CI/CD | `routevpn-build-release`, `r8-analyzer`, `agp-9-upgrade` |
+| Performance, battery, memory | `android-profiler`, `anr-audit-and-fix`, `vpn-lifecycle` (battery) |
+
+Rules for skills: do not edit vendored skills in place (update them from source and record the
+commit); keep RouteVPN skills accurate when the code they describe changes; do not add skills that
+duplicate these or that assume a different stack.
+
+## Conventions
+
+- Branches, Conventional Commits, PR process and required checks: `CONTRIBUTING.md`.
+- Review checklist (security, Go, concurrency, storage, compatibility): `CODE_REVIEW.md`.
+- PR template: `.github/pull_request_template.md`.
+- Log tags: `"AmneziaWG/<Class>"`. User-facing errors via `ErrorMessages`, strings in resources.
+- Update `CHANGELOG.md` for user-visible, build or CI changes.
+- Dependencies only through `gradle/libs.versions.toml` / `go.mod`, each justified in the PR.
