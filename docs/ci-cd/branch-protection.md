@@ -28,7 +28,7 @@ request that introduces the new jobs has run CI.
 | `Unit tests & debug build` | `ci.yml`, job `build` |
 | `Go checks (libwg-go)` | `ci.yml`, job `go` |
 | `Workflow lint` | `ci.yml`, job `workflow-lint` |
-| `Dependency review` | `ci.yml`, job `dependency-review` (pull requests only; it is skipped on pushes to `main`, which counts as passing) |
+| `Dependency review` | `ci.yml`, job `dependency-review` (pull requests only; it is skipped on pushes to `main`, which counts as passing). Needs the repository's **dependency graph** turned on (see the settings table below). |
 
 Renaming one of these jobs makes its required check wait forever ("Expected — Waiting for status
 to be reported"). Rename a job and the ruleset in the same change window.
@@ -132,6 +132,7 @@ to admins too.
 | Automatically delete head branches | Settings → General → Pull Requests | On | Off |
 | Allow rebase merging | Settings → General → Pull Requests | Off (merge commits and squash are the documented methods) | On |
 | Always suggest updating pull request branches | Settings → General → Pull Requests | On | — |
+| **Dependency graph** | Settings → Code security (Advanced Security) → Dependency graph | **On: required by the `Dependency review` check**, which fails with "Forbidden" without it | Off (the dependency graph API answers 403/404) |
 | Secret scanning and push protection | Settings → Code security | On (free for public repositories) | Off |
 | Dependabot alerts | Settings → Code security | On | — |
 | Dependabot security updates | Settings → Code security | On, optional | Off |

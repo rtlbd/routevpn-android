@@ -28,7 +28,7 @@ required checks for `main` ([branch-protection.md](branch-protection.md)):
 | `build` (`Unit tests & debug build`) | always | As described above |
 | `go` (`Go checks (libwg-go)`) | always | `scripts/ci/go-checks.sh` with the Go release pinned in `tunnel/tools/libwg-go/Makefile`: gofmt, `go mod verify`, `go mod tidy -diff`, `go vet`, staticcheck, `go test -race` (once the library has tests) and govulncheck. cgo is type-checked on the host with the JDK's `jni.h` and a stand-in `android/log.h`; the Android build itself stays in `build`. |
 | `workflow-lint` (`Workflow lint`) | always | actionlint (shellcheck on `run:` blocks at warning level, SC2174 excluded), shellcheck on `scripts/ci/*.sh`, and zizmor `--offline --min-severity medium` on `.github/` |
-| `dependency-review` (`Dependency review`) | pull requests | `actions/dependency-review-action`: fails when the pull request adds a Go module or GitHub Action with a known vulnerability of moderate severity or higher. Gradle dependencies are not in the dependency graph (see branch-protection.md, "Not covered by CI yet"). |
+| `dependency-review` (`Dependency review`) | pull requests | `actions/dependency-review-action`: fails when the pull request adds a Go module or GitHub Action with a known vulnerability of moderate severity or higher. Gradle dependencies are not in the dependency graph (see branch-protection.md, "Not covered by CI yet"). Needs the dependency graph turned on in the repository settings; without it the job fails with "Forbidden". |
 
 The tools are pinned by version in the workflow (`ACTIONLINT_VERSION`, `ZIZMOR_VERSION`) and in
 `scripts/ci/go-checks.sh` (`STATICCHECK_VERSION`, `GOVULNCHECK_VERSION`); update them in their own
