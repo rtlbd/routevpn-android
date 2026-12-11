@@ -51,10 +51,11 @@ before relying on them.
 | Job | Permissions |
 |---|---|
 | ci (all jobs) / build / emulator | `contents: read` |
+| codeql | `security-events: write` (upload results), `actions: read`, `contents: read` |
 | release | `contents: write` (release + assets), `id-token: write` + `attestations: write` (provenance) |
 | play-publish | `contents: read` |
 
-Workflow-level defaults are `{}` (release, play-publish) or `contents: read`. Checkouts use
+Workflow-level defaults are `{}` (release, play-publish, codeql) or `contents: read`. Checkouts use
 `persist-credentials: false`. Secrets are passed only to the steps that need them, as environment
 variables, and never echoed. Signing passwords reach `apksigner`/`jarsigner` through `env:`
 indirection, not the command line.
@@ -73,10 +74,11 @@ indirection, not the command line.
 | `softprops/action-gh-release` | `3bb12739c298aeb8a4eeaf626c5b8d85266b0e65` (v2) |
 | `actions/attest-build-provenance` | `e8998f949152b193b063cb0ec769d69d929409be` (v2) |
 | `actions/dependency-review-action` | `bbc44d14a204704ccc493733616cd1e93a0321ec` (v5.0.1) |
+| `github/codeql-action` (`init`, `analyze`) | `819595899d1cfe1cc8699600736abce75d59edb3` (v4, v4.39.6) |
 
 Most SHAs are the commits the runner resolved for those tags in earlier runs of this repository
 ("Download action repository ... (SHA:...)" in the job log). `actions/attest-build-provenance` and
-`actions/dependency-review-action` were resolved with `git ls-remote` on the action's repository
+`actions/dependency-review-action` and `github/codeql-action` were resolved with `git ls-remote` on the action's repository
 (the commit the tag points to, December 2026); check them against the "Set up job" log of their
 first run. Update pins deliberately (for example with Dependabot for GitHub Actions), not by
 editing tags blindly. The `Workflow lint` job runs zizmor, which fails on an unpinned action.

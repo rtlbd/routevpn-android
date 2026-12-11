@@ -1,0 +1,121 @@
+---
+name: tunnel-testing
+description: How to test RouteVPN at every level - JVM unit tests for the config parser, instrumented smoke tests, emulator workflow, and real end-to-end tunnel tests against an AmneziaWG server (handshake, traffic, DNS/IPv6 leak, kill switch, reconnection, Always-on) with a manual device matrix. Use when adding or running tests, verifying a tunnel/lifecycle change, debugging "connects but no traffic", or deciding what evidence a PR needs.
+---
+
+# Testing RouteVPN, up to a real tunnel
+
+For generic Android test setup (Robolectric, Compose UI tests, screenshot tests, Hilt testing)
+use the vendored `testing-setup` skill. This skill covers what exists in this repo and how to prove
+a VPN change actually works.
+
+## What exists
+
+| Level | Location | Command | CI |
+|---|---|---|---|
+| JVM unit | `tunnel/src/test/java/org/amnezia/awg/config/` (`ConfigTest`, `BadConfigExceptionTest`), JUnit 4 | `./gradlew :tunnel:testDebugUnitTest` | `ci.yml` "Unit tests & debug build" |
+| Go | `tunnel/tools/libwg-go` (no `_test.go` yet) | `scripts/ci/go-checks.sh` | `ci.yml` "Go checks (libwg-go)" |
+| Instrumented smoke | `ui/src/androidTest/java/org/amnezia/awg/SmokeTest.kt` (package id, `libwg-go.so` loads, parse/serialise on device, activity start). Does **not** bring a tunnel up. | `./gradlew :ui:connectedDebugAndroidTest` | `emulator.yml` (manual dispatch, API `[21,23,24,26,29,34]`), runs `scripts/ci/emulator-run.sh` |
+| Release tooling | `scripts/ci/test_release_tool.py`, `test_play_publish.py` | `python3 scripts/ci/test_release_tool.py` | `ci.yml` |
+
+There is no `ui` JVM test source set and no Robolectric. Add them only when a change needs them,
+in their own PR, with the dependency added to `gradle/libs.versions.toml`.
+
+## Unit-test rules
+
+- Every parser/serialiser change: add cases to `ConfigTest` (round-trip `parse → toAwgQuickString
+  → parse`, and `toAwgUserspaceString` contents) and to `BadConfigExceptionTest` for rejects.
+- Use documentation IP ranges (`192.0.2.0/24`, `2001:db8::/32`) and throw-away keys. Never commit a
+  config that works against a real server.
+- New app logic (API client, subscription state, server selection/AUTO) belongs in plain Kotlin
+  classes with injected dependencies so it is JVM-testable without Android.
+
+## Real tunnel test (end-to-end)
+
+A tunnel test needs: a reachable AmneziaWG server, a client config for it, VPN consent, and a way
+to check traffic. Keep server configs **out of git**.
+
+### 1. Test server
+
+Use a dedicated test server (never production users' servers) running `amneziawg-go` +
+`amneziawg-tools` with the same AWG parameters (`Jc`, `Jmin`, `Jmax`, `S1`–`S4`, `H1`–`H4`, `I1`–`I5`)
+as the client config. For the emulator a server on the host is reachable at `10.0.2.2`; for a
+physical device use a LAN or public test host. Mismatched AWG parameters show up as "no
+handshake", which is a useful negative test.
+
+### 2. Get the config onto the device without committing it
+
+```sh
+adb push /secure/path/test-client.conf /data/local/tmp/awg-e2e.conf
+adb shell appops set io.routedns.awg.debug ACTIVATE_VPN allow   # pre-grant VPN consent (debug/test devices only)
+```
+
+In an instrumented test read it through the shell (the app cannot read `/data/local/tmp` directly):
+
+```kotlin
+val pfd = InstrumentationRegistry.getInstrumentation().uiAutomation
+    .executeShellCommand("cat /data/local/tmp/awg-e2e.conf")
+val text = ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().readText()
+assumeTrue("no e2e config on device", text.isNotBlank())   // skip, not fail, when absent
+val config = Config.parse(text.byteInputStream())
+```
+
+Gate such tests with `assumeTrue` (or a custom `@E2E` annotation + instrumentation argument filter)
+so `connectedDebugAndroidTest` stays green on machines without a server.
+
+### 3. Assertions
+
+Drive the tunnel through the same API the app uses (`Application.getTunnelManager()`
+`.create(...)` / `setTunnelState(UP)`), or `GoBackend` directly for engine-only tests.
+
+- **Handshake:** poll `backend.getStatistics(tunnel)` until `stats.peer(key).latestHandshakeEpochMillis > 0`
+  (timeout ~15 s). `totalRx()/totalTx()` must grow after traffic. (`Statistics.isStale()` only means the snapshot is older than 900 ms; it says nothing about the handshake.)
+- **Traffic goes through the tunnel:** fetch an IP-echo endpoint on the test server (or one you
+  control) and compare with the server's public IP. Don't depend on third-party services in CI.
+- **DNS leak:** with `DNS =` set, resolve a name that only the tunnel's resolver answers (e.g. a
+  split-horizon name on the test server). Without `DNS =`, the test should demonstrate the leak.
+- **IPv6 leak:** with `AllowedIPs = 0.0.0.0/0` only, IPv6 must be blocked (single-peer `/0` rule in
+  `GoBackend`); with `0.0.0.0/0, ::/0` it must go through the tunnel.
+- **Down:** after `setTunnelState(DOWN)`, `getRunningTunnelNames()` is empty and the VPN icon goes
+  away (`dumpsys connectivity | grep -i vpn`).
+- **Bad config:** wrong AWG `H1` → no handshake within timeout, app state stays "Connecting",
+  no crash.
+
+### 4. Lifecycle scenarios (manual or UI Automator)
+
+| Scenario | How | Expect |
+|---|---|---|
+| First consent | fresh install, tap connect | system dialog → connected; deny → `VPN_NOT_AUTHORIZED` message |
+| Consent revoked | `adb shell appops set <pkg> ACTIVATE_VPN deny` | clean error, no loop |
+| Network switch | `adb shell svc wifi disable` / `enable`, `svc data disable/enable` | `Application.onNetworkChange` reconnects; handshake resumes |
+| Airplane mode | `adb shell cmd connectivity airplane-mode enable/disable` | no crash, reconnect after enable |
+| Another VPN takes over | start another VPN app | our tunnel DOWN, no reconnect storm |
+| Always-on + lockdown | Settings → Network → VPN → gear → Always-on + Block connections without VPN | boot connects; when down, no traffic (kill switch) |
+| Reboot | `adb reboot` with Always-on | tunnel restored via `AlwaysOnCallback` |
+| Doze | `adb shell dumpsys deviceidle force-idle` then `unforce` | tunnel alive or recovers |
+| Quick tile / remote intent | tile toggle; `adb shell am broadcast -a org.amnezia.awg.action.SET_TUNNEL_UP --es tunnel <name> -n <pkg>/org.amnezia.awg.model.TunnelManager\$IntentReceiver` (needs "allow remote control" on) | state toggles |
+
+Logs: `adb logcat -s AmneziaWG/GoBackend:* AmneziaWG/TunnelManager:* AmneziaWG/Application:* AmneziaWG/NetworkState:* "AmneziaWG/<tunnel-name>:*"`
+(the Go engine logs under `AmneziaWG/<tunnel-name>`; crashes under `AmneziaWG/Stacktrace`).
+
+### 5. Device matrix for release candidates
+
+Minimum: API 21 (minSdk), 26, 29 (Always-on query APIs), 33/34 (notification permission, FGS
+changes), 36 (target), at least one physical arm64 phone on cellular, one 32-bit `armeabi-v7a`
+device or emulator image, and an x86_64 emulator. Run the release (minified) build at least once:
+R8 issues only appear there.
+
+## CI notes
+
+- `emulator.yml` is manual (`workflow_dispatch`) and does not need secrets. Keep it that way.
+- If you add an E2E job, run it only on `workflow_dispatch` in a protected GitHub Environment,
+  store the client config as a base64 secret, write it with `umask 077` to a temp file, `adb push`
+  it, delete it in an `always()` step, and never `cat`/echo it. Do not run it on `pull_request`
+  from forks.
+
+## Evidence a PR needs
+
+- Parser/engine change: unit tests + `go-checks.sh` + a real handshake on one device.
+- Lifecycle change: the relevant rows of the scenario table, with logcat excerpts (redacted).
+- UI-only change: screenshots (`MODE=screenshots scripts/ci/emulator-run.sh` or the emulator
+  workflow) and smoke tests.
