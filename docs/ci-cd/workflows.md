@@ -7,6 +7,7 @@ All workflows run on GitHub-hosted `ubuntu-latest` runners and use the composite
 | Workflow | Trigger | Permissions | Secrets | Purpose |
 |---|---|---|---|---|
 | `ci.yml` | pull request (including forks), push to `main`, manual | `contents: read` | none | Unit tests, debug APK, release tooling tests, SBOM dry run; Go static checks; workflow lint and security audit; dependency review (pull requests) |
+| `codeql.yml` | pull request, push to `main`, weekly (Tuesday 10:15 UTC), manual | `security-events: write`, `actions: read`, `contents: read` (job level) | none | CodeQL code scanning: GitHub Actions, C/C++, Go, Java/Kotlin, Python |
 | `release.yml` | push of a `v*` tag | `contents: write`, `id-token: write`, `attestations: write` (job level) | signing keys, optional checksum key | Signed APKs + AAB, checksums, SBOM, provenance, `release.json`, draft release |
 | `build.yml` | manual | `contents: read` | none | Unsigned validation builds of any ref, optional lint |
 | `emulator.yml` | manual | `contents: read` | none | Instrumented smoke tests on emulators (API 21, 23, 24, 26, 29, 34) |
@@ -33,6 +34,15 @@ required checks for `main` ([branch-protection.md](branch-protection.md)):
 The tools are pinned by version in the workflow (`ACTIONLINT_VERSION`, `ZIZMOR_VERSION`) and in
 `scripts/ci/go-checks.sh` (`STATICCHECK_VERSION`, `GOVULNCHECK_VERSION`); update them in their own
 pull request.
+
+## codeql.yml
+
+One job per language; results go to Security → Code scanning. Java/Kotlin uses `build-mode:
+manual`: it checks out the submodules, sets up the same environment as CI (`android-env`) and runs
+`:ui:assembleDebug` without the Gradle build cache or daemon, so CodeQL sees every compiled file.
+CodeQL's `autobuild` does not work here: it checks out without submodules and the native CMake step
+fails ("No SOURCES given to target: libwg-quick.so"). C/C++ is analysed without the upstream
+submodules (`build-mode: none`), Go with `autobuild`, Actions and Python without a build.
 
 ## release.yml
 
