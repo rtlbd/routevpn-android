@@ -2,7 +2,10 @@ name: CI
 run-name: "CI • ${{ github.event.pull_request.title || github.ref_name }}"
 
 # Fast feedback on every pull request and on main: unit tests, debug APK and a check of the
-# release tooling (dependency list -> SBOM). No secrets are used, so this never signs anything.
+# release tooling (dependency list -> SBOM), static checks of the native Go library, a lint and
+# security audit of the workflows, and (pull requests only) a review of dependency changes.
+# No secrets are used, so this never signs anything. The job names are the required status
+# checks for main (docs/ci-cd/branch-protection.md): rename them only together with the ruleset.
 on:
   pull_request:
   push:
@@ -95,3 +98,113 @@ jobs:
         free -m
         for f in memory.max memory.current memory.events; do echo "-- cgroup $f"; cat "/sys/fs/cgroup/$f" 2>/dev/null; done
         exit 0
+
+  # gofmt, go mod verify/tidy, go vet, staticcheck, go test -race (when tests exist) and govulncheck
+  # for tunnel/tools/libwg-go. The Android build of the library (NDK) is covered by the job above.
+  go:
+    name: "Go checks (libwg-go)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      with:
+        persist-credentials: false
+
+    # jni.c includes <jni.h>; cgo type checking takes it from the JDK.
+    - name: Set up JDK
+      uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+      with:
+        distribution: temurin
+        java-version: "17"
+
+    # Analyse with the Go release that builds the shipped library (GO_VERSION in its Makefile).
+    - name: Read pinned Go version
+      id: go-version
+      shell: bash
+      run: |
+        set -euo pipefail
+        version="$(sed -n 's/^GO_VERSION := //p' tunnel/tools/libwg-go/Makefile)"
+        [[ "${version}" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::cannot read GO_VERSION from tunnel/tools/libwg-go/Makefile"; exit 1; }
+        echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+    - name: Set up Go
+      uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+      with:
+        go-version: ${{ steps.go-version.outputs.version }}
+        cache-dependency-path: tunnel/tools/libwg-go/go.sum
+
+    - name: Go checks
+      shell: bash
+      run: scripts/ci/go-checks.sh
+
+  # actionlint (with shellcheck on run: blocks) and zizmor (workflow security audit) on
+  # .github/, plus shellcheck on scripts/ci/*.sh.
+  workflow-lint:
+    name: "Workflow lint"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      ACTIONLINT_VERSION: v1.7.12
+      ZIZMOR_VERSION: 1.33.1
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      with:
+        persist-credentials: false
+
+    - name: Set up Go
+      uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+      with:
+        go-version-file: tunnel/tools/libwg-go/go.mod
+        cache: false
+
+    - name: Install linters
+      shell: bash
+      run: |
+        set -euo pipefail
+        GOTOOLCHAIN=auto go install "github.com/rhysd/actionlint/cmd/actionlint@${ACTIONLINT_VERSION}"
+        echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+        python3 -m venv "${RUNNER_TEMP}/zizmor"
+        "${RUNNER_TEMP}/zizmor/bin/pip" install --quiet --only-binary=:all: "zizmor==${ZIZMOR_VERSION}"
+        echo "${RUNNER_TEMP}/zizmor/bin" >> "$GITHUB_PATH"
+        if ! command -v shellcheck >/dev/null; then
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends shellcheck >/dev/null
+        fi
+        shellcheck --version | sed -n 2p
+
+    # Warnings and errors fail; shellcheck's info/style notes do not. SC2174 (mkdir -m with -p)
+    # is excluded: release.yml creates only the last directory of that path.
+    - name: actionlint
+      shell: bash
+      env:
+        SHELLCHECK_OPTS: --severity=warning --exclude=SC2174
+      run: actionlint -color
+
+    - name: shellcheck scripts/ci
+      shell: bash
+      run: shellcheck --severity=warning scripts/ci/*.sh
+
+    # Offline audits only, so the job needs no token beyond the default read-only one.
+    - name: zizmor
+      shell: bash
+      run: zizmor --offline --min-severity medium .github/
+
+  # Fails a pull request that adds a dependency (Go modules, GitHub Actions) with a known
+  # vulnerability of moderate severity or higher. Gradle dependencies are not in the dependency
+  # graph yet (docs/ci-cd/branch-protection.md, "Not covered").
+  dependency-review:
+    name: "Dependency review"
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+    - name: Dependency review
+      uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+      with:
+        fail-on-severity: moderate
+        comment-summary-in-pr: never

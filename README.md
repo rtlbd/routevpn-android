@@ -31,6 +31,13 @@ when a tag such as `v1.0.5` is pushed. The tag must equal `amneziawgVersionName`
 CI/CD documentation, including the release procedure, signing, download verification and the
 (disabled) Google Play integration: [docs/ci-cd/](docs/ci-cd/README.md).
 
+## Contributing
+
+Changes reach `main` only through pull requests that pass CI and get a maintainer's approval.
+Branch and commit conventions, testing and merging: [CONTRIBUTING.md](CONTRIBUTING.md). Review
+standards: [CODE_REVIEW.md](CODE_REVIEW.md). Branch protection settings:
+[docs/ci-cd/branch-protection.md](docs/ci-cd/branch-protection.md).
+
 ## Application id
 
 The installed application id is `io.routedns.awg` (`amneziawgPackageName` in `gradle.properties`).

@@ -1,0 +1,17 @@
+# Code owners are requested for review automatically on pull requests that touch their paths.
+# The last matching pattern wins. Owners need write access to this repository.
+# How this works with branch protection: docs/ci-cd/branch-protection.md
+#
+# Maintainers: the members who review and merge pull requests in this repository today. Replace
+# the user names with a team (for example @rtlbd/android) once one exists.
+
+*                           @zamibd @tamannazami
+
+# Release, signing and CI/CD: changes here can affect every published build.
+/.github/                   @zamibd @tamannazami
+/scripts/ci/                @zamibd @tamannazami
+/docs/ci-cd/                @zamibd @tamannazami
+/gradle.properties          @zamibd @tamannazami
+
+# Native tunnel library and toolchain pins.
+/tunnel/tools/              @zamibd @tamannazami

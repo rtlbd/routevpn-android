@@ -8,6 +8,7 @@ GitHub Releases are the distribution channel today. Google Play support is prepa
 | [audit-report.md](audit-report.md) | State of CI/CD before this work, and what was fixed |
 | [architecture.md](architecture.md) | How the pieces fit together, and why |
 | [workflows.md](workflows.md) | Every workflow: trigger, permissions, what it does |
+| [branch-protection.md](branch-protection.md) | Protection rules for `main`, required checks, repository settings to set by hand |
 | [self-hosted-runner.md](self-hosted-runner.md) | Former self-hosted runner (no longer used) |
 | [build-process.md](build-process.md) | Local builds, variants, ABIs, versions |
 | [release-process.md](release-process.md) | How to cut a release, step by step |

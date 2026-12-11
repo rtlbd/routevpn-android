@@ -6,7 +6,7 @@ All workflows run on GitHub-hosted `ubuntu-latest` runners and use the composite
 
 | Workflow | Trigger | Permissions | Secrets | Purpose |
 |---|---|---|---|---|
-| `ci.yml` | pull request (same repository only), push to `main`, manual | `contents: read` | none | Unit tests, debug APK, release tooling tests, SBOM dry run |
+| `ci.yml` | pull request (including forks), push to `main`, manual | `contents: read` | none | Unit tests, debug APK, release tooling tests, SBOM dry run; Go static checks; workflow lint and security audit; dependency review (pull requests) |
 | `release.yml` | push of a `v*` tag | `contents: write`, `id-token: write`, `attestations: write` (job level) | signing keys, optional checksum key | Signed APKs + AAB, checksums, SBOM, provenance, `release.json`, draft release |
 | `build.yml` | manual | `contents: read` | none | Unsigned validation builds of any ref, optional lint |
 | `emulator.yml` | manual | `contents: read` | none | Instrumented smoke tests on emulators (API 21, 23, 24, 26, 29, 34) |
@@ -19,6 +19,20 @@ Runs `scripts/ci/test_release_tool.py` and `scripts/ci/test_play_publish.py`, th
 validates an SBOM with the debug APK as a stand-in artifact, so the release SBOM path is exercised
 on every pull request, including pull requests from forks (they run on a fresh GitHub-hosted VM
 without secrets and with a read-only token). Only `main` writes the Gradle cache.
+
+Three more jobs run in parallel with it. Their names, together with the one above, are the
+required checks for `main` ([branch-protection.md](branch-protection.md)):
+
+| Job (check name) | Runs | What it does |
+|---|---|---|
+| `build` (`Unit tests & debug build`) | always | As described above |
+| `go` (`Go checks (libwg-go)`) | always | `scripts/ci/go-checks.sh` with the Go release pinned in `tunnel/tools/libwg-go/Makefile`: gofmt, `go mod verify`, `go mod tidy -diff`, `go vet`, staticcheck, `go test -race` (once the library has tests) and govulncheck. cgo is type-checked on the host with the JDK's `jni.h` and a stand-in `android/log.h`; the Android build itself stays in `build`. |
+| `workflow-lint` (`Workflow lint`) | always | actionlint (shellcheck on `run:` blocks at warning level, SC2174 excluded), shellcheck on `scripts/ci/*.sh`, and zizmor `--offline --min-severity medium` on `.github/` |
+| `dependency-review` (`Dependency review`) | pull requests | `actions/dependency-review-action`: fails when the pull request adds a Go module or GitHub Action with a known vulnerability of moderate severity or higher. Gradle dependencies are not in the dependency graph (see branch-protection.md, "Not covered by CI yet"). Needs the dependency graph turned on in the repository settings; without it the job fails with "Forbidden". |
+
+The tools are pinned by version in the workflow (`ACTIONLINT_VERSION`, `ZIZMOR_VERSION`) and in
+`scripts/ci/go-checks.sh` (`STATICCHECK_VERSION`, `GOVULNCHECK_VERSION`); update them in their own
+pull request.
 
 ## release.yml
 
@@ -57,6 +71,7 @@ Inputs: `tag`, `track` (`internal`, `alpha`, `beta`, `production`), `status` (`d
 | `scripts/ci/release_tool.py` | release, ci | `check-version`, `changelog`, `sbom`, `validate-sbom`, `release-json` |
 | `scripts/ci/play_publish.py` | play-publish | Download/verify the release AAB; upload it to Google Play |
 | `scripts/ci/test_*.py` | ci | Unit tests (`python3 scripts/ci/test_release_tool.py`) |
+| `scripts/ci/go-checks.sh` | ci | Static checks of `tunnel/tools/libwg-go`; runs locally the same way (Linux, JDK, C compiler) |
 
 The Gradle task `:ui:writeReleaseDependencies` (in `ui/build.gradle.kts`) writes the resolved
 release dependencies to `ui/build/sbom/release-dependencies.txt`.
