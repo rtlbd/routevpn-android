@@ -293,7 +293,7 @@ jobs:
       id: attest
       continue-on-error: true
       # Not pinned to a SHA yet (see docs/ci-cd/secrets-and-permissions.md#action-pinning).
-      uses: actions/attest-build-provenance@v2
+      uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
       with:
         subject-path: |
           ${{ env.DIST }}/upload/routevpn-*.apk
