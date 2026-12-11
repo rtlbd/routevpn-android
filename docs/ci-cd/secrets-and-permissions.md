@@ -43,13 +43,14 @@ before relying on them.
 * Fork pull request workflows: require approval for all outside collaborators.
 * Rules → Rulesets: a tag ruleset for `v*` restricting creation/deletion to maintainers, so only
   they can trigger releases.
-* Branch protection on `main`: require the CI check.
+* Branch protection on `main`: pull requests, required checks, one approval, no force pushes; see
+  [branch-protection.md](branch-protection.md) for the exact settings.
 
 ## Permissions per job
 
 | Job | Permissions |
 |---|---|
-| ci / build / emulator | `contents: read` |
+| ci (all jobs) / build / emulator | `contents: read` |
 | release | `contents: write` (release + assets), `id-token: write` + `attestations: write` (provenance) |
 | play-publish | `contents: read` |
 
@@ -70,13 +71,19 @@ indirection, not the command line.
 | `actions/upload-artifact` | `330a01c490aca151604b8cf639adc76d48f6c5d4` (v5) |
 | `reactivecircus/android-emulator-runner` | `a421e43855164a8197daf9d8d40fe71c6996bb0d` (v2) |
 | `softprops/action-gh-release` | `3bb12739c298aeb8a4eeaf626c5b8d85266b0e65` (v2) |
-| `actions/attest-build-provenance` | **`@v2` (tag, not pinned)** |
+| `actions/attest-build-provenance` | `e8998f949152b193b063cb0ec769d69d929409be` (v2) |
+| `actions/dependency-review-action` | `bbc44d14a204704ccc493733616cd1e93a0321ec` (v5.0.1) |
 
-The SHAs are the commits the runner resolved for those tags in earlier runs of this repository
-("Download action repository ... (SHA:...)" in the job log). `actions/attest-build-provenance` has
-not run in a release yet, so its SHA could not be taken from a log. To pin it, take the SHA from the
-"Set up job" log of the next release run and replace `@v2` with `@<sha> # v2`. Update pins
-deliberately (for example with Dependabot for GitHub Actions), not by editing tags blindly.
+Most SHAs are the commits the runner resolved for those tags in earlier runs of this repository
+("Download action repository ... (SHA:...)" in the job log). `actions/attest-build-provenance` and
+`actions/dependency-review-action` were resolved with `git ls-remote` on the action's repository
+(the commit the tag points to, December 2026); check them against the "Set up job" log of their
+first run. Update pins deliberately (for example with Dependabot for GitHub Actions), not by
+editing tags blindly. The `Workflow lint` job runs zizmor, which fails on an unpinned action.
+
+Command-line tools that CI installs are pinned by exact version: actionlint and zizmor in
+`ci.yml`, staticcheck and govulncheck in `scripts/ci/go-checks.sh`. Go tools come through the Go
+module proxy and checksum database; zizmor is a PyPI wheel.
 
 ## Cache and artifacts
 

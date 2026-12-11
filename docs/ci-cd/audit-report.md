@@ -43,7 +43,7 @@ changelog existed.
 
 | Finding | Status |
 |---|---|
-| Actions referenced by mutable tags (`@v5`, `@v3`, ...) | **[fixed]** for 7 of 9 actions, pinned to the commit SHAs the runner resolved in earlier runs. `softprops/action-gh-release` is now pinned too (SHA from the v1.0.3 release log); `actions/attest-build-provenance@v2` remains on a tag until a release run shows its SHA. |
+| Actions referenced by mutable tags (`@v5`, `@v3`, ...) | **[fixed]** for 7 of 9 actions, pinned to the commit SHAs the runner resolved in earlier runs. `softprops/action-gh-release` is now pinned too (SHA from the v1.0.3 release log); `actions/attest-build-provenance` is pinned to the commit its `v2` tag points to (resolved with `git ls-remote`, December 2026). |
 | Fork pull requests execute on the self-hosted runner | **[fixed]** CI job skipped for PRs from forks. |
 | Signing secrets reachable from any ref via `build.yml` dispatch | **[fixed]** `build.yml` no longer uses secrets. |
 | Keystore present on disk while Gradle (third-party build code) ran | **[fixed]** keys are decoded after the build and removed right after signing. |
