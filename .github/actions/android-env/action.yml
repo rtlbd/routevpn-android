@@ -11,6 +11,9 @@ inputs:
   gradle-cache-read-only:
     description: "'true' to only read the Gradle cache (pull requests, tags), 'false' to also write it."
     default: "true"
+  go-cache:
+    description: "'false' to neither restore nor save setup-go's module/build cache (it has no read-only mode)."
+    default: "true"
   min-memory-mib:
     description: Fail when the container's cgroup memory limit is below this many MiB (0 disables the check).
     default: "0"
@@ -58,6 +61,7 @@ runs:
       with:
         go-version-file: tunnel/tools/libwg-go/go.mod
         cache-dependency-path: tunnel/tools/libwg-go/go.sum
+        cache: ${{ inputs.go-cache }}
 
     # The native build fetches its own pinned Go (tunnel/tools/libwg-go/Makefile), which satisfies
     # go.mod. setup-go v6 exports GOTOOLCHAIN=local; restore the default so a future go.mod bump

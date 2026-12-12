@@ -1,9 +1,14 @@
 name: Manual build (unsigned validation)
-run-name: "Manual build • ${{ inputs.target }} • ${{ inputs.ref || github.ref_name }}"
+run-name: "Manual build • ${{ inputs.target }} • ${{ github.ref_name }}"
 
-# Manual builds of any ref for testing. Uses no secrets and never signs: release outputs are
-# labelled UNSIGNED and are not installable as updates. Signed APKs and the signed AAB come only
-# from release.yml (version tags). See docs/ci-cd/workflows.md.
+# Manual builds for testing. Uses no secrets and never signs: release outputs are labelled
+# UNSIGNED and are not installable as updates. Signed APKs and the signed AAB come only from
+# release.yml (version tags). See docs/ci-cd/workflows.md.
+#
+# It builds the branch or tag chosen in "Use workflow from" and nothing else. A run's cache scope
+# is the ref it was started on, so building another ref from a run started on main would let that
+# code write main's cache (the cache token is reachable from any step), which release.yml
+# restores before signing. Do not add a ref input back.
 on:
   workflow_dispatch:
     inputs:
@@ -15,10 +20,6 @@ on:
         options:
         - release_unsigned
         - debug_apk
-      ref:
-        description: "Git ref (branch/tag/sha)"
-        required: false
-        default: "main"
       lint:
         description: "Also run Android lint (slow, memory hungry)"
         type: boolean
@@ -37,7 +38,6 @@ jobs:
     - name: Checkout
       uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       with:
-        ref: ${{ inputs.ref }}
         submodules: recursive
         persist-credentials: false
 
@@ -45,6 +45,7 @@ jobs:
       uses: ./.github/actions/android-env
       with:
         gradle-cache-read-only: "true"
+        go-cache: "false"
         min-memory-mib: "1200"
 
     - name: Build
