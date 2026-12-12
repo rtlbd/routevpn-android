@@ -38,7 +38,7 @@ import java.util.UUID
  * - Any other well-formed email: no account. `/auth/register` creates one, unverified and without
  *   a subscription; every one-time code is [OTP] (`123456`), for registration and password reset.
  * - Card numbers: any 12-digit number with a valid check digit signs in (30-day plan), e.g.
- *   4000 0000 0002; one starting with 0000 is refused (INVALID_CARD), one starting with 9 has
+ *   4000 0000 0003; one starting with 0000 is refused (INVALID_CARD), one starting with 9 has
  *   expired. Redeeming a card that starts with 9, or one already used, answers CARD_ALREADY_USED.
  *
  * Locations: SG, IN, DE, NL, US. `/vpn/config` with `US` answers NO_SERVER_AVAILABLE (to try the

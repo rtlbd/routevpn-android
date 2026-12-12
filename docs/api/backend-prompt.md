@@ -14,7 +14,7 @@ Changes since the first version:
 - `POST /account/redeem-card` adds a card's time to the signed-in account.
 - `GET /me`, the token pair and `DELETE /account` carry the account kind (`email` or `card`).
 - New error codes: `INVALID_CARD`, `CARD_EXPIRED`, `CARD_ALREADY_USED`.
-- Card numbers are 12 digits (11 random + 1 Luhn check digit), with stricter rate limits and an
+- Card numbers are 12 digits (11 random + 1 Damm check digit), with stricter rate limits and an
   activation deadline per batch, because the shorter number is easier to guess.
 - Device-bound refresh tokens: sign-in can carry a `device_key` (a P-256 public key held in the
   phone's Android Keystore); refreshing such a session needs a signature from that key, so a
@@ -180,12 +180,17 @@ refresh token. The server:
   for it.
 
 ### Prepaid cards
-**Card number format:** 12 digits = 11 digits from a CSPRNG + 1 Luhn check digit. The 12th
-digit MUST be the Luhn check digit of the first 11: the app rejects any number that fails it, so
-cards printed without it can never be used. The app shows it grouped as `1234 5678 9012`, strips
-spaces and dashes, and checks length and Luhn before calling the API (typos never reach the
-server). The server normalises the same way and re-checks. Never issue sequential or patterned
+**Card number format:** 12 digits, digits only, printed without separators (for example
+`123456789018`). The first 11 come from a CSPRNG (Go `crypto/rand`); the 12th is the **Damm**
+check digit of the first 11 (standard order-10 quasigroup), which catches every single-digit
+typo and every swap of two neighbouring digits. The app rejects any number whose check digit is
+wrong, so a card printed without it can never be used. Never issue sequential or patterned
 numbers, and never reuse a number (also not after it expired or was revoked).
+
+**Input:** the server trims leading and trailing whitespace and accepts exactly 12 ASCII digits;
+anything else (a dash, a space inside the number) → 400 `VALIDATION_ERROR`. The app lets users
+type spaces or dashes for readability, strips them, checks length and the Damm digit, and sends
+only the 12 digits, so typos never reach the server.
 
 **Storage:** never store the number. Store `code_hmac = HMAC-SHA256(pepper, digits)` and
 `last4`. The pepper is a server secret (secret manager, not the database), with a documented
@@ -193,7 +198,7 @@ rotation procedure. A plain unsalted hash is NOT acceptable: 10^11 numbers can b
 offline from a leaked database in minutes.
 
 `POST /auth/card` `{card_number, device_id, device_name}`:
-1. Normalise and validate (12 digits, Luhn). Invalid → 400 `VALIDATION_ERROR`.
+1. Trim and validate (exactly 12 digits, Damm check digit). Invalid → 400 `VALIDATION_ERROR`.
 2. Look up by HMAC. Not found, `revoked`, or `login_allowed = false` → 401 `INVALID_CARD`
    (one code for all three; do not reveal which).
 3. `new` → activate: create a card user (`kind = card`), a subscription with
@@ -291,7 +296,9 @@ Logic:
   returns the card numbers **once**, as CSV, in this response only; afterwards only `last4`
   and the HMAC exist. `GET /admin/card-batches` lists batches with counts per status.
 - `POST /admin/cards/revoke` `{card_number}` or `{batch_id}` → revoke (a lost or leaked batch)
-- `GET /admin/cards/lookup` `{card_number}` → status, user, activation and expiry dates
+- `GET /admin/cards/lookup` `{card_number}` (all 12 digits, exact match by HMAC) or `{last_digits}`
+  (the last 1–4 digits, matched against `last4`; may return many cards) → status, user,
+  activation and expiry dates
 - `GET/POST/PATCH /admin/servers` → manage servers (enable/disable, params)
 
 ## Background jobs

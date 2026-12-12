@@ -39,7 +39,7 @@ class AuthFlowMockBackendTest {
     fun cardNumber() = runBlocking {
         flow.submitIdentifier("0000 0000 0000")
         assertEquals(ErrorCodes.INVALID_CARD, state.errorFor(AuthField.IDENTIFIER).code())
-        flow.submitIdentifier("4000 0000 0002")
+        flow.submitIdentifier("4000 0000 0003")
         assertTrue(state.signedIn)
         assertEquals(AccountKind.CARD, signedInKind())
     }

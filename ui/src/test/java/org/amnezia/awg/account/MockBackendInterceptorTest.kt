@@ -55,12 +55,12 @@ class MockBackendInterceptorTest {
     @Test
     fun cards() = runBlocking {
         val repository = account().repository
-        val user = (repository.signInWithCard("4000 0000 0002") as ApiResult.Success).value
+        val user = (repository.signInWithCard("4000 0000 0003") as ApiResult.Success).value
         assertEquals(AccountKind.CARD, user.kind)
-        assertEquals("0002", user.cardLast4)
-        // 0000 4821 7731 and 9000 0000 0001 have valid check digits.
-        assertEquals(ErrorCodes.INVALID_CARD, (repository.signInWithCard("0000 4821 7731") as ApiResult.Failure).code)
-        assertEquals(ErrorCodes.CARD_EXPIRED, (repository.signInWithCard("9000 0000 0001") as ApiResult.Failure).code)
+        assertEquals("0003", user.cardLast4)
+        // 0000 4821 7739 and 9000 0000 0004 have valid check digits.
+        assertEquals(ErrorCodes.INVALID_CARD, (repository.signInWithCard("0000 4821 7739") as ApiResult.Failure).code)
+        assertEquals(ErrorCodes.CARD_EXPIRED, (repository.signInWithCard("9000 0000 0004") as ApiResult.Failure).code)
     }
 
     @Test
@@ -185,12 +185,12 @@ class MockBackendInterceptorTest {
     fun redeemCard() = runBlocking {
         val repository = rahim()
         val before = repository.subscription().value().expiresAt
-        val after = repository.redeemCard("4000 0000 0010").value()
+        val after = repository.redeemCard("4000 0000 0016").value()
         assertTrue(after.active)
         assertTrue(after.expiresAt!! > before!!)
-        assertEquals(ErrorCodes.CARD_ALREADY_USED, repository.redeemCard("4000 0000 0010").code())
-        assertEquals(ErrorCodes.CARD_ALREADY_USED, repository.redeemCard("9000 0000 0001").code())
-        assertEquals(ErrorCodes.INVALID_CARD, repository.redeemCard("0000 4821 7731").code())
+        assertEquals(ErrorCodes.CARD_ALREADY_USED, repository.redeemCard("4000 0000 0016").code())
+        assertEquals(ErrorCodes.CARD_ALREADY_USED, repository.redeemCard("9000 0000 0004").code())
+        assertEquals(ErrorCodes.INVALID_CARD, repository.redeemCard("0000 4821 7739").code())
     }
 
     @Test
@@ -206,11 +206,11 @@ class MockBackendInterceptorTest {
     @Test
     fun deleteCardAccount() = runBlocking {
         val repository = account().repository
-        repository.signInWithCard("4000 0000 0002")
+        repository.signInWithCard("4000 0000 0003")
         assertEquals("card-30", repository.subscription().value().plan)
-        assertEquals("0002", repository.me().value().cardLast4)
-        assertEquals(ErrorCodes.INVALID_CARD, repository.deleteAccount("4000 0000 0010").code())
-        assertTrue(repository.deleteAccount("4000 0000 0002") is ApiResult.Success)
+        assertEquals("0003", repository.me().value().cardLast4)
+        assertEquals(ErrorCodes.INVALID_CARD, repository.deleteAccount("4000 0000 0016").code())
+        assertTrue(repository.deleteAccount("4000 0000 0003") is ApiResult.Success)
     }
 
     @Test

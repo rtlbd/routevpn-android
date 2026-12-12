@@ -36,7 +36,7 @@ sealed interface Identifier {
 
 /**
  * Input checks of the login, registration and reset screens (docs/api/backend-prompt.md:
- * passwords at least 8 characters, 6-digit codes, 12-digit Luhn card numbers). Plain Kotlin.
+ * passwords at least 8 characters, 6-digit codes, 12-digit card numbers with a Damm check digit). Plain Kotlin.
  */
 object AuthValidator {
     const val PASSWORD_MIN_LENGTH = 8

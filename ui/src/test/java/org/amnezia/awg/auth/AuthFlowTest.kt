@@ -109,7 +109,7 @@ class AuthFlowTest {
         assertEquals(InputProblem.EMAIL_INVALID, state.errorFor(AuthField.IDENTIFIER).problem())
         flow.submitIdentifier("rahim")
         assertEquals(InputProblem.IDENTIFIER_INVALID, state.errorFor(AuthField.IDENTIFIER).problem())
-        flow.submitIdentifier("4000 0000 0003")
+        flow.submitIdentifier("4000 0000 0002")
         assertEquals(ErrorCodes.INVALID_CARD_FORMAT, state.errorFor(AuthField.IDENTIFIER).code())
         assertTrue(backend.calls.isEmpty())
         assertTrue(state.screen is AuthScreen.Identify)
@@ -168,7 +168,7 @@ class AuthFlowTest {
 
     @Test
     fun validCardSignsInDirectly() = runBlocking {
-        flow.submitIdentifier("4000 0000 0002")
+        flow.submitIdentifier("4000 0000 0003")
         assertEquals(listOf("card"), backend.calls)
         assertTrue(state.signedIn)
     }
