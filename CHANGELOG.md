@@ -28,6 +28,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   "RouteVPN" tunnel helpers and messages for every API error, in English and Bengali.
 - The debug mock API answers every endpoint the app uses (test accounts in
   `MockBackendInterceptor`).
+- The API contract (`docs/api/backend-prompt.md`) adds device-bound refresh tokens: a session
+  signed in with a Keystore P-256 key can only be refreshed with a signature from that key. It is
+  optional for clients; the app does not use it yet.
 - The app talks to the RouteVPN API at `https://api.rtlbd.com/v1/` (`routevpnApiBaseUrl` in
   `gradle.properties`). Debug builds use the mock API when built with `-ProutevpnApiBaseUrl=`;
   the emulator tests do this.

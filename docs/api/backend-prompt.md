@@ -14,6 +14,10 @@ Changes since the first version:
 - `POST /account/redeem-card` adds a card's time to the signed-in account.
 - `GET /me`, the token pair and `DELETE /account` carry the account kind (`email` or `card`).
 - New error codes: `INVALID_CARD`, `CARD_EXPIRED`, `CARD_ALREADY_USED`.
+- Device-bound refresh tokens: sign-in can carry a `device_key` (a P-256 public key held in the
+  phone's Android Keystore); refreshing such a session needs a signature from that key, so a
+  copied refresh token is useless on another device. Optional for clients: the current app does
+  not send it yet and must keep working unbound; the backend must support both from the start.
 
 ---
 
@@ -51,7 +55,9 @@ implement the API contract below **exactly**, so the client can be built against
 - `users`: id, kind (`email` | `card`), email (unique where not null, lowercase; null for card
   accounts), name (nullable), password_hash (argon2id; null for card accounts),
   email_verified_at, created_at, deleted_at
-- `refresh_tokens`: id, user_id, device_id, token_hash, expires_at, revoked_at, replaced_by
+- `refresh_tokens`: id, family_id (one per sign-in; all rotations share it), user_id, device_id,
+  token_hash, device_key (DER SPKI of the bound P-256 key, same for the whole family; null when
+  unbound), refresh_nonce_hash (null when unbound), expires_at, revoked_at, replaced_by
 - `otp_codes`: id, email, purpose (verify_email | reset_password), code_hash, expires_at (10 min), attempts
 - `card_batches`: id, created_by, count, plan, duration_days, device_limit, note, created_at
 - `cards`: id, batch_id, code_hmac (unique), last4, plan, duration_days, device_limit,
@@ -88,12 +94,12 @@ Host: `https://api.rtlbd.com` (HTTPS only). Base path `/v1`, so every path below
 | Method | Path | Body | Success |
 |---|---|---|---|
 | POST | /auth/identify | `{email}` | 200 `{exists, email_verified}` (see below) |
-| POST | /auth/card | `{card_number, device_id, device_name}` | 200 TokenPair (see Prepaid cards) |
+| POST | /auth/card | `{card_number, device_id, device_name, device_key?}` | 200 TokenPair (see Prepaid cards) |
 | POST | /auth/register | `{email, password, name}` | 201 `{}`; sends a 6-digit OTP by email |
 | POST | /auth/resend-otp | `{email, purpose}` | 200 `{}` (always) |
-| POST | /auth/verify-email | `{email, code, device_id, device_name}` | 200 TokenPair |
-| POST | /auth/login | `{email, password, device_id, device_name}` | 200 TokenPair |
-| POST | /auth/refresh | `{refresh_token}` | 200 TokenPair (rotate the token; reuse of an old token revokes the whole chain) |
+| POST | /auth/verify-email | `{email, code, device_id, device_name, device_key?}` | 200 TokenPair |
+| POST | /auth/login | `{email, password, device_id, device_name, device_key?}` | 200 TokenPair |
+| POST | /auth/refresh | `{refresh_token, proof?}` | 200 TokenPair (rotate the token; reuse of an old token revokes the whole chain; `proof` is required for bound sessions, see Device-bound refresh tokens) |
 | POST | /auth/logout | `{refresh_token}` | 204; revokes the token AND removes this device's peer |
 | POST | /auth/forgot-password | `{email}` | 200 `{}` (always) |
 | POST | /auth/reset-password | `{email, code, new_password}` | 200 `{}`; revokes all refresh tokens |
@@ -112,15 +118,63 @@ TokenPair:
 ```json
 { "access_token": "...", "access_expires_in": 900,
   "refresh_token": "...", "refresh_expires_in": 2592000,
+  "refresh_nonce": "...",
   "user": { "id": "...", "kind": "email", "email": "rahim@example.com", "name": "Rahim",
             "card_last4": null } }
 ```
+`refresh_nonce` is present only for device-bound sessions (below); omit it otherwise.
 For a card account: `"kind": "card", "email": null, "name": null, "card_last4": "3456"`.
 
 Me (`GET /me`): `{id, kind, email, name, email_verified, card_last4}` with the same null rules.
 
 Password rules: at least 8 characters. Rate limits: login 5/min per IP+email,
 OTP requests 3 per 10 minutes per email, OTP verify max 5 attempts per code.
+
+### Device-bound refresh tokens
+Goal: a refresh token copied off a phone (backup, malware, a debugging tool) is useless anywhere
+else. The phone keeps a signing key in the Android Keystore (hardware-backed where the phone has
+it, never exportable); the server only ever sees the public key. This is not mTLS: no client
+certificates, no CA.
+
+**Key:** ECDSA P-256. `device_key` = standard base64 (with padding) of the DER
+SubjectPublicKeyInfo. Android 6.0+ clients send it with `/auth/login`, `/auth/card` and
+`/auth/verify-email`; Android 5.x clients (no Keystore EC keys) and current app versions do not.
+Both must work.
+
+**Binding at sign-in:**
+1. Validate `device_key`: at most 200 characters, parses as an uncompressed P-256 point on the
+   curve. Anything else (RSA, other curves, garbage) → 400 `VALIDATION_ERROR`.
+2. The new refresh-token family stores `device_key`. Every TokenPair of a bound family carries a
+   fresh `refresh_nonce`: 32 random bytes, base64url without padding, single use, stored only as
+   a hash on that refresh-token row.
+3. Without `device_key` the family is unbound and behaves exactly as before (no
+   `refresh_nonce`).
+4. A family's binding never changes: it cannot be added, removed or replaced later. A new key
+   means a new sign-in (new family).
+
+**Refresh of a bound family:** `POST /auth/refresh {refresh_token, proof}`.
+`proof` = standard base64 of the DER-encoded ECDSA signature (SHA256withECDSA) over the UTF-8
+bytes of `routevpn-refresh-v1:` followed by the `refresh_nonce` the client received with that
+refresh token. The server:
+1. Looks up the refresh token with the existing rules (expired, revoked, reuse of a rotated
+   token → 401 and revoke the family).
+2. If the family is bound: `proof` is required. Verify it with the stored key over the nonce
+   stored for this exact token. Missing, malformed or invalid → 401 `INVALID_TOKEN` **and revoke
+   the whole family**: a bound token presented without its key is treated as stolen. Never fall
+   back to unbound handling (no downgrade).
+3. On success, rotate as usual; the new refresh token gets a new nonce, returned as
+   `refresh_nonce`. Old nonces never verify again.
+4. For an unbound family, ignore `proof` if one is sent.
+
+**Notes:**
+- Access tokens stay plain bearer tokens with the 15-minute TTL; only refresh is bound (accepted
+  trade-off, no per-request signatures).
+- If the phone loses its key (app data cleared, Keystore reset), refresh fails with 401 and the
+  app signs in again. That is expected.
+- Logout and account deletion revoke the family as today.
+- Never log `refresh_nonce` or `proof`; `device_key` needs no logging either.
+- Key attestation (proving the key is hardware-backed) is not required now; keep the schema open
+  for it.
 
 ### Prepaid cards
 **Card number format:** 16 digits = 15 digits from a CSPRNG + 1 Luhn check digit. The app shows
@@ -239,6 +293,9 @@ Logic:
   because the app will pin them.
 - Access token: JWT, 15-minute TTL, signed with a rotatable key. Refresh token: opaque
   random value; store only its hash; rotate on every use; detect reuse.
+- Device-bound sessions: verify the refresh `proof` against the stored P-256 key and the nonce
+  of that exact token; a missing or bad proof on a bound family revokes the family. No
+  downgrade to unbound.
 - Passwords: argon2id. OTP: 6 digits, stored hashed, 10-minute TTL.
 - Card numbers: HMAC with a server-side pepper (above); shown in logs, admin screens and
   support tools only as `•••• 3456`.
@@ -258,7 +315,11 @@ Logic:
    one expired card, and 3 fake servers in 2 countries. Seed card numbers are test values
    documented in the README, never real cards.
 4. A staging URL the Android team can test against.
-5. Tests: auth flows (including refresh-token reuse), identify, card activation and second
+5. Tests: auth flows (including refresh-token reuse), device-bound refresh (sign-in with a
+   `device_key` returns `refresh_nonce`; a valid proof rotates and returns a new nonce; a
+   missing proof, a proof from another key or a proof over an old nonce → 401 and the family is
+   revoked; malformed `device_key` → 400; unbound sign-in still refreshes without proof),
+   identify, card activation and second
    sign-in, expired card, redeem into an email account (and that the redeemed card then cannot
    sign in), card rate limiting and lockout, subscription gating, device limit, idempotent
    `/vpn/config`, IP allocation without collisions under concurrency, and peer removal on
@@ -274,4 +335,8 @@ GET /locations → POST /vpn/config (auto) → POST /vpn/config (SG, same device
 removed and the new one added) → logout (peer removed). Then, for cards: admin creates a batch
 of 2 → POST /auth/card with the first (activates; card account) → GET /me (`kind: card`) →
 POST /vpn/config → POST /account/redeem-card with the second (expiry extended) →
-POST /auth/card with the second → 401 `INVALID_CARD`.
+POST /auth/card with the second → 401 `INVALID_CARD`. Then, for device binding: create a P-256
+key (`openssl ecparam -name prime256v1 -genkey`) → login with its `device_key` (TokenPair has
+`refresh_nonce`) → refresh with a `proof` signed by `openssl dgst -sha256 -sign` (new
+`refresh_nonce`) → refresh again without `proof` → 401 → refresh with a valid proof for the
+latest token → 401 (the family was revoked).
