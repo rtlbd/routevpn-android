@@ -3,6 +3,7 @@
  */
 package org.amnezia.awg.auth
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -321,7 +322,8 @@ class AuthFlow(
     private fun busy() = mutableState.value.busy
 
     /**
-     * Runs one request with the buttons disabled. Returns null when the user left the screen
+     * Runs one request with the buttons disabled; an unexpected exception becomes
+     * [ApiResult.UnexpectedResponse]. Returns null when the user left the screen
      * meanwhile (the answer no longer applies), except that a started session is always kept.
      */
     private suspend fun <T> request(call: suspend () -> ApiResult<T>): ApiResult<T>? {
@@ -329,6 +331,11 @@ class AuthFlow(
         mutableState.update { it.copy(busy = true, errors = emptyList(), notice = null) }
         val result = try {
             call()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // E.g. the device id store could not be read: an error message, never a crash.
+            ApiResult.UnexpectedResponse(null, e)
         } finally {
             if (generation == requestGeneration) mutableState.update { it.copy(busy = false) }
         }

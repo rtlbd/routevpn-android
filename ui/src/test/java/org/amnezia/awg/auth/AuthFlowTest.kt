@@ -419,3 +419,17 @@ class AuthFlowTest {
         assertEquals(AuthScreen.Identify(), state.screen)
     }
 }
+
+class AuthFlowCrashTest {
+    @Test
+    fun anExceptionFromTheBackendBecomesAnError() = runBlocking {
+        val backend = object : AuthBackend by FakeAuthBackend() {
+            override suspend fun identify(email: String): ApiResult<IdentifyResponse> = throw IllegalStateException("store")
+        }
+        val flow = AuthFlow(backend) { 0L }
+        flow.submitIdentifier("rahim@example.com")
+        val error = flow.state.value.errorFor(AuthField.IDENTIFIER)
+        assertTrue((error?.message as AuthMessage.Api).result is ApiResult.UnexpectedResponse)
+        assertFalse(flow.state.value.busy)
+    }
+}
