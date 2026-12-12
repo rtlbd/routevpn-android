@@ -29,7 +29,7 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
 - RouteVPN screens: `launch/LaunchActivity` is the launcher (routes with `LaunchRouter`); login in
   `auth/` (`AuthActivity` + one fragment per step, rules in `AuthFlow`/`AuthValidator`), VPN home
   in `vpn/` (`VpnActivity` → `VpnViewModel` → `VpnController` through the ports in `VpnPorts`;
-  `RouteTunnel` = the single "RouteVPN" tunnel through `TunnelManager`, `RouteConfig` adds the
+  `RouteTunnel` = the single "RouteVPN" tunnel through `TunnelManager` (owned per `TunnelOwnershipStore`), `RouteConfig` adds the
   device private key to the server config), account and devices in `accountui/`
   (`SignOutUseCase`/`DeleteAccountUseCase`, wired by `RouteSignOutSteps`). The pattern: logic in a
   plain-Kotlin class behind small interfaces (JVM-tested with fakes and `MockBackendInterceptor`),

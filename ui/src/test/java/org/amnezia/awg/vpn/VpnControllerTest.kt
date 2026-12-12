@@ -254,10 +254,54 @@ class VpnControllerTest {
 
     @Test
     fun refreshTokenRejectedDuringLoadOpensLogin() = vpnTest {
-        account.subscription = failure(ErrorCodes.NOT_SIGNED_IN, 0)
+        // The session manager signs out when the server rejects the refresh token, then the call fails.
+        account.subscription = failure(ErrorCodes.INVALID_TOKEN, 401)
+        account.onSubscription = { account.session.value = SessionState.SignedOut }
         start()
         assertEquals(listOf<VpnEffect>(VpnEffect.SessionEnded), effects)
         assertEquals(0, tunnel.downs)
+    }
+
+    @Test
+    fun failedRefreshWhileStillSignedInOffersRetryNotLogin() = vpnTest {
+        // POST /auth/refresh answered 503: the session is kept, the call went out without a token.
+        account.subscription = failure(ErrorCodes.INVALID_TOKEN, 401)
+        start()
+        assertTrue(effects.none { it is VpnEffect.SessionEnded })
+        assertEquals(ApiResult.UnexpectedResponse(null, null), state.loadError)
+
+        account.vpnConfig = { failure(ErrorCodes.TOKEN_EXPIRED, 401) }
+        controller.connect()
+        settle()
+        until { !it.working }
+        assertTrue(effects.none { it is VpnEffect.SessionEnded })
+        assertEquals(
+            listOf<VpnNotice>(VpnNotice.Api(ApiResult.UnexpectedResponse(null, null), NoticeAction.RETRY)),
+            notices,
+        )
+
+        account.subscription = ApiResult.Success(ACTIVE_SUBSCRIPTION)
+        controller.retryLoad()
+        until { it.loadError == null && it.access == SubscriptionAccess.ACTIVE }
+    }
+
+    @Test
+    fun logoutDuringConnectNeverStartsTheTunnel() = vpnTest {
+        val answer = CompletableDeferred<ApiResult<VpnConfigDto>>()
+        account.vpnConfig = { answer.await() }
+        start()
+        controller.connect()
+        settle()
+        assertEquals(1, account.configCalls.size)
+        // Log out from the account screen while /vpn/config is still in flight.
+        account.session.value = SessionState.SignedOut
+        settle()
+        answer.complete(ApiResult.Success(VpnConfigDto(org.amnezia.awg.account.api.ServerDto("s", "SG"), SERVER_CONFIG)))
+        settle()
+        until { !it.working }
+        assertEquals(listOf<VpnEffect>(VpnEffect.SessionEnded), effects)
+        assertEquals(0, tunnel.saves)
+        assertEquals(0, tunnel.ups)
     }
 
     @Test

@@ -183,7 +183,7 @@ class VpnController(
         _state.update { it.copy(selected = selected) }
         ready = true
         scope.launch {
-            account.session.collect { if (it is SessionState.SignedOut) endSession() }
+            account.session.collect { if (it is SessionState.SignedOut) onSignedOut() }
         }
         if (account.session.value is SessionState.SignedOut) return
         scope.launch { refreshTunnel() }
@@ -212,12 +212,13 @@ class VpnController(
             _state.update { it.copy(locations = LocationOption.options(locations.value)) }
         }
         val failure = subscription.takeIf { it !is ApiResult.Success } ?: locations.takeIf { it !is ApiResult.Success }
-        if (failure != null && ConnectErrorRouting.route(failure, true) == ConnectRoute.SESSION_ENDED) {
+        val signedOut = isSignedOut()
+        if (failure != null && ConnectErrorRouting.route(failure, true, signedOut) == ConnectRoute.SESSION_ENDED) {
             _state.update { it.copy(loading = false) }
-            endSession()
+            onSignedOut()
             return
         }
-        _state.update { it.copy(loading = false, loadError = failure) }
+        _state.update { it.copy(loading = false, loadError = failure?.let { f -> ConnectErrorRouting.shown(f, signedOut) }) }
         if (failure == null) lastLoadAt = now()
         if (subscription is ApiResult.Success) applySubscription(subscription.value)
     }
@@ -273,12 +274,18 @@ class VpnController(
         }
     }
 
-    /** Saves and starts the tunnel. Not cancellable: Cancel waits for it, then brings it down. */
+    /**
+     * Saves and starts the tunnel. Not cancellable: Cancel waits for it, then brings it down.
+     * Does nothing once the session has ended (log out or account deletion while `/vpn/config` was
+     * in flight): sign-out deletes the tunnel and the device key, and must not find a new one.
+     */
     private suspend fun startTunnel(config: Config, server: ServerDto) = withContext(NonCancellable) {
         try {
+            if (sessionEnded || isSignedOut()) return@withContext
             tunnel.save(config)
             memory.server = server
             _state.update { it.copy(server = server) }
+            if (sessionEnded || isSignedOut()) return@withContext
             tunnel.up()
         } catch (e: Exception) {
             notice(VpnNotice.Engine(e))
@@ -286,7 +293,8 @@ class VpnController(
     }
 
     private suspend fun onConnectFailure(result: ApiResult<*>, country: String) {
-        val route = ConnectErrorRouting.route(result, country == LocationOption.AUTO_CODE)
+        val signedOut = isSignedOut()
+        val route = ConnectErrorRouting.route(result, country == LocationOption.AUTO_CODE, signedOut)
         when (route) {
             ConnectRoute.SUBSCRIPTION_EXPIRED -> _state.update { it.copy(access = SubscriptionAccess.EXPIRED) }
             ConnectRoute.NO_SUBSCRIPTION -> _state.update { it.copy(access = SubscriptionAccess.NONE) }
@@ -295,13 +303,13 @@ class VpnController(
                 return
             }
             ConnectRoute.SESSION_ENDED -> {
-                endSession()
+                onSignedOut()
                 return
             }
             ConnectRoute.RETRY -> if (result is ApiResult.NetworkError && useSavedConfig()) return
             ConnectRoute.TRY_AUTO, ConnectRoute.MESSAGE -> Unit
         }
-        notice(VpnNotice.Api(result, ConnectErrorRouting.noticeAction(route)))
+        notice(VpnNotice.Api(ConnectErrorRouting.shown(result, signedOut), ConnectErrorRouting.noticeAction(route)))
     }
 
     /**
@@ -311,6 +319,7 @@ class VpnController(
      */
     private suspend fun useSavedConfig(): Boolean = withContext(NonCancellable) {
         if ((tunnel.status.value ?: TunnelStatus.DOWN) != TunnelStatus.DOWN) return@withContext false
+        if (sessionEnded || isSignedOut()) return@withContext false
         try {
             if (!tunnel.hasSavedConfig()) return@withContext false
             tunnel.up()
@@ -355,9 +364,18 @@ class VpnController(
         _state.update { it.copy(tunnel = status, connectedSince = memory.connectedSince) }
     }
 
-    private fun endSession() {
+    private fun isSignedOut() = account.session.value is SessionState.SignedOut
+
+    /**
+     * The session ended (refresh token rejected, log out or account deletion elsewhere): stop a
+     * connect that has not reached the engine yet and open login. A running VPN is left alone
+     * (product rule); sign-out brings it down itself.
+     */
+    private fun onSignedOut() {
         if (sessionEnded) return
         sessionEnded = true
+        pendingConnect = false
+        connectJob?.cancel()
         effect(VpnEffect.SessionEnded)
     }
 

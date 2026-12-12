@@ -52,6 +52,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Build properties `routevpnRenewUrl` and `routevpnSupportUrl` for the "Renew plan" and
   "Help & support" links (hidden when empty). New dependency: `androidx.lifecycle:lifecycle-viewmodel-ktx`
   2.9.4, the same version as the lifecycle runtime already in the app, for the screens' ViewModels.
+- The RouteVPN tunnel is marked as created by the app: a tunnel the user already had under the
+  name "RouteVPN" is kept under "RouteVPN-old" instead of being overwritten, and log out also
+  removes renamed copies of the RouteVPN tunnel. A failed token refresh (server busy, no
+  connection) shows Retry instead of sending a signed-in user to the login screen, and a connect
+  still in progress stops when the user logs out.
+- `routevpnApiBaseUrl` and `routevpnApiPins` are checked at build time (https, at least two
+  well-formed `sha256/` pins).
 
 ### Changed
 - Releases are automated: the **Prepare release** workflow bumps the version and versionCode,

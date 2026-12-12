@@ -97,8 +97,8 @@ class VpnUiStateTest {
 
     @Test
     fun errorRouting() {
-        fun route(code: String, auto: Boolean = false, status: Int = 400) =
-            ConnectErrorRouting.route(ApiResult.Failure(status, code, null), auto)
+        fun route(code: String, auto: Boolean = false, status: Int = 400, signedOut: Boolean = false) =
+            ConnectErrorRouting.route(ApiResult.Failure(status, code, null), auto, signedOut)
 
         assertEquals(ConnectRoute.SUBSCRIPTION_EXPIRED, route(ErrorCodes.SUBSCRIPTION_EXPIRED, status = 402))
         assertEquals(ConnectRoute.NO_SUBSCRIPTION, route(ErrorCodes.NO_SUBSCRIPTION, status = 402))
@@ -107,14 +107,24 @@ class VpnUiStateTest {
         assertEquals(ConnectRoute.RETRY, route(ErrorCodes.NO_SERVER_AVAILABLE, auto = true, status = 503))
         assertEquals(ConnectRoute.TRY_AUTO, route(ErrorCodes.COUNTRY_NOT_AVAILABLE, status = 404))
         assertEquals(ConnectRoute.MESSAGE, route(ErrorCodes.COUNTRY_NOT_AVAILABLE, auto = true, status = 404))
-        assertEquals(ConnectRoute.SESSION_ENDED, route(ErrorCodes.NOT_SIGNED_IN, status = 0))
-        assertEquals(ConnectRoute.SESSION_ENDED, route(ErrorCodes.INVALID_TOKEN, status = 401))
+        assertEquals(ConnectRoute.SESSION_ENDED, route(ErrorCodes.NOT_SIGNED_IN, status = 0, signedOut = true))
+        assertEquals(ConnectRoute.SESSION_ENDED, route(ErrorCodes.INVALID_TOKEN, status = 401, signedOut = true))
+        // A 401 while the session still exists: the refresh failed for a passing reason.
+        assertEquals(ConnectRoute.RETRY, route(ErrorCodes.INVALID_TOKEN, status = 401))
+        assertEquals(ConnectRoute.RETRY, route(ErrorCodes.TOKEN_EXPIRED, status = 401))
+        assertEquals(ConnectRoute.RETRY, route(ErrorCodes.NOT_SIGNED_IN, status = 0))
         assertEquals(ConnectRoute.MESSAGE, route(ErrorCodes.RATE_LIMITED, status = 429))
         assertEquals(ConnectRoute.MESSAGE, route(ErrorCodes.VALIDATION_ERROR))
         assertEquals(ConnectRoute.RETRY, route("SOMETHING_NEW", status = 500))
-        assertEquals(ConnectRoute.RETRY, ConnectErrorRouting.route(ApiResult.NetworkError(IOException("x")), false))
-        assertEquals(ConnectRoute.RETRY, ConnectErrorRouting.route(ApiResult.UnexpectedResponse(502, null), false))
-        assertEquals(ConnectRoute.MESSAGE, ConnectErrorRouting.route(ApiResult.UnexpectedResponse(200, null), false))
+        assertEquals(ConnectRoute.RETRY, ConnectErrorRouting.route(ApiResult.NetworkError(IOException("x")), false, false))
+        assertEquals(ConnectRoute.RETRY, ConnectErrorRouting.route(ApiResult.UnexpectedResponse(502, null), false, false))
+        assertEquals(ConnectRoute.MESSAGE, ConnectErrorRouting.route(ApiResult.UnexpectedResponse(200, null), false, false))
+
+        val sessionFailure = ApiResult.Failure(401, ErrorCodes.INVALID_TOKEN, null)
+        assertEquals(ApiResult.UnexpectedResponse(null, null), ConnectErrorRouting.shown(sessionFailure, signedOut = false))
+        assertEquals(sessionFailure, ConnectErrorRouting.shown(sessionFailure, signedOut = true))
+        val other = ApiResult.Failure(402, ErrorCodes.SUBSCRIPTION_EXPIRED, null)
+        assertEquals(other, ConnectErrorRouting.shown(other, signedOut = false))
 
         assertEquals(NoticeAction.RENEW, ConnectErrorRouting.noticeAction(ConnectRoute.SUBSCRIPTION_EXPIRED))
         assertEquals(NoticeAction.RENEW, ConnectErrorRouting.noticeAction(ConnectRoute.NO_SUBSCRIPTION))

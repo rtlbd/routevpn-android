@@ -69,6 +69,9 @@ optional Gradle properties, passed with `-P` or set in `~/.gradle/gradle.propert
 | `routevpnRenewUrl` | https page for "Renew plan" (`BuildConfig.RENEW_URL`). Empty: the app hides the link |
 | `routevpnSupportUrl` | https page for "Help & support" (`BuildConfig.SUPPORT_URL`). Empty: the app hides the link |
 
+`routevpnApiBaseUrl` and `routevpnApiPins` are checked when Gradle configures the `:ui` project: a
+non-https address, a single pin or a malformed pin fails the build instead of every app start.
+
 None of them is a secret (all end up in the APK). Without `routevpnApiBaseUrl`, debug builds use the
 in-app mock API (`account/mock/MockBackendInterceptor`, test accounts in its KDoc) and release
 builds have no account features: the launcher then opens the classic tunnel list. The API

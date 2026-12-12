@@ -24,6 +24,7 @@ import org.amnezia.awg.account.store.DeviceKeyStore
 import org.amnezia.awg.account.store.KeystoreSecretBox
 import org.amnezia.awg.account.store.SecretBox
 import org.amnezia.awg.account.store.SelectedLocationStore
+import org.amnezia.awg.account.store.TunnelOwnershipStore
 import org.amnezia.awg.account.store.UnencryptedSecretBox
 import java.util.Locale
 import java.util.UUID
@@ -53,6 +54,9 @@ class AccountContainer private constructor(context: Context) {
 
     /** The server location chosen on the VPN screen (AUTO by default). */
     val selectedLocation: SelectedLocationStore by lazy { SelectedLocationStore(dataStore) }
+
+    /** Whether the "RouteVPN" tunnel in the tunnel list was created by the RouteVPN screens. */
+    val tunnelOwnership: TunnelOwnershipStore by lazy { TunnelOwnershipStore(dataStore) }
 
     val repository: AccountRepository by lazy {
         check(isAvailable) { "this build has no RouteVPN API address" }

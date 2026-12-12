@@ -63,12 +63,16 @@ class FakeAccount : VpnAccountSource {
     val configCalls = mutableListOf<Pair<String, String>>()
     var subscriptionCalls = 0
 
+    /** Runs before [subscription] answers (e.g. the session manager signing out on a rejected refresh). */
+    var onSubscription: () -> Unit = {}
+
     override suspend fun restoreSession() {
         restores++
     }
 
     override suspend fun subscription(): ApiResult<SubscriptionDto> {
         subscriptionCalls++
+        onSubscription()
         return subscription
     }
 

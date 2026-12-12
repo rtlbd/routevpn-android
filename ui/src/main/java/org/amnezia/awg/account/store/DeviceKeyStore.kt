@@ -39,6 +39,9 @@ class DeviceKeyStore(
         load() ?: withContext(crypto) { KeyPair() }.also { save(it) }
     }
 
+    /** The stored key pair, or null if there is none (or it cannot be opened). Never creates one. */
+    suspend fun current(): KeyPair? = mutex.withLock { load() }
+
     /** Base64 public key of [getOrCreate], as `POST /vpn/config` expects it. */
     suspend fun publicKey(): String = getOrCreate().publicKey.toBase64()
 
