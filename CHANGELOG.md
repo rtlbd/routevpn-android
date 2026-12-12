@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.7]
+
 ### Changed
 - The app now talks to the RouteVPN Core API (`/api/v1/` on `routevpnApiBaseUrl`) instead of
   the earlier draft contract: `{"data": …}` responses, the Core's lower-case error codes, the
