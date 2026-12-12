@@ -1,0 +1,62 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package org.amnezia.awg.vpn
+
+import android.os.SystemClock
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import org.amnezia.awg.Application
+import org.amnezia.awg.BuildConfig
+import org.amnezia.awg.account.store.SelectedLocationStore
+
+/**
+ * VPN home screen state holder. Thin: it wires [VpnController] to the app's account layer and
+ * the RouteVPN tunnel, and keeps it across configuration changes. Holds no Context or View.
+ *
+ * Only create it when `Application.getAccount().isAvailable` (the repository throws otherwise).
+ */
+class VpnViewModel : ViewModel() {
+    private val account = Application.getAccount()
+    private val gateway = RouteTunnelGateway(Application.getTunnelManager())
+
+    private val controller = VpnController(
+        account = RepositoryVpnAccountSource(account.repository),
+        keys = DeviceKeySource { account.deviceKeys.getOrCreate() },
+        tunnel = gateway,
+        locationPreference = StoreLocationPreference(account.selectedLocation),
+        scope = viewModelScope,
+        versionCode = BuildConfig.VERSION_CODE,
+        memory = VpnSessionMemory.process,
+        now = SystemClock::elapsedRealtime,
+    )
+
+    val state: StateFlow<VpnUiState> = controller.state
+    val effects: Flow<VpnEffect> = controller.effects
+
+    fun onVisible() = controller.onVisible()
+
+    fun retryLoad() = controller.retryLoad()
+
+    /** Call only after VPN consent was granted. */
+    fun connect() = controller.connect()
+
+    fun disconnect() = controller.disconnect()
+
+    fun onConsentDenied() = controller.onConsentDenied()
+
+    fun selectLocation(code: String) = controller.selectLocation(code)
+
+    override fun onCleared() {
+        gateway.close()
+    }
+}
+
+/** [LocationPreference] stored in the account DataStore (cleared on sign-out). */
+private class StoreLocationPreference(private val store: SelectedLocationStore) : LocationPreference {
+    override suspend fun get(): String = store.get()
+
+    override suspend fun set(code: String) = store.set(code)
+}
