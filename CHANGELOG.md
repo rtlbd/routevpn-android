@@ -8,11 +8,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.5]
+
 ### Changed
 - The AmneziaWG engine (`amneziawg-go`) is updated from v3.1.20260814 to v3.1.20261116, its
   latest release: bug fixes only, no protocol or configuration-format change. Configurations
   with `Jmin` greater than `Jmax` are now refused when the tunnel starts instead of producing
   broken junk packets.
+
+## [1.0.4]
+
+### Removed
+- Tunnels can now be added only by scanning a QR code: "Import from file or archive" and "Create
+  from scratch" are gone, together with file and archive import.
+- Android TV support (the TV launcher entry and its file import screen).
+
+### Changed
+- Release builds now take `versionName` from `gradle.properties` and fail when the tag does not
+  match it, when `versionCode` is not higher than in every earlier release tag, or when this
+  changelog has no section for the version.
+- Release assets now include a signed Android App Bundle (`routevpn-<version>-release.aab`),
+  `SBOM.spdx.json`, `release.json`, this changelog section and, when a checksum signing key is
+  configured, a detached signature of `SHA256SUMS.txt`. Builds carry GitHub build provenance when the
+  repository supports artifact attestations.
+- APK and AAB signatures and signing certificate fingerprints are verified before publishing.
 - New RouteVPN app icon and logo, in the style of RouteDNS: a green shield with a red disc and a
   white keyhole. It replaces the upstream "W" on the launcher icon, the empty tunnel list, the
   Settings version entry and the Quick Settings tile. Android 8+ gets an adaptive icon, Android 13+
@@ -33,29 +52,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   build/release, plus nine unmodified official Android skills from Google). No app code changed.
 
 ### Security
-- `softprops/action-gh-release` and `actions/attest-build-provenance` are pinned to commit SHAs.
-
-## [1.0.4]
-
-### Removed
-- Tunnels can now be added only by scanning a QR code: "Import from file or archive" and "Create
-  from scratch" are gone, together with file and archive import.
-- Android TV support (the TV launcher entry and its file import screen).
-
-### Changed
-- Release builds now take `versionName` from `gradle.properties` and fail when the tag does not
-  match it, when `versionCode` is not higher than in every earlier release tag, or when this
-  changelog has no section for the version.
-- Release assets now include a signed Android App Bundle (`routevpn-<version>-release.aab`),
-  `SBOM.spdx.json`, `release.json`, this changelog section and, when a checksum signing key is
-  configured, a detached signature of `SHA256SUMS.txt`. Builds carry GitHub build provenance when the
-  repository supports artifact attestations.
-- APK and AAB signatures and signing certificate fingerprints are verified before publishing.
-
-### Security
 - GitHub Actions are pinned to commit SHAs where the SHA could be verified, workflow permissions
   are reduced to what each job needs, and pull requests from forks no longer run on the
   self-hosted runner.
+- `softprops/action-gh-release` and `actions/attest-build-provenance` are pinned to commit SHAs.
 
 ## [1.0.3]
 
