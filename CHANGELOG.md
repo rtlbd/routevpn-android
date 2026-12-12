@@ -13,6 +13,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   from"); the `ref` input is gone. Building another ref from a run started on `main` could let
   that code write `main`'s caches, which the signed release restores (CodeQL cache-poisoning
   alerts). The manual build also no longer saves the Go cache.
+- Native tunnel library: built with Go 1.26.12 (was 1.25.14, which no longer gets security
+  fixes since Go 1.27), and `golang.org/x/crypto` 0.42.0 → 0.61.0, `golang.org/x/net` 0.44.0 →
+  0.65.0, `golang.org/x/sys` 0.36.0 → 0.51.0 (Dependabot alerts #1–#16). The flagged code
+  (`x/crypto/ssh`, `x/net/html`) is not used by the tunnel; govulncheck now reports no known
+  vulnerability, reachable or not. Go 1.27 waits for a staticcheck release that supports it.
 
 ## [1.0.7]
 
