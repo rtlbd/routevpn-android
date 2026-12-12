@@ -1,17 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- STUB from the foundation step; the auth feature replaces this layout. -->
+<!-- Login host (AuthActivity): one fragment per step, swapped by AuthViewModel's state. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/auth_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?android:colorBackground"
-    android:padding="@dimen/routevpn_screen_padding">
+    android:background="?android:colorBackground">
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:text="@string/auth_title"
-        android:textAppearance="@style/TextAppearance.RouteVPN.ScreenTitle" />
+    <androidx.fragment.app.FragmentContainerView
+        android:id="@+id/auth_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
 
 </FrameLayout>

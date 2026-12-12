@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 64 dp tile behind the envelope / padlock icons (Otp and Forgot designs). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/routevpn_surface" />
+    <stroke
+        android:width="1dp"
+        android:color="@color/routevpn_surface_border" />
+    <corners android:radius="18dp" />
+</shape>
