@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.6]
+
 ### Added
 - Groundwork for RouteVPN accounts, not visible in the app yet: an API client for the RouteVPN
   backend (contract in `docs/api/backend-prompt.md`, now with two-step login and prepaid cards),
