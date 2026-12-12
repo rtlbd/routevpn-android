@@ -1,0 +1,60 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package org.amnezia.awg.account.session
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import org.amnezia.awg.account.api.UserDto
+
+@Serializable
+enum class AccountKind {
+    @SerialName("email") EMAIL,
+    @SerialName("card") CARD,
+}
+
+/** The signed-in account as the app shows it. Contains no credential. */
+@Serializable
+data class AccountUser(
+    val id: String,
+    val kind: AccountKind,
+    val email: String? = null,
+    val name: String? = null,
+    @SerialName("card_last4") val cardLast4: String? = null,
+)
+
+fun UserDto.toAccountUser() = AccountUser(
+    id = id,
+    kind = if (kind == "card") AccountKind.CARD else AccountKind.EMAIL,
+    email = email,
+    name = name,
+    cardLast4 = cardLast4,
+)
+
+/** What is kept on the device between launches. The access token is never stored. */
+@Serializable
+data class StoredSession(
+    @SerialName("refresh_token") val refreshToken: String,
+    val user: AccountUser,
+) {
+    override fun toString() = "StoredSession(user=${user.id})"
+}
+
+sealed interface SessionState {
+    /** Before [SessionManager.restore] has read the stored session. */
+    data object Unknown : SessionState
+
+    data object SignedOut : SessionState
+
+    data class SignedIn(val user: AccountUser) : SessionState
+}
+
+/** Persistence for [StoredSession]; implementations encrypt it at rest. */
+interface TokenStore {
+    /** The stored session, or null if there is none or it can no longer be read. */
+    suspend fun load(): StoredSession?
+
+    suspend fun save(session: StoredSession)
+
+    suspend fun clear()
+}

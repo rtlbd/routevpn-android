@@ -18,7 +18,7 @@ All workflows run on GitHub-hosted `ubuntu-latest` runners and use the composite
 ## ci.yml
 
 Runs `scripts/ci/test_release_tool.py` and `scripts/ci/test_play_publish.py`, then
-`:tunnel:testDebugUnitTest :ui:assembleDebug :ui:writeReleaseDependencies`, then generates and
+`:tunnel:testDebugUnitTest :ui:testDebugUnitTest :ui:assembleDebug :ui:writeReleaseDependencies`, then generates and
 validates an SBOM with the debug APK as a stand-in artifact, so the release SBOM path is exercised
 on every pull request, including pull requests from forks (they run on a fresh GitHub-hosted VM
 without secrets and with a read-only token). Only `main` writes the Gradle cache.

@@ -10,6 +10,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.kapt)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -26,6 +27,11 @@ android {
         versionCode = providers.gradleProperty("amneziawgVersionCode").get().toInt()
         versionName = providers.gradleProperty("amneziawgVersionName").get()
         buildConfigField("int", "MIN_SDK_VERSION", minSdk.toString())
+        // RouteVPN API address and its SPKI pins (comma-separated "sha256/..."), from Gradle
+        // properties so no environment is hard-coded. Empty: debug builds use the in-app mock API,
+        // release builds have no account features. Not secrets: both end up in the APK anyway.
+        buildConfigField("String", "API_BASE_URL", quoted(providers.gradleProperty("routevpnApiBaseUrl").orElse("").get()))
+        buildConfigField("String", "API_PINS", quoted(providers.gradleProperty("routevpnApiPins").orElse("").get()))
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
@@ -91,10 +97,21 @@ dependencies {
     implementation(libs.google.material)
     implementation(libs.zxing.android.embedded)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.kotlinx.serialization)
     coreLibraryDesugaring(libs.desugarJdkLibs)
+    testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
+}
+
+fun quoted(value: String): String {
+    require(value.none { it == '"' || it == '\\' || it == '\n' }) { "unexpected character in a BuildConfig value" }
+    return "\"$value\""
 }
 
 tasks.withType<JavaCompile>().configureEach {

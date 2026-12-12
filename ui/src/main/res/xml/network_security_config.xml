@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ SPDX-License-Identifier: Apache-2.0
+  -->
+<!-- RouteVPN API traffic is HTTPS only and trusts the system CAs only (not user-installed
+     ones). Debug builds also trust user CAs, so a developer can inspect API calls with a proxy.
+     The VPN tunnel itself is UDP and is not affected by this file. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="user" />
+        </trust-anchors>
+    </debug-overrides>
+</network-security-config>

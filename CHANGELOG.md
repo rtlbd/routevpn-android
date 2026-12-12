@@ -8,6 +8,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Groundwork for RouteVPN accounts, not visible in the app yet: an API client for the RouteVPN
+  backend (contract in `docs/api/backend-prompt.md`, now with two-step login and prepaid cards),
+  session handling with automatic token refresh, the refresh token encrypted with an Android
+  Keystore key (Android 6.0+), prepaid card number checks, and a mock API for debug builds. New
+  dependencies: OkHttp 4.12, Retrofit 3.0 and kotlinx.serialization 1.9.
+- A network security config refuses cleartext HTTP app-wide and trusts only system CAs outside
+  debug builds (`network_security_config.xml`); the VPN tunnel is not affected.
+- CI runs the app's JVM unit tests (`:ui:testDebugUnitTest`).
+
 ### Changed
 - Releases are automated: the **Prepare release** workflow bumps the version and versionCode,
   moves the `[Unreleased]` changelog entries into the new version and opens a release pull request;

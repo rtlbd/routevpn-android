@@ -14,7 +14,7 @@ This skill is the short version plus the rules.
 
 ```sh
 git submodule update --init --recursive        # amneziawg-tools, elf-cleaner (native build fails without them)
-./gradlew :tunnel:testDebugUnitTest
+./gradlew :tunnel:testDebugUnitTest :ui:testDebugUnitTest
 ./gradlew :ui:assembleDebug                    # io.routedns.awg.debug
 ./gradlew :ui:bundleRelease                    # unsigned AAB, all ABIs
 ./gradlew -PamneziawgSplitAbi=true :ui:assembleRelease   # per-ABI + universal unsigned APKs

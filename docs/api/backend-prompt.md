@@ -1,0 +1,276 @@
+# RouteVPN backend: task brief and API contract
+
+This file is the brief for whoever builds the RouteVPN backend (a developer or an AI coding
+agent): copy everything below the line into the task. The Android client in this repository is
+built against this contract (`ui/src/main/java/org/amnezia/awg/account/`), so a change here is a
+change to both sides.
+
+Changes since the first version:
+
+- Two-step login: the app first asks for "email or card number". For an email it calls
+  `POST /auth/identify` to choose between the password step and registration.
+- RouteVPN prepaid cards: a 16-digit card number logs in directly (`POST /auth/card`), with no
+  email or password. Cards are generated in batches by an admin and stored only as an HMAC.
+- `POST /account/redeem-card` adds a card's time to the signed-in account.
+- `GET /me`, the token pair and `DELETE /account` carry the account kind (`email` or `card`).
+- New error codes: `INVALID_CARD`, `CARD_EXPIRED`, `CARD_ALREADY_USED`.
+
+---
+
+# Task: Build the backend API for RouteVPN (AmneziaWG VPN service)
+
+You are building the backend for **RouteVPN**, an Android VPN app built on the AmneziaWG
+protocol (a WireGuard fork). The Android client already exists. Your backend must
+implement the API contract below **exactly**, so the client can be built against it.
+
+## Decisions (edit before starting)
+- Two ways to sign in:
+  1. **Email account:** email + password, with email OTP verification. No phone/SMS, no social
+     login (for now).
+  2. **Prepaid card:** a RouteVPN card with a 16-digit number, sold offline. Entering the number
+     signs in directly: no email, no password. The first use activates the card and creates a
+     "card account".
+- Payments: NOT in scope and NOT in the app. Time is added by prepaid cards, by an admin
+  endpoint, and later by a payment webhook from the website. The app only reads subscription
+  status.
+- Stack: if there is no existing backend, use your recommended stack (e.g. Go, or
+  Node/TypeScript with Fastify) + PostgreSQL + Redis. If a backend already exists, extend it
+  and keep its conventions.
+- Default device limit per subscription: 3.
+
+## Architecture
+1. **API server** (public, HTTPS only): auth, cards, subscription, locations, VPN config.
+2. **PostgreSQL**: users, sessions, cards, subscriptions, servers, devices/peers.
+3. **Node agent** on every VPN server: a small authenticated HTTP service (mTLS or
+   a shared secret + allowlisted API-server IP) that runs `awg set <iface> peer ...` to
+   add or remove peers and reports health and load. The API server never SSHes into nodes.
+4. **Background jobs**: expire subscriptions → remove peers; health-check nodes; remove
+   stale peers.
+
+## Data model (minimum)
+- `users`: id, kind (`email` | `card`), email (unique where not null, lowercase; null for card
+  accounts), name (nullable), password_hash (argon2id; null for card accounts),
+  email_verified_at, created_at, deleted_at
+- `refresh_tokens`: id, user_id, device_id, token_hash, expires_at, revoked_at, replaced_by
+- `otp_codes`: id, email, purpose (verify_email | reset_password), code_hash, expires_at (10 min), attempts
+- `card_batches`: id, created_by, count, plan, duration_days, device_limit, note, created_at
+- `cards`: id, batch_id, code_hmac (unique), last4, plan, duration_days, device_limit,
+  status (`new` | `active` | `redeemed` | `expired` | `revoked`), user_id (null until used),
+  login_allowed (bool), activated_at, expires_at, created_at
+- `subscriptions`: id, user_id, plan, starts_at, expires_at, device_limit, status,
+  source (`admin` | `card` | `payment`), card_id (nullable)
+- `servers`: id, country_code (ISO-3166 alpha-2), country_name, city, hostname, public_ip,
+  port, awg_public_key, awg_params (JSON: Jc, Jmin, Jmax, S1, S2, S3, S4, H1–H4, I1–I5),
+  subnet_v4, subnet_v6, dns, mtu, capacity, enabled, healthy, current_load, last_seen_at
+- `devices`: id, user_id, device_id (client UUID), device_name, public_key, server_id,
+  assigned_ip_v4, assigned_ip_v6, preshared_key, created_at, last_config_at
+
+## API contract
+Base path `/v1`. JSON in and out. After sign-in, every request uses
+`Authorization: Bearer <access_token>`.
+
+**Every error uses this shape:**
+```json
+{ "error": { "code": "SUBSCRIPTION_EXPIRED", "message": "Human readable text" } }
+```
+
+**Error codes:** `VALIDATION_ERROR` (400), `INVALID_CREDENTIALS` (401),
+`EMAIL_NOT_VERIFIED` (403), `TOKEN_EXPIRED` (401), `INVALID_TOKEN` (401),
+`EMAIL_TAKEN` (409), `INVALID_OTP` (400), `OTP_EXPIRED` (400), `RATE_LIMITED` (429),
+`INVALID_CARD` (401), `CARD_EXPIRED` (402), `CARD_ALREADY_USED` (409),
+`SUBSCRIPTION_EXPIRED` (402), `NO_SUBSCRIPTION` (402), `DEVICE_LIMIT_REACHED` (403),
+`NO_SERVER_AVAILABLE` (503), `COUNTRY_NOT_AVAILABLE` (404).
+
+`RATE_LIMITED` responses carry a `Retry-After` header (seconds).
+
+### Auth
+| Method | Path | Body | Success |
+|---|---|---|---|
+| POST | /auth/identify | `{email}` | 200 `{exists, email_verified}` (see below) |
+| POST | /auth/card | `{card_number, device_id, device_name}` | 200 TokenPair (see Prepaid cards) |
+| POST | /auth/register | `{email, password, name}` | 201 `{}`; sends a 6-digit OTP by email |
+| POST | /auth/resend-otp | `{email, purpose}` | 200 `{}` (always) |
+| POST | /auth/verify-email | `{email, code, device_id, device_name}` | 200 TokenPair |
+| POST | /auth/login | `{email, password, device_id, device_name}` | 200 TokenPair |
+| POST | /auth/refresh | `{refresh_token}` | 200 TokenPair (rotate the token; reuse of an old token revokes the whole chain) |
+| POST | /auth/logout | `{refresh_token}` | 204; revokes the token AND removes this device's peer |
+| POST | /auth/forgot-password | `{email}` | 200 `{}` (always) |
+| POST | /auth/reset-password | `{email, code, new_password}` | 200 `{}`; revokes all refresh tokens |
+| GET | /me | — | Me (below) |
+| POST | /account/redeem-card | `{card_number}` | 200 Subscription; adds the card's time to this account |
+| DELETE | /account | `{password}` for email accounts, `{card_number}` (the card it was created with) for card accounts | 204; deletes the user, removes all peers (Google Play requires this) |
+
+`POST /auth/identify` drives the app's two-step login: `exists: true` → the app asks for the
+password; `exists: false` → the app opens registration with the email filled in. It reveals
+whether an email is registered; that is an accepted product trade-off, so it must be rate
+limited (10/min per IP, 5/min per email) and answer in roughly constant time.
+`email_verified: false` lets the app send the user to OTP verification instead of the password
+step. Malformed email → 400 `VALIDATION_ERROR`. `forgot-password` still always answers 200.
+
+TokenPair:
+```json
+{ "access_token": "...", "access_expires_in": 900,
+  "refresh_token": "...", "refresh_expires_in": 2592000,
+  "user": { "id": "...", "kind": "email", "email": "rahim@example.com", "name": "Rahim",
+            "card_last4": null } }
+```
+For a card account: `"kind": "card", "email": null, "name": null, "card_last4": "3456"`.
+
+Me (`GET /me`): `{id, kind, email, name, email_verified, card_last4}` with the same null rules.
+
+Password rules: at least 8 characters. Rate limits: login 5/min per IP+email,
+OTP requests 3 per 10 minutes per email, OTP verify max 5 attempts per code.
+
+### Prepaid cards
+**Card number format:** 16 digits = 15 digits from a CSPRNG + 1 Luhn check digit. The app shows
+it grouped as `1234 5678 9012 3456`, strips spaces and dashes, and checks length and Luhn
+before calling the API (typos never reach the server). The server normalises the same way and
+re-checks. Never issue sequential or patterned numbers.
+
+**Storage:** never store the number. Store `code_hmac = HMAC-SHA256(pepper, digits)` and
+`last4`. The pepper is a server secret (secret manager, not the database), with a documented
+rotation procedure. A plain unsalted hash is NOT acceptable: 10^15 numbers can be brute-forced
+offline from a leaked database.
+
+`POST /auth/card` `{card_number, device_id, device_name}`:
+1. Normalise and validate (16 digits, Luhn). Invalid → 400 `VALIDATION_ERROR`.
+2. Look up by HMAC. Not found, `revoked`, or `login_allowed = false` → 401 `INVALID_CARD`
+   (one code for all three; do not reveal which).
+3. `new` → activate: create a card user (`kind = card`), a subscription with
+   `starts_at = now`, `expires_at = now + duration_days`, `device_limit` from the card,
+   `source = card`; set the card `active`, `user_id`, `login_allowed = true`, `activated_at`.
+4. `active` and not expired → sign in as the card's user.
+5. Expired → 402 `CARD_EXPIRED`.
+6. Return a TokenPair (same refresh-token rules as email sign-in). The device limit is enforced
+   by `POST /vpn/config`, as for email accounts.
+
+The card number is a bearer credential: whoever knows it can sign in. Rate limit
+`/auth/card` per IP (5/min and 20/hour) and per `device_id`; after 10 failures from an IP in an
+hour block it for an hour; alert on many failures across IPs (distributed guessing).
+
+`POST /account/redeem-card` `{card_number}` (signed in, either kind):
+- Same validation and lookup. Only a `new` card can be redeemed; otherwise 409
+  `CARD_ALREADY_USED` (or 401 `INVALID_CARD` for unknown/revoked).
+- Extends the account's subscription by `duration_days` from `max(now, expires_at)`; takes the
+  larger `device_limit`. Marks the card `redeemed`, `user_id` = this user,
+  `login_allowed = false`: a redeemed card never signs anyone in, so a card added to an email
+  account cannot be used to enter that account without its password.
+- Returns the updated Subscription.
+
+### Subscription
+`GET /subscription` →
+```json
+{ "active": true, "plan": "monthly", "expires_at": "2027-01-11T00:00:00Z",
+  "device_limit": 3, "devices_used": 1 }
+```
+If the user never subscribed: `{ "active": false, "plan": null, "expires_at": null, ... }`.
+Same shape for card accounts.
+
+### Locations
+`GET /locations` → only countries with at least one enabled + healthy server:
+```json
+{ "locations": [ { "country_code": "SG", "country_name": "Singapore", "server_count": 2 } ] }
+```
+The client adds "AUTO" itself. Do not return it.
+
+### VPN config (the core endpoint)
+`POST /vpn/config`
+```json
+{ "country": "auto", "public_key": "<base64 WireGuard public key>",
+  "device_id": "<client UUID>", "device_name": "Pixel 8" }
+```
+`country` is `"auto"` or an ISO alpha-2 code.
+
+Logic:
+1. Require an active subscription (else 402).
+2. Look up the device by (user_id, device_id). If it is new and devices_used >= device_limit,
+   return 403 `DEVICE_LIMIT_REACHED`.
+3. Pick a server. `auto` = the healthy, enabled server with the lowest load/capacity ratio
+   (optionally prefer the country from GeoIP of the request). A specific country = the least
+   loaded healthy server in that country.
+4. If the device already has a peer on a different server, or a different public_key,
+   remove the old peer through that node's agent first.
+5. Allocate a free IP in the server's subnet (unique per server; reuse the device's
+   existing IP when the server is the same). Generate a preshared key.
+6. Add the peer on the node with AllowedIPs = the assigned /32 (and /128).
+7. Return:
+```json
+{ "server": { "id": "...", "country_code": "SG", "city": "Singapore" },
+  "config": "[Interface]\nAddress = 10.8.0.5/32, fd00::5/128\nDNS = 1.1.1.1\nMTU = 1280\nJc = 4\nJmin = 40\nJmax = 70\nS1 = 0\nS2 = 0\nH1 = 1\nH2 = 2\nH3 = 3\nH4 = 4\n\n[Peer]\nPublicKey = <server pubkey>\nPresharedKey = <psk>\nEndpoint = 203.0.113.10:51820\nAllowedIPs = 0.0.0.0/0, ::/0\nPersistentKeepalive = 25\n" }
+```
+**Important:**
+- The config must NOT contain `PrivateKey`. The client generates its own keypair and adds
+  the private key locally. The private key never leaves the phone.
+- The AmneziaWG obfuscation params (Jc, Jmin, Jmax, S1–S4, H1–H4, I1–I5) must exactly match
+  that server's interface config. Only include the ones the server uses. `Jmin` must not be
+  greater than `Jmax`: the client engine refuses such a config.
+- Keys accepted by the client parser: `[Interface]`: Address, DNS, MTU, Jc, Jmin, Jmax,
+  S1, S2, S3, S4, H1, H2, H3, H4, I1–I5. `[Peer]`: PublicKey, PresharedKey, Endpoint,
+  AllowedIPs, PersistentKeepalive.
+- The endpoint must be idempotent: calling it again with the same device/server/key returns
+  the same IP and does not create duplicate peers.
+
+### Devices
+- `GET /devices` → `{ "devices": [ {id, device_name, country_code, last_config_at, current: bool} ] }`
+- `DELETE /devices/{id}` → 204; removes the peer (lets users free a slot)
+
+### App config (optional)
+`GET /app/config` (no auth) → `{ "min_version_code": 17, "latest_version_code": 18, "update_url": "..." }`
+
+### Admin (protected by a separate admin token, not used by the app)
+- `POST /admin/subscriptions` `{email, plan, days, device_limit}` → grant or extend
+- `POST /admin/card-batches` `{count (max 10000), plan, duration_days, device_limit, note}` →
+  returns the card numbers **once**, as CSV, in this response only; afterwards only `last4`
+  and the HMAC exist. `GET /admin/card-batches` lists batches with counts per status.
+- `POST /admin/cards/revoke` `{card_number}` or `{batch_id}` → revoke (a lost or leaked batch)
+- `GET /admin/cards/lookup` `{card_number}` → status, user, activation and expiry dates
+- `GET/POST/PATCH /admin/servers` → manage servers (enable/disable, params)
+
+## Background jobs
+- Every 5 minutes: for subscriptions past `expires_at`, remove all of the user's peers from
+  their nodes and mark the subscription expired (and an active card `expired`). **This is the
+  real enforcement.** The client-side check is only UI.
+- Every 1 minute: health-check node agents and update `healthy`, `current_load`, `last_seen_at`.
+- Daily: remove peers with no handshake for 30+ days (ask the agent for latest-handshake).
+
+## Security requirements
+- HTTPS only; HSTS. Give us the TLS public key hashes (SPKI SHA-256, primary + backup),
+  because the app will pin them.
+- Access token: JWT, 15-minute TTL, signed with a rotatable key. Refresh token: opaque
+  random value; store only its hash; rotate on every use; detect reuse.
+- Passwords: argon2id. OTP: 6 digits, stored hashed, 10-minute TTL.
+- Card numbers: HMAC with a server-side pepper (above); shown in logs, admin screens and
+  support tools only as `•••• 3456`.
+- Never log passwords, tokens, OTPs, card numbers or private keys. Log VPN connections
+  minimally (no traffic logs).
+- Node agent: reachable only from the API server (firewall + mTLS); it validates every
+  public key and IP before running `awg`.
+- Validate `public_key` as 32-byte base64. Validate `country` against the existing
+  locations.
+
+## Deliverables
+1. `openapi.yaml` (OpenAPI 3.1) matching this contract **exactly**. Share it first, before
+   implementing, so the Android client can start in parallel.
+2. The API server source, DB migrations, the node agent, and the jobs.
+3. `docker-compose.yml` for local development (API + Postgres + Redis + a mock node agent),
+   plus seed data: 2 email test users (one active, one expired subscription), one unused card,
+   one expired card, and 3 fake servers in 2 countries. Seed card numbers are test values
+   documented in the README, never real cards.
+4. A staging URL the Android team can test against.
+5. Tests: auth flows (including refresh-token reuse), identify, card activation and second
+   sign-in, expired card, redeem into an email account (and that the redeemed card then cannot
+   sign in), card rate limiting and lockout, subscription gating, device limit, idempotent
+   `/vpn/config`, IP allocation without collisions under concurrency, and peer removal on
+   expiry/logout/account deletion.
+6. A README covering deployment, the env vars, how to add a new VPN server, how to create and
+   distribute a card batch, and how to rotate keys and the card pepper.
+
+## Acceptance check
+Running `docker compose up` and then this sequence with curl must work:
+identify (unknown email → `exists: false`) → register → verify-email → identify
+(`exists: true`) → (admin grants subscription) → login → GET /subscription (active) →
+GET /locations → POST /vpn/config (auto) → POST /vpn/config (SG, same device: the old peer is
+removed and the new one added) → logout (peer removed). Then, for cards: admin creates a batch
+of 2 → POST /auth/card with the first (activates; card account) → GET /me (`kind: card`) →
+POST /vpn/config → POST /account/redeem-card with the second (expiry extended) →
+POST /auth/card with the second → 401 `INVALID_CARD`.

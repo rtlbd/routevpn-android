@@ -19,7 +19,13 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
 - Coroutines: `applicationScope` (`ui/.../util/Extensions.kt`) for work that outlives a screen.
 - Persistence: `FileConfigStore` (configs), DataStore `settings` via `UserKnobs`; managed config via
   `AdminKnobs`.
-- Dependencies: `gradle/libs.versions.toml` only. kapt is used for data binding.
+- Account layer (`org.amnezia.awg.account`, plan step 0, not wired into any screen yet):
+  `AccountContainer` (manual DI, one per process) → `AccountRepository` (plain Kotlin) →
+  Retrofit `RouteApi` + `SessionManager` (token interceptor/authenticator) + `DataStoreTokenStore`.
+  The API contract is `docs/api/backend-prompt.md`; debug builds without `routevpnApiBaseUrl` use
+  `MockBackendInterceptor`. Results are `ApiResult`; map `Failure.code` to messages in the UI layer.
+- Dependencies: `gradle/libs.versions.toml` only. kapt is used for data binding;
+  kotlinx.serialization, OkHttp and Retrofit for the RouteVPN API.
 
 ## Rules for new work
 
@@ -81,6 +87,6 @@ Compose is **not set up yet**. Before adding it:
 
 ## Before you finish
 
-- `./gradlew :tunnel:testDebugUnitTest :ui:assembleDebug` passes.
+- `./gradlew :tunnel:testDebugUnitTest :ui:testDebugUnitTest :ui:assembleDebug` passes.
 - No changes to `:tunnel` or upstream-headed files unless the task is engine work.
 - New dependencies justified in the PR (size, licence, minSdk) and added via the version catalog.

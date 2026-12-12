@@ -37,9 +37,12 @@ obfuscation). It is derived from `amnezia-vpn/amneziawg-android`, which derives 
 | `tunnel/tools/libwg-go/` | Go engine wrapper (`api-android.go`, `jni.c`, `go.mod`, `Makefile` with pinned Go + SHA-256) |
 | `tunnel/tools/CMakeLists.txt`, `amneziawg-tools/`, `elf-cleaner/` | Native build (git submodules) |
 | `ui/src/main/java/org/amnezia/awg/` | App: `Application.kt`, `model/TunnelManager.kt`, activities/fragments (XML + data binding), `util/` (`UserKnobs`, `AdminKnobs`, `NetworkState`, `ErrorMessages`), `configStore/`, `QuickTileService`, `BootShutdownReceiver` |
+| `ui/src/main/java/org/amnezia/awg/account/` | RouteVPN account layer: API client, session/tokens, encrypted token store, card numbers, debug mock API |
+| `ui/src/test/` | App JVM unit tests (account layer) |
 | `ui/src/androidTest/` | Instrumented `SmokeTest` |
 | `tunnel/src/test/` | Parser unit tests |
 | `scripts/ci/` | CI scripts (`go-checks.sh`, `emulator-run.sh`, release tooling + tests) |
+| `docs/api/` | Backend brief and API contract the app is built against |
 | `docs/ci-cd/` | Build, signing, release, workflows, branch protection |
 | `.claude/skills/` | Claude Code skills (below) |
 
@@ -47,7 +50,7 @@ obfuscation). It is derived from `amnezia-vpn/amneziawg-android`, which derives 
 
 ```sh
 git submodule update --init --recursive
-./gradlew :tunnel:testDebugUnitTest          # unit tests
+./gradlew :tunnel:testDebugUnitTest :ui:testDebugUnitTest   # unit tests
 ./gradlew :ui:assembleDebug                  # debug APK (also builds libwg-go for all ABIs)
 ./gradlew :ui:assembleRelease                # unsigned, minified: catches R8/JNI issues
 ./gradlew :ui:connectedDebugAndroidTest      # smoke tests on a device/emulator

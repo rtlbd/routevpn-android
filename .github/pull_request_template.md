@@ -43,7 +43,7 @@ data into a pull request, its screenshots or its logs.
 <!-- How did you verify this? Tick what you ran and add anything manual. -->
 
 - [ ] CI is green (unit tests and debug build, Go checks, workflow lint, dependency review)
-- [ ] `./gradlew :tunnel:testDebugUnitTest :ui:assembleDebug` passes locally
+- [ ] `./gradlew :tunnel:testDebugUnitTest :ui:testDebugUnitTest :ui:assembleDebug` passes locally
 - [ ] `scripts/ci/go-checks.sh` passes (changes under `tunnel/tools/libwg-go`)
 - [ ] `python3 scripts/ci/test_release_tool.py` and `python3 scripts/ci/test_play_publish.py` pass (changes under `scripts/ci/`)
 - [ ] New or changed behaviour has unit tests (`tunnel/src/test`) or instrumented tests (`ui/src/androidTest`)

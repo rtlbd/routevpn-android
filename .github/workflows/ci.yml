@@ -52,7 +52,7 @@ jobs:
         set -euo pipefail
         chmod +x ./gradlew
         ./gradlew --no-daemon --stacktrace --max-workers=2 -Dorg.gradle.parallel=false \
-          :tunnel:testDebugUnitTest :ui:assembleDebug :ui:writeReleaseDependencies
+          :tunnel:testDebugUnitTest :ui:testDebugUnitTest :ui:assembleDebug :ui:writeReleaseDependencies
 
     # Same SBOM generation as release.yml, with the debug APK standing in for release artifacts.
     - name: SBOM dry run
@@ -85,7 +85,9 @@ jobs:
       uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
       with:
         name: test-reports
-        path: tunnel/build/reports/tests/
+        path: |
+          tunnel/build/reports/tests/
+          ui/build/reports/tests/
         if-no-files-found: ignore
         retention-days: 7
 
