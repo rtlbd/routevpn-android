@@ -6,6 +6,7 @@ package org.amnezia.awg.auth
 import android.os.Bundle
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.commit
 import androidx.lifecycle.Lifecycle
@@ -17,6 +18,7 @@ import org.amnezia.awg.R
 import org.amnezia.awg.databinding.ActivityAuthBinding
 import org.amnezia.awg.navigation.Navigation
 import org.amnezia.awg.ui.RouteVpnActivity
+import org.amnezia.awg.ui.UpdatePrompt
 
 /**
  * Login, registration, email code and password reset (Main/Password/CardError/Register/Otp/
@@ -29,6 +31,7 @@ import org.amnezia.awg.ui.RouteVpnActivity
 class AuthActivity : RouteVpnActivity() {
     private val viewModel: AuthViewModel by viewModels()
     private var leaving = false
+    private var updateDialog: AlertDialog? = null
 
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -53,9 +56,23 @@ class AuthActivity : RouteVpnActivity() {
         onBackPressedDispatcher.addCallback(this, backCallback)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.state.collect { render(it) }
+                launch { viewModel.state.collect { render(it) } }
+                launch {
+                    // `/app/config` min_version_code above this build: ask to update (step 7).
+                    viewModel.updateRequired.collect { update ->
+                        if (update != null && updateDialog?.isShowing != true) {
+                            updateDialog = UpdatePrompt.show(this@AuthActivity, update.updateUrl)
+                        }
+                    }
+                }
             }
         }
+    }
+
+    override fun onDestroy() {
+        updateDialog?.dismiss()
+        updateDialog = null
+        super.onDestroy()
     }
 
     private fun render(state: AuthState) {

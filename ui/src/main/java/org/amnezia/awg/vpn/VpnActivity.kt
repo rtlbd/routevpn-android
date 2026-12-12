@@ -22,7 +22,6 @@ import androidx.core.widget.ImageViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -33,6 +32,7 @@ import org.amnezia.awg.databinding.ActivityVpnBinding
 import org.amnezia.awg.navigation.Navigation
 import org.amnezia.awg.ui.ApiErrorMessages
 import org.amnezia.awg.ui.RouteVpnActivity
+import org.amnezia.awg.ui.UpdatePrompt
 import org.amnezia.awg.util.ErrorMessages
 
 /**
@@ -224,11 +224,11 @@ class VpnActivity : RouteVpnActivity() {
     }
 
     private data class ButtonStyle(
-        @ColorRes val ring: Int,
-        @ColorRes val halo: Int,
-        @ColorRes val icon: Int,
-        @ColorRes val label: Int,
-        @ColorRes val title: Int,
+        @param:ColorRes val ring: Int,
+        @param:ColorRes val halo: Int,
+        @param:ColorRes val icon: Int,
+        @param:ColorRes val label: Int,
+        @param:ColorRes val title: Int,
         val dashed: Boolean = false,
     )
 
@@ -335,18 +335,7 @@ class VpnActivity : RouteVpnActivity() {
         updateRequired = true
         updateUrl = url
         if (updateDialog?.isShowing == true) return
-        updateDialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.routevpn_update_required_title)
-            .setMessage(R.string.routevpn_update_required_message)
-            .setCancelable(false)
-            .setPositiveButton(R.string.routevpn_update_action) { _, _ ->
-                if (!Navigation.openUrl(this, url)) {
-                    Toast.makeText(this, R.string.routevpn_open_link_failed, Toast.LENGTH_LONG).show()
-                }
-                // This version is no longer supported: do not keep using it.
-                finish()
-            }
-            .show()
+        updateDialog = UpdatePrompt.show(this, url)
     }
 
     private fun openRenew() {

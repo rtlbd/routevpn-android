@@ -6,9 +6,14 @@ package org.amnezia.awg.auth
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.amnezia.awg.Application
+import org.amnezia.awg.BuildConfig
+import org.amnezia.awg.ui.AppUpdateCheck
+import org.amnezia.awg.ui.UpdateRequired
 
 /**
  * Holds the login [AuthFlow] across rotation. Thin: every rule lives in [AuthFlow]; this only
@@ -16,9 +21,21 @@ import org.amnezia.awg.Application
  * Passwords and codes are passed through, never stored.
  */
 class AuthViewModel : ViewModel() {
-    private val flow = AuthFlow(RepositoryAuthBackend(Application.getAccount().repository), SystemClock::elapsedRealtime)
+    private val repository = Application.getAccount().repository
+    private val flow = AuthFlow(RepositoryAuthBackend(repository), SystemClock::elapsedRealtime)
 
     val state: StateFlow<AuthState> = flow.state
+
+    private val _updateRequired = MutableStateFlow<UpdateRequired?>(null)
+
+    /** Non-null when `/app/config` says this build is too old (checked once per screen). */
+    val updateRequired: StateFlow<UpdateRequired?> = _updateRequired.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            _updateRequired.value = AppUpdateCheck.check(repository::appConfig, BuildConfig.VERSION_CODE)
+        }
+    }
 
     fun start(email: String?, reason: String?) = flow.start(email, reason)
 
