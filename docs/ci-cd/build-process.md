@@ -9,7 +9,7 @@ JDK 17, the Android SDK (`ANDROID_HOME`), and network access; Gradle downloads t
 ```sh
 git clone --recurse-submodules https://github.com/rtlbd/routevpn-android
 cd routevpn-android
-./gradlew :tunnel:testDebugUnitTest          # unit tests
+./gradlew :tunnel:testDebugUnitTest :ui:testDebugUnitTest   # unit tests
 ./gradlew :ui:assembleDebug                  # debug APK (io.routedns.awg.debug)
 ./gradlew :ui:bundleRelease                  # unsigned release AAB (all ABIs)
 ./gradlew -PamneziawgSplitAbi=true :ui:assembleRelease   # unsigned per-ABI + universal APKs
@@ -56,3 +56,27 @@ SDK 36. Native libraries are aligned to 16 KB pages (`zipalign -P 16`, NDK linke
 `versionCode` is not derived from `versionName`. Use the next integer after the highest released
 one; `python3 scripts/ci/release_tool.py check-version --tag v<version>` prints it as
 `highest_previous_version_code` and fails if the new code is not higher.
+
+## RouteVPN API address and links
+
+The account layer (`ui/.../account/`) reads its server, and the app its Renew and Help links, from
+Gradle properties. `routevpnApiBaseUrl` is set in the committed `gradle.properties`
+(`https://api.rtlbd.com`); the others are optional, passed with `-P` or set in
+`~/.gradle/gradle.properties`. A `-P` value overrides the committed one.
+
+| Property | Meaning |
+|---|---|
+| `routevpnApiBaseUrl` | API origin, e.g. `https://api.rtlbd.com` (`/v1/` is appended). HTTPS only |
+| `routevpnApiPins` | Comma-separated SPKI pins `sha256/…` for that host: none, or at least two (primary and backup) |
+| `routevpnRenewUrl` | https page for "Renew plan" (`BuildConfig.RENEW_URL`). Empty: the app hides the link |
+| `routevpnSupportUrl` | https page for "Help & support" (`BuildConfig.SUPPORT_URL`). Empty: the app hides the link |
+
+`routevpnApiBaseUrl` and `routevpnApiPins` are checked when Gradle configures the `:ui` project: a
+non-https address, a single pin or a malformed pin fails the build instead of every app start.
+
+None of them is a secret (all end up in the APK). With an empty `routevpnApiBaseUrl`
+(`./gradlew :ui:assembleDebug -ProutevpnApiBaseUrl=`), debug builds use the
+in-app mock API (`account/mock/MockBackendInterceptor`, test accounts in its KDoc) and release
+builds have no account features: the launcher then opens the classic tunnel list. The API
+contract is `docs/api/backend-prompt.md`. The emulator workflow (`scripts/ci/emulator-run.sh`)
+builds with an empty address, so the instrumented tests and screenshots run against the mock.

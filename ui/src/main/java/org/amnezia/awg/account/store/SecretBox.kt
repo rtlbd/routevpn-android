@@ -1,0 +1,34 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package org.amnezia.awg.account.store
+
+/**
+ * Seals small secrets (the stored session) before they are written to disk. The first byte of a
+ * sealed value names the scheme, so a value written by one scheme is never misread by another.
+ */
+interface SecretBox {
+    fun seal(plain: ByteArray): ByteArray
+
+    /** Throws if [sealed] was not produced by this box or cannot be decrypted any more. */
+    fun open(sealed: ByteArray): ByteArray
+}
+
+/**
+ * For Android 5.0–5.1 (API 21–22), where the Keystore cannot hold AES keys
+ * (`KeyGenParameterSpec` needs API 23). Values are stored as they are, in the app-private
+ * DataStore file: the same protection the tunnel configs (`FileConfigStore`) have on every
+ * version. It does not encrypt; the name says so on purpose.
+ */
+class UnencryptedSecretBox : SecretBox {
+    override fun seal(plain: ByteArray): ByteArray = byteArrayOf(SCHEME) + plain
+
+    override fun open(sealed: ByteArray): ByteArray {
+        require(sealed.isNotEmpty() && sealed[0] == SCHEME) { "not an unencrypted value" }
+        return sealed.copyOfRange(1, sealed.size)
+    }
+
+    private companion object {
+        const val SCHEME: Byte = 0
+    }
+}

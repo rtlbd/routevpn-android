@@ -18,7 +18,7 @@ All workflows run on GitHub-hosted `ubuntu-latest` runners and use the composite
 ## ci.yml
 
 Runs `scripts/ci/test_release_tool.py` and `scripts/ci/test_play_publish.py`, then
-`:tunnel:testDebugUnitTest :ui:assembleDebug :ui:writeReleaseDependencies`, then generates and
+`:tunnel:testDebugUnitTest :ui:testDebugUnitTest :ui:assembleDebug :ui:writeReleaseDependencies`, then generates and
 validates an SBOM with the debug APK as a stand-in artifact, so the release SBOM path is exercised
 on every pull request, including pull requests from forks (they run on a fresh GitHub-hosted VM
 without secrets and with a read-only token). Only `main` writes the Gradle cache.
@@ -83,7 +83,7 @@ signing secrets are used only for version tags.
 
 Inputs: `api-levels` (a JSON array) and `mode` (`tests`, `screenshots` or `both`). `screenshots` runs
 `scripts/ci/emulator-run.sh`, which installs the debug APK, starts the app and saves real screenshots
-(start page, add-tunnel sheet, QR code scanner) as the artifact `screenshots-api-<N>`. Jobs run one at
+(login screen from the launcher, advanced tunnel list, add-tunnel sheet, QR code scanner) as the artifact `screenshots-api-<N>`. Jobs run one at
 a time (`max-parallel: 1`, `concurrency`), make `/dev/kvm` accessible to the runner user with a udev rule, and install the
 emulator's X11/GL libraries with `apt-get`. Before the
 emulator starts they delete the system images of other API levels and fail early when less than

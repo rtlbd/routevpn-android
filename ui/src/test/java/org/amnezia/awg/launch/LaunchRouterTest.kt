@@ -1,0 +1,31 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package org.amnezia.awg.launch
+
+import org.amnezia.awg.account.session.AccountKind
+import org.amnezia.awg.account.session.AccountUser
+import org.amnezia.awg.account.session.SessionState
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class LaunchRouterTest {
+    private val signedIn = SessionState.SignedIn(AccountUser("u1", AccountKind.CARD, cardLast4 = "0002"))
+
+    @Test
+    fun withoutAnApiTheClassicTunnelListOpens() {
+        assertEquals(LaunchDestination.ADVANCED, LaunchRouter.destination(false, signedIn))
+        assertEquals(LaunchDestination.ADVANCED, LaunchRouter.destination(false, SessionState.SignedOut))
+    }
+
+    @Test
+    fun signedInOpensTheVpnScreen() {
+        assertEquals(LaunchDestination.VPN, LaunchRouter.destination(true, signedIn))
+    }
+
+    @Test
+    fun otherwiseLogin() {
+        assertEquals(LaunchDestination.AUTH, LaunchRouter.destination(true, SessionState.SignedOut))
+        assertEquals(LaunchDestination.AUTH, LaunchRouter.destination(true, SessionState.Unknown))
+    }
+}

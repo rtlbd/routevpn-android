@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launch window background, Android 5.0-5.1: navy only (layer-list item sizes need API 23). -->
+<color xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/routevpn_background" />

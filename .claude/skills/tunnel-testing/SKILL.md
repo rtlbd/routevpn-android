@@ -14,12 +14,14 @@ a VPN change actually works.
 | Level | Location | Command | CI |
 |---|---|---|---|
 | JVM unit | `tunnel/src/test/java/org/amnezia/awg/config/` (`ConfigTest`, `BadConfigExceptionTest`), JUnit 4 | `./gradlew :tunnel:testDebugUnitTest` | `ci.yml` "Unit tests & debug build" |
+| JVM unit (app) | `ui/src/test/java/org/amnezia/awg/` — `account/` (API client, session/token refresh, card numbers, token store, debug mock), `auth/` (`AuthFlow` with a fake backend and with `MockBackendInterceptor`), `vpn/` (`VpnController` with fake ports, `RouteConfig` key injection, mock end-to-end), `accountui/` (sign-out order, delete account), JUnit 4 + OkHttp `MockWebServer`, `runBlocking` (no coroutines-test) | `./gradlew :ui:testDebugUnitTest` | `ci.yml` "Unit tests & debug build" |
 | Go | `tunnel/tools/libwg-go` (no `_test.go` yet) | `scripts/ci/go-checks.sh` | `ci.yml` "Go checks (libwg-go)" |
-| Instrumented smoke | `ui/src/androidTest/java/org/amnezia/awg/SmokeTest.kt` (package id, `libwg-go.so` loads, parse/serialise on device, activity start). Does **not** bring a tunnel up. | `./gradlew :ui:connectedDebugAndroidTest` | `emulator.yml` (manual dispatch, API `[21,23,24,26,29,34]`), runs `scripts/ci/emulator-run.sh` |
+| Instrumented smoke | `ui/src/androidTest/java/org/amnezia/awg/SmokeTest.kt` (package id, `libwg-go.so` loads, parse/serialise on device, launcher is `LaunchActivity`, signed out it opens the login screen with the debug mock, `MainActivity` starts). Does **not** bring a tunnel up. | `./gradlew :ui:connectedDebugAndroidTest` | `emulator.yml` (manual dispatch, API `[21,23,24,26,29,34]`), runs `scripts/ci/emulator-run.sh` |
 | Release tooling | `scripts/ci/test_release_tool.py`, `test_play_publish.py` | `python3 scripts/ci/test_release_tool.py` | `ci.yml` |
 
-There is no `ui` JVM test source set and no Robolectric. Add them only when a change needs them,
-in their own PR, with the dependency added to `gradle/libs.versions.toml`.
+The `ui` JVM tests cover plain-Kotlin code only; there is no Robolectric. Keep new app logic
+Android-free so it can be tested there, and add Robolectric only when a change needs it, in its own
+PR, with the dependency added to `gradle/libs.versions.toml`.
 
 ## Unit-test rules
 

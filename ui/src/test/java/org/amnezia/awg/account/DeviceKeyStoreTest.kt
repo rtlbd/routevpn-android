@@ -1,0 +1,96 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package org.amnezia.awg.account
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.amnezia.awg.account.store.DeviceKeyStore
+import org.amnezia.awg.account.store.SecretBox
+import org.amnezia.awg.account.store.SelectedLocationStore
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class DeviceKeyStoreTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    @After
+    fun stop() = scope.cancel()
+
+    private val file get() = folder.root.resolve("account.preferences_pb")
+
+    private fun dataStore() = PreferenceDataStoreFactory.create(scope = scope) { file }
+
+    /** Reversible scrambling that stands in for the Keystore box. */
+    private class XorBox(private val scheme: Byte) : SecretBox {
+        override fun seal(plain: ByteArray) = byteArrayOf(scheme) + plain.map { (it.toInt() xor 0x5a).toByte() }
+        override fun open(sealed: ByteArray): ByteArray {
+            require(sealed[0] == scheme)
+            return sealed.copyOfRange(1, sealed.size).map { (it.toInt() xor 0x5a).toByte() }.toByteArray()
+        }
+    }
+
+    @Test
+    fun theKeyIsCreatedOnceAndKept() = runBlocking {
+        val dataStore = dataStore()
+        val store = DeviceKeyStore(dataStore, XorBox(7), Dispatchers.Unconfined)
+        val first = store.getOrCreate()
+        assertEquals(first.privateKey, store.getOrCreate().privateKey)
+        assertEquals(first.publicKey.toBase64(), store.publicKey())
+        assertEquals(first.privateKey, DeviceKeyStore(dataStore, XorBox(7), Dispatchers.Unconfined).getOrCreate().privateKey)
+    }
+
+    @Test
+    fun concurrentCallersGetTheSameKey() = runBlocking {
+        val store = DeviceKeyStore(dataStore(), XorBox(7), Dispatchers.Unconfined)
+        val keys = (1..8).map { async(Dispatchers.IO) { store.publicKey() } }.awaitAll()
+        assertEquals(1, keys.toSet().size)
+    }
+
+    @Test
+    fun thePrivateKeyIsNotWrittenInClear() = runBlocking {
+        val pair = DeviceKeyStore(dataStore(), XorBox(7), Dispatchers.Unconfined).getOrCreate()
+        assertFalse(file.readBytes().decodeToString().contains(pair.privateKey.toBase64()))
+    }
+
+    @Test
+    fun clearAndUnreadableKeysMakeANewKey() = runBlocking {
+        val dataStore = dataStore()
+        val store = DeviceKeyStore(dataStore, XorBox(7), Dispatchers.Unconfined)
+        val first = store.getOrCreate()
+        store.clear()
+        val second = store.getOrCreate()
+        assertNotEquals(first.privateKey, second.privateKey)
+        // A box that cannot open the stored value (lost Keystore key) gets a fresh pair.
+        val third = DeviceKeyStore(dataStore, XorBox(8), Dispatchers.Unconfined).getOrCreate()
+        assertNotEquals(second.privateKey, third.privateKey)
+    }
+
+    @Test
+    fun selectedLocation() = runBlocking {
+        val store = SelectedLocationStore(dataStore())
+        assertEquals(SelectedLocationStore.AUTO, store.get())
+        store.set("de")
+        assertEquals("DE", store.get())
+        store.set("AUTO")
+        assertEquals(SelectedLocationStore.AUTO, store.get())
+        store.set("SG")
+        store.clear()
+        assertEquals(SelectedLocationStore.AUTO, store.get())
+        assertEquals(SelectedLocationStore.AUTO, SelectedLocationStore.normalize("Germany"))
+    }
+}

@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget styles and text appearances of the RouteVPN screens (Theme.RouteVPN). Values from the
+     approved designs: 52 dp buttons and fields with 12 dp corners, 16 dp cards. -->
+<resources>
+
+    <!-- Buttons -->
+
+    <!-- Default MaterialButton in Theme.RouteVPN: filled blue, full-height primary action. -->
+    <style name="Widget.RouteVPN.Button" parent="Widget.Material3.Button">
+        <item name="android:minHeight">@dimen/routevpn_button_height</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="cornerRadius">@dimen/routevpn_corner_field</item>
+        <item name="backgroundTint">@color/routevpn_primary</item>
+        <item name="android:textColor">@color/routevpn_on_primary</item>
+        <item name="android:textAppearance">@style/TextAppearance.RouteVPN.Button</item>
+    </style>
+
+    <!-- Destructive filled button ("Renew plan" on the expired card, confirm delete). -->
+    <style name="Widget.RouteVPN.Button.Danger">
+        <item name="backgroundTint">@color/routevpn_danger</item>
+    </style>
+
+    <!-- Small outlined red button ("Remove" in Devices). -->
+    <style name="Widget.RouteVPN.Button.OutlinedDanger" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:minHeight">36dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="cornerRadius">10dp</item>
+        <item name="strokeColor">@color/routevpn_danger_border</item>
+        <item name="android:textColor">@color/routevpn_danger_text</item>
+        <item name="android:textAppearance">@style/TextAppearance.RouteVPN.ButtonSmall</item>
+    </style>
+
+    <!-- Text-only link button ("Forgot password?", "Change", "Resend code"). -->
+    <style name="Widget.RouteVPN.Button.Text" parent="Widget.Material3.Button.TextButton">
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textColor">@color/routevpn_link_text</item>
+        <item name="android:textAppearance">@style/TextAppearance.RouteVPN.Link</item>
+    </style>
+
+    <!-- Text-only red button ("Delete account", "Log out"). -->
+    <style name="Widget.RouteVPN.Button.TextDanger" parent="Widget.Material3.Button.TextButton">
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textColor">@color/routevpn_danger_text</item>
+        <item name="android:textAppearance">@style/TextAppearance.RouteVPN.Link</item>
+    </style>
+
+    <!-- Text fields -->
+
+    <!-- Default TextInputLayout in Theme.RouteVPN: filled dark box with a thin outline. -->
+    <style name="Widget.RouteVPN.TextInputLayout" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="boxBackgroundColor">@color/routevpn_surface</item>
+        <item name="boxStrokeColor">@color/routevpn_field_stroke</item>
+        <item name="boxStrokeErrorColor">@color/routevpn_error</item>
+        <item name="boxCornerRadiusTopStart">@dimen/routevpn_corner_field</item>
+        <item name="boxCornerRadiusTopEnd">@dimen/routevpn_corner_field</item>
+        <item name="boxCornerRadiusBottomStart">@dimen/routevpn_corner_field</item>
+        <item name="boxCornerRadiusBottomEnd">@dimen/routevpn_corner_field</item>
+        <item name="hintTextColor">@color/routevpn_link</item>
+        <item name="android:textColorHint">@color/routevpn_text_hint</item>
+        <item name="errorTextColor">@color/routevpn_error</item>
+        <item name="errorIconTint">@color/routevpn_error</item>
+        <item name="endIconTint">@color/routevpn_text_secondary</item>
+        <item name="materialThemeOverlay">@style/ThemeOverlay.RouteVPN.TextInputEditText</item>
+    </style>
+
+    <style name="ThemeOverlay.RouteVPN.TextInputEditText" parent="ThemeOverlay.Material3.TextInputEditText.OutlinedBox">
+        <item name="editTextStyle">@style/Widget.RouteVPN.TextInputEditText</item>
+    </style>
+
+    <style name="Widget.RouteVPN.TextInputEditText" parent="Widget.Material3.TextInputEditText.OutlinedBox">
+        <item name="android:textColor">@color/routevpn_text_primary</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:minHeight">@dimen/routevpn_field_height</item>
+    </style>
+
+    <!-- Cards -->
+
+    <!-- Default MaterialCardView in Theme.RouteVPN: dark surface, thin border, 16 dp corners. -->
+    <style name="Widget.RouteVPN.Card" parent="Widget.Material3.CardView.Outlined">
+        <item name="cardBackgroundColor">@color/routevpn_surface</item>
+        <item name="strokeColor">@color/routevpn_surface_border</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="cardCornerRadius">@dimen/routevpn_corner_card</item>
+        <item name="cardElevation">0dp</item>
+        <item name="contentPadding">16dp</item>
+    </style>
+
+    <!-- Red card ("Your subscription has ended"). -->
+    <style name="Widget.RouteVPN.Card.Danger">
+        <item name="cardBackgroundColor">@color/routevpn_danger_surface</item>
+        <item name="strokeColor">@color/routevpn_danger_border</item>
+    </style>
+
+    <!-- Other widgets -->
+
+    <style name="Widget.RouteVPN.Toolbar" parent="Widget.Material3.Toolbar">
+        <item name="android:background">@android:color/transparent</item>
+        <item name="titleTextColor">@color/routevpn_text_primary</item>
+        <item name="navigationIconTint">@color/routevpn_text_primary</item>
+        <item name="titleTextAppearance">@style/TextAppearance.RouteVPN.ScreenTitle</item>
+    </style>
+
+    <style name="Widget.RouteVPN.Progress" parent="Widget.Material3.CircularProgressIndicator">
+        <item name="indicatorColor">@color/routevpn_link</item>
+        <item name="trackColor">@android:color/transparent</item>
+    </style>
+
+    <!-- Text appearances (default font; the designs use Inter, which is not bundled) -->
+
+    <!-- "Enter your password", "Check your email": 26 sp bold. -->
+    <style name="TextAppearance.RouteVPN.Headline" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="android:textSize">26sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/routevpn_text_primary</item>
+    </style>
+
+    <!-- Screen titles ("Account", "Devices"): 20 sp. -->
+    <style name="TextAppearance.RouteVPN.ScreenTitle" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:textSize">20sp</item>
+        <item name="android:textColor">@color/routevpn_text_primary</item>
+    </style>
+
+    <!-- Wordmark "RouteVPN" next to the logo: 28 sp on login, 19 sp in the VPN header. -->
+    <style name="TextAppearance.RouteVPN.Wordmark" parent="TextAppearance.Material3.HeadlineMedium">
+        <item name="android:textSize">28sp</item>
+        <item name="android:textColor">@color/routevpn_text_primary</item>
+    </style>
+
+    <style name="TextAppearance.RouteVPN.Title" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textSize">17sp</item>
+        <item name="android:textColor">@color/routevpn_text_primary</item>
+    </style>
+
+    <style name="TextAppearance.RouteVPN.Body" parent="TextAppearance.Material3.BodyLarge">
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/routevpn_text_primary</item>
+    </style>
+
+    <style name="TextAppearance.RouteVPN.BodySecondary" parent="TextAppearance.RouteVPN.Body">
+        <item name="android:textColor">@color/routevpn_text_secondary</item>
+    </style>
+
+    <!-- Field labels ("Password", "Server location"): 13 sp. -->
+    <style name="TextAppearance.RouteVPN.Label" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/routevpn_text_label</item>
+    </style>
+
+    <style name="TextAppearance.RouteVPN.Caption" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/routevpn_text_secondary</item>
+    </style>
+
+    <!-- "Version x.y.z" at the bottom of login and account. -->
+    <style name="TextAppearance.RouteVPN.Version" parent="TextAppearance.RouteVPN.Caption">
+        <item name="android:textColor">@color/routevpn_text_version</item>
+    </style>
+
+    <!-- Inline error under a field, or a screen-level error line. -->
+    <style name="TextAppearance.RouteVPN.Error" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/routevpn_error</item>
+    </style>
+
+    <style name="TextAppearance.RouteVPN.Link" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="TextAppearance.RouteVPN.Button" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="TextAppearance.RouteVPN.ButtonSmall" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+</resources>

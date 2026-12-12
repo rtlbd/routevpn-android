@@ -10,6 +10,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.kapt)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -26,6 +27,15 @@ android {
         versionCode = providers.gradleProperty("amneziawgVersionCode").get().toInt()
         versionName = providers.gradleProperty("amneziawgVersionName").get()
         buildConfigField("int", "MIN_SDK_VERSION", minSdk.toString())
+        // RouteVPN API address and its SPKI pins (comma-separated "sha256/..."), from Gradle
+        // properties so no environment is hard-coded. Empty: debug builds use the in-app mock API,
+        // release builds have no account features. Not secrets: both end up in the APK anyway.
+        // Both are checked here so a bad value fails the build instead of every app start.
+        buildConfigField("String", "API_BASE_URL", quoted(apiBaseUrl(providers.gradleProperty("routevpnApiBaseUrl").orElse("").get())))
+        buildConfigField("String", "API_PINS", quoted(apiPins(providers.gradleProperty("routevpnApiPins").orElse("").get())))
+        // Links shown in the app ("Renew plan", "Help & support"). Empty: the app hides that link.
+        buildConfigField("String", "RENEW_URL", quoted(providers.gradleProperty("routevpnRenewUrl").orElse("").get()))
+        buildConfigField("String", "SUPPORT_URL", quoted(providers.gradleProperty("routevpnSupportUrl").orElse("").get()))
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
@@ -87,14 +97,50 @@ dependencies {
     implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.preference.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.google.material)
     implementation(libs.zxing.android.embedded)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.kotlinx.serialization)
     coreLibraryDesugaring(libs.desugarJdkLibs)
+    testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
+}
+
+/** `routevpnApiBaseUrl`: empty, or an https:// URL (http:// only for localhost, as the app allows). */
+fun apiBaseUrl(value: String): String {
+    val url = value.trim()
+    if (url.isEmpty()) return url
+    val local = Regex("^http://(localhost|127\\.0\\.0\\.1)(:[0-9]+)?(/.*)?$")
+    require(Regex("^https://[^/\\s]+(/\\S*)?$").matches(url) || local.matches(url)) {
+        "routevpnApiBaseUrl must be an https:// URL"
+    }
+    return url
+}
+
+/**
+ * `routevpnApiPins`: empty, or at least two comma-separated SPKI pins `sha256/<44 Base64 chars>`
+ * (primary and backup), the same rules ApiClientFactory enforces at run time.
+ */
+fun apiPins(value: String): String {
+    val pins = value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    if (pins.isEmpty()) return ""
+    require(pins.size >= 2) { "routevpnApiPins needs at least two pins (primary and backup)" }
+    val pin = Regex("^sha256/[A-Za-z0-9+/]{43}=$")
+    require(pins.all { pin.matches(it) }) { "routevpnApiPins entries must be sha256/ followed by a Base64 SHA-256 hash" }
+    return pins.joinToString(",")
+}
+
+fun quoted(value: String): String {
+    require(value.none { it == '"' || it == '\\' || it == '\n' }) { "unexpected character in a BuildConfig value" }
+    return "\"$value\""
 }
 
 tasks.withType<JavaCompile>().configureEach {

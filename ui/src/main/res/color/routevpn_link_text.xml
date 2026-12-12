@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Text links and text buttons. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/routevpn_link_pressed" android:state_pressed="true" />
+    <item android:color="@color/routevpn_text_hint" android:state_enabled="false" />
+    <item android:color="@color/routevpn_link" />
+</selector>

@@ -19,7 +19,7 @@ This guide covers how changes get from a branch into `main`. What reviewers look
 ```sh
 git clone --recurse-submodules https://github.com/rtlbd/routevpn-android
 cd routevpn-android
-./gradlew :tunnel:testDebugUnitTest :ui:assembleDebug
+./gradlew :tunnel:testDebugUnitTest :ui:testDebugUnitTest :ui:assembleDebug
 ```
 
 Requirements (JDK 17, Android SDK, Go, NDK) and build variants:
@@ -111,7 +111,7 @@ Run what matches your change before asking for review. CI runs all of it again.
 
 | Change | Required locally |
 |---|---|
-| Any Kotlin/Java change | `./gradlew :tunnel:testDebugUnitTest :ui:assembleDebug` |
+| Any Kotlin/Java change | `./gradlew :tunnel:testDebugUnitTest :ui:testDebugUnitTest :ui:assembleDebug` |
 | Configuration parsing or models (`tunnel/`) | New or updated JUnit tests in `tunnel/src/test`, covering valid and invalid input |
 | UI, tunnel start/stop, permissions, `minSdk`-sensitive APIs | Manual test on a device or emulator; for larger changes run the `emulator.yml` workflow (API 21–34) |
 | Native library (`tunnel/tools/libwg-go`) | `scripts/ci/go-checks.sh` (gofmt, go vet, staticcheck, race-enabled tests when present, govulncheck) and a tunnel that connects and passes traffic on a device |
@@ -128,7 +128,7 @@ merging:
 
 | Check | What it does |
 |---|---|
-| `Unit tests & debug build` | Release tooling tests, `:tunnel:testDebugUnitTest`, debug APK (including the NDK build of `libwg-go`), release dependency list and SBOM dry run |
+| `Unit tests & debug build` | Release tooling tests, `:tunnel:testDebugUnitTest`, `:ui:testDebugUnitTest`, debug APK (including the NDK build of `libwg-go`), release dependency list and SBOM dry run |
 | `Go checks (libwg-go)` | `scripts/ci/go-checks.sh`: gofmt, `go mod verify`, `go mod tidy -diff`, `go vet`, staticcheck, `go test -race` (when tests exist), govulncheck |
 | `Workflow lint` | actionlint (with shellcheck), shellcheck on `scripts/ci/*.sh`, zizmor workflow security audit |
 | `Dependency review` | Fails when a pull request adds a Go module or GitHub Action with a known vulnerability of moderate severity or higher |

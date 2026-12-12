@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Email code (Otp.dc.html): 6 digits, "Resend code" after a 60 s countdown, Verify. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/routevpn_screen_padding"
+        android:paddingTop="20dp"
+        android:paddingEnd="@dimen/routevpn_screen_padding"
+        android:paddingBottom="32dp">
+
+        <ImageButton
+            android:id="@+id/otp_back"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="-12dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/auth_back"
+            android:src="@drawable/auth_ic_back" />
+
+        <ImageView
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:layout_marginTop="28dp"
+            android:background="@drawable/auth_bg_icon_tile"
+            android:importantForAccessibility="no"
+            android:scaleType="center"
+            android:src="@drawable/auth_ic_mail" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/routevpn_gap_large"
+            android:accessibilityHeading="true"
+            android:text="@string/auth_otp_title"
+            android:textAppearance="@style/TextAppearance.RouteVPN.Headline"
+            tools:targetApi="p" />
+
+        <TextView
+            android:id="@+id/otp_message"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/routevpn_gap_small"
+            android:lineSpacingExtra="4sp"
+            android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+            tools:text="Enter the 6-digit code we sent to you@example.com" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/otp_field"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="32dp"
+            app:errorIconDrawable="@null"
+            app:hintEnabled="false">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/otp_input"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:autofillHints="emailOTPCode"
+                android:contentDescription="@string/auth_otp_code_description"
+                android:gravity="center"
+                android:hint="@string/auth_code_hint"
+                android:imeOptions="actionDone"
+                android:inputType="number"
+                android:letterSpacing="0.5"
+                android:maxLength="6"
+                android:maxLines="1"
+                android:minHeight="56dp"
+                android:textSize="24sp"
+                android:textStyle="bold"
+                tools:targetApi="o" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/auth_otp_didnt_get"
+                android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+                android:textSize="14sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/otp_resend"
+                style="@style/Widget.RouteVPN.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/auth_resend_code"
+                tools:text="Resend code in 0:42" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/auth_otp_expiry_note"
+            android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/otp_notice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/routevpn_gap"
+            android:accessibilityLiveRegion="polite"
+            android:textAppearance="@style/TextAppearance.RouteVPN.Body"
+            android:textColor="@color/routevpn_success_text"
+            android:visibility="gone"
+            tools:text="@string/auth_notice_code_sent"
+            tools:visibility="visible" />
+
+        <TextView
+            android:id="@+id/otp_error"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/routevpn_gap"
+            android:accessibilityLiveRegion="polite"
+            android:textAppearance="@style/TextAppearance.RouteVPN.Error"
+            android:visibility="gone"
+            tools:text="@string/api_error_network"
+            tools:visibility="visible" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="32dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/otp_submit"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/auth_verify" />
+
+            <com.google.android.material.progressindicator.CircularProgressIndicator
+                android:id="@+id/otp_progress"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:elevation="8dp"
+                android:indeterminate="true"
+                android:visibility="gone"
+                app:indicatorColor="@color/routevpn_on_primary"
+                app:indicatorSize="24dp" />
+        </FrameLayout>
+
+        <Space
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:minHeight="@dimen/routevpn_gap_large" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/auth_wrong_email"
+                android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+                android:textSize="14sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/otp_change_email"
+                style="@style/Widget.RouteVPN.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/auth_change_it" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

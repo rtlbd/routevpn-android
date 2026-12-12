@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vpn_title">ভিপিএন</string>
+
+    <string name="vpn_menu_description">অ্যাকাউন্ট ও সেটিংস</string>
+
+    <string name="vpn_plan_active_until">%1$s প্ল্যান · %2$s পর্যন্ত চালু</string>
+    <string name="vpn_plan_active_named">%1$s প্ল্যান · চালু</string>
+    <string name="vpn_plan_active_date">প্ল্যান %1$s পর্যন্ত চালু</string>
+    <string name="vpn_plan_active">প্ল্যান চালু</string>
+    <string name="vpn_expired_title">আপনার সাবস্ক্রিপশন শেষ হয়েছে</string>
+    <string name="vpn_expired_body">মেয়াদ শেষ হয়েছে %1$s। আবার কানেক্ট করতে প্ল্যান রিনিউ করুন।</string>
+    <string name="vpn_expired_body_no_date">আবার কানেক্ট করতে প্ল্যান রিনিউ করুন।</string>
+    <string name="vpn_no_plan_title">আপনার এখনো কোনো প্ল্যান নেই</string>
+    <string name="vpn_no_plan_body">RouteVPN ব্যবহার শুরু করতে একটি প্ল্যান নিন।</string>
+    <string name="vpn_renew">প্ল্যান রিনিউ করুন</string>
+    <string name="vpn_get_plan">প্ল্যান নিন</string>
+
+    <string name="vpn_button_connect">কানেক্ট</string>
+    <string name="vpn_button_cancel">বাতিল</string>
+    <string name="vpn_button_disconnect">ডিসকানেক্ট</string>
+    <string name="vpn_button_description">%1$s, %2$s</string>
+
+    <string name="vpn_status_off">কানেক্টেড নয়</string>
+    <string name="vpn_status_off_detail">আপনার সংযোগ সুরক্ষিত নয়</string>
+    <string name="vpn_status_connecting">কানেক্ট হচ্ছে…</string>
+    <string name="vpn_status_connecting_auto">সবচেয়ে দ্রুত সার্ভার খোঁজা হচ্ছে</string>
+    <string name="vpn_status_connecting_to">%1$s-এ কানেক্ট হচ্ছে</string>
+    <string name="vpn_status_on">কানেক্টেড</string>
+    <string name="vpn_status_on_detail">আপনার ট্রাফিক সুরক্ষিত</string>
+    <string name="vpn_status_expired">সাবস্ক্রিপশন শেষ</string>
+    <string name="vpn_status_expired_detail">আবার কানেক্ট করতে প্ল্যান রিনিউ করুন</string>
+    <string name="vpn_status_no_plan">কোনো চালু প্ল্যান নেই</string>
+    <string name="vpn_status_no_plan_detail">কানেক্ট করতে একটি প্ল্যান নিন</string>
+
+    <string name="vpn_tile_server">সার্ভার</string>
+    <string name="vpn_tile_time">সময়</string>
+
+    <string name="vpn_location_label">সার্ভার লোকেশন</string>
+    <string name="vpn_location_choose">লোকেশন বেছে নিন</string>
+    <string name="vpn_location_description">সার্ভার লোকেশন: %1$s</string>
+    <plurals name="vpn_location_servers">
+        <item quantity="one">%dটি সার্ভার</item>
+        <item quantity="other">%dটি সার্ভার</item>
+    </plurals>
+    <string name="vpn_use_auto">AUTO ব্যবহার করুন</string>
+
+    <string name="vpn_subscription_ended_disconnected">আপনার সাবস্ক্রিপশন শেষ হয়েছে, তাই ভিপিএন বন্ধ করা হয়েছে।</string>
+    <string name="vpn_used_saved_config">RouteVPN-এ পৌঁছানো যায়নি, তাই সর্বশেষ সংরক্ষিত সার্ভার ব্যবহার করা হচ্ছে।</string>
+    <string name="vpn_consent_denied">ভিপিএন সংযোগ চালু করতে RouteVPN-এর আপনার অনুমতি প্রয়োজন।</string>
+    <string name="vpn_disconnect_failed">ভিপিএন বন্ধ করা যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="vpn_engine_error">কানেক্ট করা যায়নি: %1$s</string>
+</resources>

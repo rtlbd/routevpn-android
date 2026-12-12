@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Devices of the account (Devices design): "x of N devices used" bar, one card per device with
+     Remove, and the device-limit note. DevicesActivity adds the rows (devices_item.xml). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/devices_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?android:colorBackground"
+    android:orientation="vertical"
+    android:paddingStart="20dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="20dp"
+    android:paddingBottom="@dimen/routevpn_gap_large">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/devices_toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_marginStart="-12dp"
+        app:contentInsetStartWithNavigation="0dp"
+        app:navigationContentDescription="@string/account_back"
+        app:navigationIcon="@drawable/account_ic_back"
+        app:title="@string/devices_title" />
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:animateLayoutChanges="true"
+            android:orientation="vertical">
+
+            <!-- Opened because /vpn/config answered DEVICE_LIMIT_REACHED -->
+            <LinearLayout
+                android:id="@+id/devices_limit_box"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/routevpn_gap_small"
+                android:background="@drawable/devices_bg_info_warning"
+                android:orientation="horizontal"
+                android:paddingStart="@dimen/routevpn_gap"
+                android:paddingTop="14dp"
+                android:paddingEnd="@dimen/routevpn_gap"
+                android:paddingBottom="14dp"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingExtra="4dp"
+                    android:text="@string/devices_limit_reached"
+                    android:textColor="@color/routevpn_danger_title"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <!-- "2 of 3 devices used" + plan -->
+            <LinearLayout
+                android:id="@+id/devices_usage_block"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/routevpn_gap"
+                android:orientation="vertical"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/devices_usage_text"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:textAppearance="@style/TextAppearance.RouteVPN.Body"
+                        android:textColor="@color/routevpn_text_label"
+                        android:textSize="14sp"
+                        tools:text="2 of 3 devices used" />
+
+                    <TextView
+                        android:id="@+id/devices_plan"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/routevpn_gap_small"
+                        android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+                        android:textSize="14sp"
+                        tools:text="Monthly plan" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/devices_usage_bar"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="8dp"
+                    android:layout_marginTop="10dp"
+                    android:importantForAccessibility="no"
+                    android:indeterminate="false"
+                    android:progressDrawable="@drawable/devices_progress"
+                    tools:max="3"
+                    tools:progress="2" />
+            </LinearLayout>
+
+            <com.google.android.material.progressindicator.CircularProgressIndicator
+                android:id="@+id/devices_progress"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="48dp"
+                android:contentDescription="@string/routevpn_loading"
+                android:indeterminate="true" />
+
+            <!-- Load failed -->
+            <LinearLayout
+                android:id="@+id/devices_error"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="48dp"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/devices_error_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:textAppearance="@style/TextAppearance.RouteVPN.Error"
+                    android:textSize="15sp"
+                    tools:text="No internet connection." />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/devices_retry"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/routevpn_gap"
+                    android:minWidth="160dp"
+                    android:text="@string/routevpn_retry" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/devices_empty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="48dp"
+                android:gravity="center"
+                android:text="@string/devices_empty"
+                android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+                android:visibility="gone" />
+
+            <!-- One devices_item per device -->
+            <LinearLayout
+                android:id="@+id/devices_list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical" />
+
+            <LinearLayout
+                android:id="@+id/devices_info_box"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:background="@drawable/devices_bg_info"
+                android:orientation="horizontal"
+                android:paddingStart="@dimen/routevpn_gap"
+                android:paddingTop="14dp"
+                android:paddingEnd="@dimen/routevpn_gap"
+                android:paddingBottom="14dp"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_marginTop="1dp"
+                    android:contentDescription="@null"
+                    app:srcCompat="@drawable/devices_ic_info" />
+
+                <TextView
+                    android:id="@+id/devices_info_text"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:lineSpacingExtra="4dp"
+                    android:textColor="@color/routevpn_text_label"
+                    android:textSize="13sp"
+                    tools:text="Your plan works on 3 devices at once. When a new phone cannot connect because the limit is reached, remove one you no longer use." />
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</LinearLayout>

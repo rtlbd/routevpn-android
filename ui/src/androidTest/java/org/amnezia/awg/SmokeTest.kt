@@ -3,17 +3,25 @@
  */
 package org.amnezia.awg
 
+import android.app.Activity
+import android.content.Intent
+import android.view.View
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.amnezia.awg.account.session.SessionState
 import org.amnezia.awg.activity.MainActivity
+import org.amnezia.awg.auth.AuthActivity
 import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.config.BadConfigException
 import org.amnezia.awg.config.Config
+import org.amnezia.awg.launch.LaunchActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayInputStream
@@ -58,6 +66,53 @@ class SmokeTest {
         } catch (e: BadConfigException) {
             assertEquals(BadConfigException.Reason.INVALID_NUMBER, e.reason)
         }
+    }
+
+    @Test
+    fun launcherOpensTheLaunchScreen() {
+        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        assertEquals(LaunchActivity::class.java.name, intent?.component?.className)
+    }
+
+    /**
+     * Debug build with the mock API and no stored session: the launcher routes to the login
+     * screen and its first step (email or card number) is shown. Skipped when this build has no
+     * RouteVPN API or a session is stored (then the launcher opens the VPN screen instead).
+     */
+    @Test
+    fun launchScreenOpensLoginWhenSignedOut() {
+        val account = Application.getAccount()
+        assumeTrue("this build has no RouteVPN API", account.isAvailable)
+        runBlocking { account.repository.restoreIfNeeded() }
+        assumeTrue("a session is stored", account.repository.state.value is SessionState.SignedOut)
+
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val monitor = instrumentation.addMonitor(AuthActivity::class.java.name, null, false)
+        try {
+            val launch = Intent(context, LaunchActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(launch)
+            val auth: Activity = requireNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 20_000)) {
+                "the login screen did not open"
+            }
+            assertTrue("the email / card number field is not shown", waitUntil { auth.findViewById<View>(R.id.identify_input)?.isShown == true })
+            instrumentation.runOnMainSync { auth.finish() }
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
+    }
+
+    /** Polls [condition] on the main thread for up to [timeoutMillis]. */
+    private fun waitUntil(timeoutMillis: Long = 10_000, condition: () -> Boolean): Boolean {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            instrumentation.waitForIdleSync()
+            var result = false
+            instrumentation.runOnMainSync { result = condition() }
+            if (result) return true
+            Thread.sleep(200)
+        }
+        return false
     }
 
     @Test

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- VPN home screen (org.amnezia.awg.vpn), from Vpn/Connecting/Connected/Expired/Countries designs. -->
+<resources>
+    <string name="vpn_title">VPN</string>
+
+    <!-- Header -->
+    <string name="vpn_wordmark_route" translatable="false">Route</string>
+    <string name="vpn_wordmark_vpn" translatable="false">VPN</string>
+    <string name="vpn_menu_description">Account and settings</string>
+
+    <!-- Subscription -->
+    <!-- "Monthly plan · active until 11 Jan 2027": %1$s plan name, %2$s date. -->
+    <string name="vpn_plan_active_until">%1$s plan · active until %2$s</string>
+    <string name="vpn_plan_active_named">%1$s plan · active</string>
+    <!-- %1$s date. -->
+    <string name="vpn_plan_active_date">Plan active until %1$s</string>
+    <string name="vpn_plan_active">Plan active</string>
+    <string name="vpn_expired_title">Your subscription has ended</string>
+    <!-- %1$s date, e.g. "2 Dec 2026". -->
+    <string name="vpn_expired_body">Expired on %1$s. Renew your plan to connect again.</string>
+    <string name="vpn_expired_body_no_date">Renew your plan to connect again.</string>
+    <string name="vpn_no_plan_title">You don\'t have a plan yet</string>
+    <string name="vpn_no_plan_body">Get a plan to start using RouteVPN.</string>
+    <string name="vpn_renew">Renew plan</string>
+    <string name="vpn_get_plan">Get a plan</string>
+
+    <!-- Connect button labels (upper case as designed) -->
+    <string name="vpn_button_connect">CONNECT</string>
+    <string name="vpn_button_cancel">CANCEL</string>
+    <string name="vpn_button_disconnect">DISCONNECT</string>
+    <!-- Spoken by TalkBack for the round button: %1$s button label, %2$s status. -->
+    <string name="vpn_button_description">%1$s, %2$s</string>
+
+    <!-- Status under the button -->
+    <string name="vpn_status_off">Not connected</string>
+    <string name="vpn_status_off_detail">Your connection is not protected</string>
+    <string name="vpn_status_connecting">Connecting…</string>
+    <string name="vpn_status_connecting_auto">Finding the fastest server</string>
+    <!-- %1$s country name. -->
+    <string name="vpn_status_connecting_to">Connecting to %1$s</string>
+    <string name="vpn_status_on">Connected</string>
+    <string name="vpn_status_on_detail">Your traffic is protected</string>
+    <string name="vpn_status_expired">Subscription expired</string>
+    <string name="vpn_status_expired_detail">Renew your plan to connect again</string>
+    <string name="vpn_status_no_plan">No active plan</string>
+    <string name="vpn_status_no_plan_detail">Get a plan to connect</string>
+
+    <!-- Connected tiles -->
+    <string name="vpn_tile_server">Server</string>
+    <string name="vpn_tile_time">Time</string>
+
+    <!-- Server location -->
+    <string name="vpn_location_label">Server location</string>
+    <string name="vpn_location_choose">CHOOSE A LOCATION</string>
+    <!-- TalkBack for the location field: %1$s selected location. -->
+    <string name="vpn_location_description">Server location: %1$s</string>
+    <plurals name="vpn_location_servers">
+        <item quantity="one">%d server</item>
+        <item quantity="other">%d servers</item>
+    </plurals>
+    <string name="vpn_use_auto">Use AUTO</string>
+
+    <!-- Messages -->
+    <string name="vpn_subscription_ended_disconnected">Your subscription has ended, so the VPN was turned off.</string>
+    <string name="vpn_used_saved_config">RouteVPN could not be reached, so the last saved server is used.</string>
+    <string name="vpn_consent_denied">RouteVPN needs your permission to set up the VPN connection.</string>
+    <string name="vpn_disconnect_failed">Could not turn off the VPN. Please try again.</string>
+    <!-- %1$s engine error text. -->
+    <string name="vpn_engine_error">Could not connect: %1$s</string>
+</resources>

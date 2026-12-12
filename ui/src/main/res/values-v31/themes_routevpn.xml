@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ always shows the system splash screen first: make it navy too. -->
+    <style name="Theme.RouteVPN.Launch" parent="Base.Theme.RouteVPN.Launch">
+        <item name="android:windowSplashScreenBackground">@color/routevpn_background</item>
+    </style>
+</resources>

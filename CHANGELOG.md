@@ -8,6 +8,64 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Groundwork for RouteVPN accounts, not visible in the app yet: an API client for the RouteVPN
+  backend (contract in `docs/api/backend-prompt.md`, now with two-step login and prepaid cards),
+  session handling with automatic token refresh, the refresh token encrypted with an Android
+  Keystore key (Android 6.0+), prepaid card number checks, and a mock API for debug builds. New
+  dependencies: OkHttp 4.12, Retrofit 3.0 and kotlinx.serialization 1.9.
+- A network security config refuses cleartext HTTP app-wide and trusts only system CAs outside
+  debug builds (`network_security_config.xml`); the VPN tunnel is not affected.
+- CI runs the app's JVM unit tests (`:ui:testDebugUnitTest`).
+- A new launch screen opens the app: it restores the RouteVPN session and goes to the login screen
+  or the VPN screen, on a navy splash without a white flash. The classic tunnel list, editor and QR
+  import stay in the app (later under Settings > Advanced); builds without a RouteVPN API still
+  open them directly.
+- Foundations for the RouteVPN screens: dark navy theme and widget styles from the approved
+  designs, all API calls of the contract in the account layer (registration, email codes,
+  password reset, devices, VPN config, account deletion and more), a WireGuard key pair created on
+  the phone with its private key sealed like the session, the chosen server location, the
+  "RouteVPN" tunnel helpers and messages for every API error, in English and Bengali.
+- The debug mock API answers every endpoint the app uses (test accounts in
+  `MockBackendInterceptor`).
+- The API contract (`docs/api/backend-prompt.md`) adds device-bound refresh tokens: a session
+  signed in with a Keystore P-256 key can only be refreshed with a signature from that key. It is
+  optional for clients; the app does not use it yet.
+- The app talks to the RouteVPN API at `https://api.rtlbd.com/v1/` (`routevpnApiBaseUrl` in
+  `gradle.properties`). Debug builds use the mock API when built with `-ProutevpnApiBaseUrl=`;
+  the emulator tests do this.
+- Login in two steps: one field takes an email or a 12-digit RouteVPN prepaid (scratch) card number (Damm check digit). A card
+  signs in directly; a known email asks for the password, a new one opens registration, and an
+  unverified one opens the 6-digit email code screen. Forgot password sends a code to reset it.
+  Errors show under the field they belong to. When the server ends the session, the app returns to
+  the login screen and leaves a running VPN alone.
+- VPN screen: a large Connect button (off, connecting, connected and plan-ended looks), the plan,
+  and a server location list with AUTO first; the choice is remembered and changing it while
+  connected reconnects. Connecting creates the phone's WireGuard key once (the private key never
+  leaves the phone), fetches a config for this device and keeps it, so Always-on VPN, start on boot
+  and the Quick Settings tile work offline. Clear messages for no internet (with Retry), an ended
+  or missing plan (Renew), too many devices (opens Devices), no server in a country (use AUTO) and
+  a broken server config. A plan that ended while connected disconnects with a notice, and a build
+  older than the server's minimum version asks to update.
+- Account screen: name and email (or "Card ••••1234" for prepaid card accounts), subscription
+  status with a Renew link, Devices, Settings, Help & support, Log out and Delete account. Log out
+  disconnects the VPN first, then ends the session and removes the tunnel, the device key and the
+  chosen location from the phone. Deleting the account asks for the password (or the card number).
+- Devices screen: the account's devices with "x of N devices used", this phone marked, Remove with
+  confirmation, and loading, empty and error states with Retry.
+- Settings > Advanced: manual tunnels opens the classic tunnel list, editor and QR import. The
+  Quick Settings tile opens the start screen when there is no tunnel yet.
+- Build properties `routevpnRenewUrl` and `routevpnSupportUrl` for the "Renew plan" and
+  "Help & support" links (hidden when empty). New dependency: `androidx.lifecycle:lifecycle-viewmodel-ktx`
+  2.9.4, the same version as the lifecycle runtime already in the app, for the screens' ViewModels.
+- The RouteVPN tunnel is marked as created by the app: a tunnel the user already had under the
+  name "RouteVPN" is kept under "RouteVPN-old" instead of being overwritten, and log out also
+  removes renamed copies of the RouteVPN tunnel. A failed token refresh (server busy, no
+  connection) shows Retry instead of sending a signed-in user to the login screen, and a connect
+  still in progress stops when the user logs out.
+- `routevpnApiBaseUrl` and `routevpnApiPins` are checked at build time (https, at least two
+  well-formed `sha256/` pins).
+
 ### Changed
 - Releases are automated: the **Prepare release** workflow bumps the version and versionCode,
   moves the `[Unreleased]` changelog entries into the new version and opens a release pull request;

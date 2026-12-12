@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_title">অ্যাকাউন্ট</string>
+    <string name="devices_title">ডিভাইস</string>
+    <string name="account_back">পিছনে</string>
+
+    <string name="account_card_title">কার্ড ••••%1$s</string>
+    <string name="account_card_title_unknown">প্রিপেইড কার্ড</string>
+    <string name="account_card_subtitle">প্রিপেইড কার্ড অ্যাকাউন্ট</string>
+
+    <string name="account_subscription_label">সাবস্ক্রিপশন</string>
+    <string name="account_status_active">সক্রিয়</string>
+    <string name="account_status_expired">মেয়াদ শেষ</string>
+    <string name="account_status_none">কোনো প্ল্যান নেই</string>
+    <string name="account_plan_monthly">মাসিক প্ল্যান</string>
+    <string name="account_plan_yearly">বার্ষিক প্ল্যান</string>
+    <string name="account_plan_prepaid">প্রিপেইড কার্ড প্ল্যান</string>
+    <string name="account_plan_none">কোনো সক্রিয় প্ল্যান নেই</string>
+    <string name="account_active_until">%1$s পর্যন্ত সক্রিয়</string>
+    <string name="account_ended_on">%1$s তারিখে শেষ হয়েছে</string>
+    <string name="account_no_plan_body">VPN ব্যবহার করতে একটি প্ল্যান নিন।</string>
+    <string name="account_renew">প্ল্যান নবায়ন বা পরিবর্তন করুন</string>
+    <string name="account_get_plan">প্ল্যান নিন</string>
+
+    <string name="account_devices">ডিভাইস</string>
+    <string name="account_devices_usage">%2$d-এর মধ্যে %1$d</string>
+    <string name="account_settings">সেটিংস</string>
+    <string name="account_settings_summary">অটো-কানেক্ট, কিল সুইচ, অ্যাডভান্সড</string>
+    <string name="account_help">সাহায্য ও সহায়তা</string>
+
+    <string name="account_log_out">লগ আউট</string>
+    <string name="account_log_out_title">লগ আউট করবেন?</string>
+    <string name="account_log_out_message">এই ফোনে VPN বিচ্ছিন্ন হবে এবং ফোনটি আপনার অ্যাকাউন্ট থেকে সরিয়ে দেওয়া হবে।</string>
+    <string name="account_signing_out">লগ আউট হচ্ছে…</string>
+    <string name="account_delete">অ্যাকাউন্ট মুছুন</string>
+    <string name="account_delete_title">অ্যাকাউন্ট মুছবেন?</string>
+    <string name="account_delete_message_email">এতে আপনার RouteVPN অ্যাকাউন্ট, এর সাবস্ক্রিপশন ও সব ডিভাইস স্থায়ীভাবে মুছে যাবে। এটি আর ফেরানো যাবে না। নিশ্চিত করতে আপনার পাসওয়ার্ড লিখুন।</string>
+    <string name="account_delete_message_card">এতে আপনার RouteVPN অ্যাকাউন্ট ও এর সব ডিভাইস স্থায়ীভাবে মুছে যাবে, এবং কার্ডের বাকি সময়ও নষ্ট হবে। এটি আর ফেরানো যাবে না। নিশ্চিত করতে আপনার কার্ড নম্বর লিখুন।</string>
+    <string name="account_delete_password_hint">পাসওয়ার্ড</string>
+    <string name="account_delete_card_hint">কার্ড নম্বর</string>
+    <string name="account_delete_confirm">মুছুন</string>
+    <string name="account_deleting">অ্যাকাউন্ট মোছা হচ্ছে…</string>
+
+    <string name="account_advanced_title">অ্যাডভান্সড: ম্যানুয়াল টানেল</string>
+    <string name="account_advanced_summary">টানেলের তালিকা, এডিটর ও QR কোড ইমপোর্ট</string>
+
+    <string name="devices_usage">%2$d-টির মধ্যে %1$d-টি ডিভাইস ব্যবহৃত</string>
+    <string name="devices_this_device">এই ডিভাইস</string>
+    <string name="devices_remove">সরান</string>
+    <string name="devices_remove_description">%1$s সরান</string>
+    <string name="devices_remove_title">%1$s সরাবেন?</string>
+    <string name="devices_remove_message">এটি আর RouteVPN-এ কানেক্ট হবে না এবং অন্য ডিভাইসের জন্য জায়গা খালি হবে। প্ল্যানে জায়গা থাকলে পরে আবার কানেক্ট করা যাবে।</string>
+    <string name="devices_removed">%1$s সরানো হয়েছে</string>
+    <string name="devices_empty">এখনো কোনো ডিভাইস নেই। প্রথমবার কানেক্ট করার পর ডিভাইস এখানে দেখা যাবে।</string>
+    <string name="devices_last_used">শেষ ব্যবহার %1$s</string>
+    <string name="devices_never_used">এখনো কানেক্ট হয়নি</string>
+    <plurals name="devices_info">
+        <item quantity="one">আপনার প্ল্যান একসাথে %d-টি ডিভাইসে চলে। সীমা পূর্ণ হওয়ায় নতুন ফোন কানেক্ট করতে না পারলে, যেটি আর ব্যবহার করেন না সেটি সরান।</item>
+        <item quantity="other">আপনার প্ল্যান একসাথে %d-টি ডিভাইসে চলে। সীমা পূর্ণ হওয়ায় নতুন ফোন কানেক্ট করতে না পারলে, যেটি আর ব্যবহার করেন না সেটি সরান।</item>
+    </plurals>
+    <string name="devices_info_no_limit">ডিভাইসের সীমা পূর্ণ হওয়ায় নতুন ফোন কানেক্ট করতে না পারলে, যেটি আর ব্যবহার করেন না সেটি সরান।</string>
+    <string name="devices_limit_reached">আপনার প্ল্যানের ডিভাইস সীমা পূর্ণ হয়েছে। যে ডিভাইস আর ব্যবহার করেন না সেটি সরান, তারপর ফিরে গিয়ে আবার কানেক্ট করুন।</string>
+</resources>

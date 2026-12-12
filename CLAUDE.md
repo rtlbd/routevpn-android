@@ -36,10 +36,19 @@ obfuscation). It is derived from `amnezia-vpn/amneziawg-android`, which derives 
 | `tunnel/src/main/java/org/amnezia/awg/GoBackend.java` | JNI bridge (static `native` methods) |
 | `tunnel/tools/libwg-go/` | Go engine wrapper (`api-android.go`, `jni.c`, `go.mod`, `Makefile` with pinned Go + SHA-256) |
 | `tunnel/tools/CMakeLists.txt`, `amneziawg-tools/`, `elf-cleaner/` | Native build (git submodules) |
-| `ui/src/main/java/org/amnezia/awg/` | App: `Application.kt`, `model/TunnelManager.kt`, activities/fragments (XML + data binding), `util/` (`UserKnobs`, `AdminKnobs`, `NetworkState`, `ErrorMessages`), `configStore/`, `QuickTileService`, `BootShutdownReceiver` |
-| `ui/src/androidTest/` | Instrumented `SmokeTest` |
+| `ui/src/main/java/org/amnezia/awg/` | App: `Application.kt`, `model/TunnelManager.kt`, activities/fragments (XML + data binding; `MainActivity` is the classic tunnel list, now under Settings > Advanced), `util/` (`UserKnobs`, `AdminKnobs`, `NetworkState`, `ErrorMessages`), `configStore/`, `QuickTileService`, `BootShutdownReceiver` |
+| `ui/src/main/java/org/amnezia/awg/account/` | RouteVPN account layer: API client, `AccountRepository`, session/tokens, encrypted token store, device WireGuard key (`store/DeviceKeyStore`), chosen location (`store/SelectedLocationStore`), card numbers, debug mock API; `AccountContainer` via `Application.getAccount()` |
+| `ui/src/main/java/org/amnezia/awg/launch/` | `LaunchActivity` (launcher, splash theme, restores the session and routes) and `LaunchRouter` |
+| `ui/src/main/java/org/amnezia/awg/auth/` | Login, registration, email code, password reset: `AuthActivity` + one fragment per step (`AuthStepFragments`), rules in plain Kotlin (`AuthFlow`, `AuthValidator`, `AuthMessages`), `AuthViewModel` |
+| `ui/src/main/java/org/amnezia/awg/vpn/` | VPN home: `VpnActivity`/`VpnViewModel` (thin), logic in `VpnController` + `VpnUiState` + `ConnectErrorRouting` (plain Kotlin, ports in `VpnPorts`), `RouteTunnelGateway`, `RouteTunnel` (the single "RouteVPN" tunnel through `TunnelManager`), `RouteConfig` (adds the device private key) |
+| `ui/src/main/java/org/amnezia/awg/accountui/` | Account menu and devices (`AccountActivity`, `DevicesActivity` + ViewModels), `SignOutUseCase`/`DeleteAccountUseCase` (tunnel DOWN first, then server, then local data) wired by `RouteSignOutSteps` |
+| `ui/src/main/java/org/amnezia/awg/{navigation,ui}/` | `Navigation` (intents between screens, Renew/Help links), `RouteVpnActivity` base class (edge to edge), `ApiErrorMessages` (API error code → string) |
+| `ui/src/main/res/values*/*_routevpn.xml`, `strings_<feature>.xml` | RouteVPN dark theme (`Theme.RouteVPN`), colours, widget styles; strings per feature in English (`values/`) and Bengali (`values-bn/`) |
+| `ui/src/test/` | App JVM unit tests (account layer, mock API, `RouteConfig`, `LaunchRouter`, `ApiErrorMessages`, `auth/` flow, `vpn/` controller, `accountui/` sign-out) |
+| `ui/src/androidTest/` | Instrumented `SmokeTest` (incl. launcher → login screen with the debug mock) |
 | `tunnel/src/test/` | Parser unit tests |
 | `scripts/ci/` | CI scripts (`go-checks.sh`, `emulator-run.sh`, release tooling + tests) |
+| `docs/api/` | Backend brief and API contract the app is built against |
 | `docs/ci-cd/` | Build, signing, release, workflows, branch protection |
 | `.claude/skills/` | Claude Code skills (below) |
 
@@ -47,7 +56,7 @@ obfuscation). It is derived from `amnezia-vpn/amneziawg-android`, which derives 
 
 ```sh
 git submodule update --init --recursive
-./gradlew :tunnel:testDebugUnitTest          # unit tests
+./gradlew :tunnel:testDebugUnitTest :ui:testDebugUnitTest   # unit tests
 ./gradlew :ui:assembleDebug                  # debug APK (also builds libwg-go for all ABIs)
 ./gradlew :ui:assembleRelease                # unsigned, minified: catches R8/JNI issues
 ./gradlew :ui:connectedDebugAndroidTest      # smoke tests on a device/emulator

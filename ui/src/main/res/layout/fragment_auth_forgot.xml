@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Forgot password (Forgot.dc.html): email, "Send code". -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/routevpn_screen_padding"
+        android:paddingTop="20dp"
+        android:paddingEnd="@dimen/routevpn_screen_padding"
+        android:paddingBottom="32dp">
+
+        <ImageButton
+            android:id="@+id/forgot_back"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="-12dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/auth_back"
+            android:src="@drawable/auth_ic_back" />
+
+        <ImageView
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:layout_marginTop="28dp"
+            android:background="@drawable/auth_bg_icon_tile"
+            android:importantForAccessibility="no"
+            android:scaleType="center"
+            android:src="@drawable/auth_ic_lock" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/routevpn_gap_large"
+            android:accessibilityHeading="true"
+            android:text="@string/auth_forgot_title"
+            android:textAppearance="@style/TextAppearance.RouteVPN.Headline"
+            tools:targetApi="p" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/routevpn_gap_small"
+            android:lineSpacingExtra="4sp"
+            android:text="@string/auth_forgot_subtitle"
+            android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:labelFor="@id/forgot_email_input"
+            android:text="@string/auth_email_label"
+            android:textAppearance="@style/TextAppearance.RouteVPN.Label" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/forgot_email_field"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/routevpn_gap_small"
+            app:hintEnabled="false">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/forgot_email_input"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:autofillHints="emailAddress"
+                android:hint="@string/auth_email_hint"
+                android:imeOptions="actionDone"
+                android:inputType="textEmailAddress"
+                android:maxLength="254"
+                android:maxLines="1"
+                tools:targetApi="o" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <TextView
+            android:id="@+id/forgot_error"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/routevpn_gap"
+            android:accessibilityLiveRegion="polite"
+            android:textAppearance="@style/TextAppearance.RouteVPN.Error"
+            android:visibility="gone"
+            tools:text="@string/api_error_network"
+            tools:visibility="visible" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/routevpn_gap_large">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/forgot_submit"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/auth_send_code" />
+
+            <com.google.android.material.progressindicator.CircularProgressIndicator
+                android:id="@+id/forgot_progress"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:elevation="8dp"
+                android:indeterminate="true"
+                android:visibility="gone"
+                app:indicatorColor="@color/routevpn_on_primary"
+                app:indicatorSize="24dp" />
+        </FrameLayout>
+
+        <Space
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:minHeight="@dimen/routevpn_gap_large" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/auth_remembered"
+                android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+                android:textSize="14sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/forgot_log_in"
+                style="@style/Widget.RouteVPN.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/auth_log_in" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>
