@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.8]
+
 ### Security
 - Manual build (`build.yml`) builds only the branch or tag it is started on ("Use workflow
   from"); the `ref` input is gone. Building another ref from a run started on `main` could let
