@@ -1,0 +1,72 @@
+name: Tag release
+run-name: "Tag release • ${{ github.sha }}"
+
+# Step 2 of the automated release (docs/ci-cd/release-process.md): when gradle.properties on main
+# names a version that has no tag yet, validate it exactly like release.yml does, tag this commit
+# vX.Y.Z and start release.yml on that tag. Nothing happens when the version is already tagged.
+on:
+  push:
+    branches: [main]
+    paths: [gradle.properties]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag and start release
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # create the vX.Y.Z tag
+      actions: write    # start release.yml on the new tag
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      with:
+        fetch-depth: 0          # all tags
+        persist-credentials: false
+
+    - name: Find the version to release
+      id: pending
+      shell: bash
+      run: |
+        set -euo pipefail
+        result="$(python3 scripts/ci/release_tool.py pending-release)"
+        echo "${result}"
+        echo "${result}" >> "$GITHUB_OUTPUT"
+        if grep -q '^release=false$' <<<"${result}"; then
+          echo "::notice::$(sed -n 's/^tag=//p' <<<"${result}") already exists; nothing to release."
+        fi
+
+    - name: Validate version, versionCode and changelog
+      if: ${{ steps.pending.outputs.release == 'true' }}
+      shell: bash
+      env:
+        TAG: ${{ steps.pending.outputs.tag }}
+      run: python3 scripts/ci/release_tool.py check-version --tag "${TAG}"
+
+    # A tag pushed with GITHUB_TOKEN does not start release.yml by itself; workflow_dispatch on the
+    # tag does, and the run then sees the tag as github.ref, exactly like a manually pushed tag.
+    - name: Tag commit and start release
+      if: ${{ steps.pending.outputs.release == 'true' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ steps.pending.outputs.tag }}
+      run: |
+        set -euo pipefail
+        gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${GITHUB_SHA}" >/dev/null
+        echo "Tagged ${GITHUB_SHA} as ${TAG}."
+        gh workflow run release.yml --ref "${TAG}"
+        {
+          echo "### ${TAG}"
+          echo
+          echo "Tagged \`${GITHUB_SHA}\` and started the Release workflow. It creates a draft GitHub Release; review its assets and publish it."
+        } >> "$GITHUB_STEP_SUMMARY"

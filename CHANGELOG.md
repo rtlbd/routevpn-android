@@ -8,6 +8,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- Releases are automated: the **Prepare release** workflow bumps the version and versionCode,
+  moves the `[Unreleased]` changelog entries into the new version and opens a release pull request;
+  merging it lets **Tag release** tag the merge commit and start the release build, which still
+  ends in a draft GitHub Release to review and publish. Tagging by hand keeps working.
+
 ## [1.0.5]
 
 ### Changed

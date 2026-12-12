@@ -10,6 +10,10 @@ Subcommands:
   sbom            Write an SPDX 2.3 JSON SBOM.
   validate-sbom   Structural validation of an SPDX 2.3 JSON document.
   release-json    Write release.json (release metadata).
+  prepare         Bump the version in gradle.properties and move the [Unreleased] changelog
+                  entries into a new section (used by prepare-release.yml).
+  pending-release Print the tag for the version in gradle.properties and whether it still needs
+                  to be released (used by tag-release.yml).
 
 See docs/ci-cd/ for how the workflows use these.
 """
@@ -150,6 +154,119 @@ def check_version(tag, props_path, settings_path, changelog_path, repo):
         "prerelease": "true" if match.group("pre") else "false",
         "highest_previous_version_code": max(others.values()) if others else 0,
     }
+
+
+# --------------------------------------------------------------------------- prepare / pending-release
+
+BUMPS = ("patch", "minor", "major")
+UNRELEASED_RE = re.compile(r"^##\s+\[?Unreleased\]?\s*$", re.IGNORECASE)
+
+
+def tag_exists(repo, tag):
+    return bool(git(repo, "tag", "--list", tag).strip())
+
+
+def next_version(current, bump):
+    """Next MAJOR.MINOR.PATCH after `current` (a pre-release suffix on `current` is dropped first)."""
+    match = TAG_RE.match("v" + current)
+    if not match:
+        raise ReleaseError(f"amneziawgVersionName={current} is not MAJOR.MINOR.PATCH[-(alpha|beta|rc).N]")
+    major, minor, patch = (int(x) for x in match.group("core").split("."))
+    if match.group("pre"):
+        # 1.1.0-rc.2 -> the final release of the same version is the next step for any bump size.
+        return match.group("core")
+    if bump == "major":
+        return f"{major + 1}.0.0"
+    if bump == "minor":
+        return f"{major}.{minor + 1}.0"
+    if bump == "patch":
+        return f"{major}.{minor}.{patch + 1}"
+    raise ReleaseError(f"unknown bump '{bump}'; expected one of {', '.join(BUMPS)}")
+
+
+def _version_key(version):
+    match = TAG_RE.match("v" + version)
+    core = tuple(int(x) for x in match.group("core").split("."))
+    pre = match.group("pre")
+    if pre is None:
+        return core + (1, "", 0)  # a final release sorts after its pre-releases
+    kind, number = pre.split(".")
+    return core + (0, kind, int(number))
+
+
+def move_unreleased(text, version):
+    """Return CHANGELOG text with the [Unreleased] entries moved into a new '## [version]' section."""
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if UNRELEASED_RE.match(line)), None)
+    if start is None:
+        raise ReleaseError("CHANGELOG.md has no '## [Unreleased]' section")
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    body = "\n".join(lines[start + 1:end]).strip("\n")
+    if not any(line.lstrip().startswith(("-", "*")) for line in body.splitlines()):
+        raise ReleaseError(
+            "the '## [Unreleased]' section of CHANGELOG.md has no entries. Add the release notes "
+            "there first; they become the GitHub Release notes.")
+    heading = re.compile(r"^##\s+\[?" + re.escape(version) + r"\]?(\s|$)")
+    if any(heading.match(line) for line in lines):
+        raise ReleaseError(f"CHANGELOG.md already has a '## [{version}]' section")
+    new = lines[:start + 1] + ["", f"## [{version}]", "", body, ""] + lines[end:]
+    return "\n".join(new).rstrip("\n") + "\n"
+
+
+def set_properties(text, updates):
+    """Replace `key=value` lines in gradle.properties text, keeping everything else unchanged."""
+    for key, value in updates.items():
+        pattern = re.compile(r"^(\s*" + re.escape(key) + r"\s*=).*$", re.MULTILINE)
+        text, count = pattern.subn(lambda m, v=value: m.group(1) + str(v), text, count=1)
+        if count != 1:
+            raise ReleaseError(f"gradle.properties has no {key} line")
+    return text
+
+
+def prepare(bump, version, props_path, settings_path, changelog_path, repo):
+    """Bump gradle.properties and CHANGELOG.md for the next release; returns key=value metadata."""
+    with open(props_path, encoding="utf-8") as fh:
+        props_text = fh.read()
+    current, code, _ = app_version(parse_properties_text(props_text))
+    if version:
+        new_version = version[1:] if version.startswith("v") else version
+        if not TAG_RE.match("v" + new_version):
+            raise ReleaseError(
+                f"version '{new_version}' is not MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-(alpha|beta|rc).N")
+    else:
+        new_version = next_version(current, bump)
+    if TAG_RE.match("v" + current) and _version_key(new_version) <= _version_key(current):
+        raise ReleaseError(f"new version {new_version} must be higher than the current {current}")
+    tag = "v" + new_version
+    if tag_exists(repo, tag):
+        raise ReleaseError(
+            f"tag {tag} already exists (this repository also carries the upstream amneziawg-android "
+            f"tags v1.1.0 to v3.1.x). Pick a version that has no tag with the 'version' input.")
+    others = version_codes_of_other_tags(repo, tag)
+    new_code = max([code] + list(others.values())) + 1
+
+    with open(changelog_path, encoding="utf-8") as fh:
+        changelog = move_unreleased(fh.read(), new_version)
+    props_text = set_properties(props_text, {"amneziawgVersionName": new_version,
+                                             "amneziawgVersionCode": new_code})
+    with open(changelog_path, "w", encoding="utf-8") as fh:
+        fh.write(changelog)
+    with open(props_path, "w", encoding="utf-8") as fh:
+        fh.write(props_text)
+
+    checked = check_version(tag, props_path, settings_path, changelog_path, repo)  # same rules as release.yml
+    return {"tag": tag, "version": new_version, "version_code": new_code,
+            "previous_version": current, "previous_version_code": code,
+            "prerelease": checked["prerelease"]}
+
+
+def pending_release(props_path, repo):
+    """Tag for the version in gradle.properties, and whether that tag does not exist yet."""
+    name, _, _ = app_version(read_properties(props_path))
+    tag = "v" + name
+    if not TAG_RE.match(tag):
+        raise ReleaseError(f"amneziawgVersionName={name} is not a releasable version")
+    return {"tag": tag, "version": name, "release": "false" if tag_exists(repo, tag) else "true"}
 
 
 # --------------------------------------------------------------------------- SBOM
@@ -444,6 +561,19 @@ def main(argv=None):
     p.add_argument("--attestation", choices=("true", "false"), default="false")
     p.add_argument("--artifact", action="append", default=[])
 
+    p = sub.add_parser("prepare")
+    group = p.add_mutually_exclusive_group(required=True)
+    group.add_argument("--bump", choices=BUMPS)
+    group.add_argument("--version", help="exact version, e.g. 1.1.0 or 1.1.0-rc.1")
+    p.add_argument("--gradle-properties", default="gradle.properties")
+    p.add_argument("--settings", default="settings.gradle.kts")
+    p.add_argument("--changelog", default="CHANGELOG.md")
+    p.add_argument("--repo", default=".")
+
+    p = sub.add_parser("pending-release")
+    p.add_argument("--gradle-properties", default="gradle.properties")
+    p.add_argument("--repo", default=".")
+
     args = parser.parse_args(argv)
     try:
         if args.command == "check-version":
@@ -467,11 +597,19 @@ def main(argv=None):
             if errors:
                 raise ReleaseError("; ".join(errors))
             print(f"{args.path}: valid SPDX 2.3 structure")
+        elif args.command in ("prepare", "pending-release"):
+            if args.command == "prepare":
+                result = prepare(args.bump, args.version, args.gradle_properties, args.settings,
+                                 args.changelog, args.repo)
+            else:
+                result = pending_release(args.gradle_properties, args.repo)
+            for key, value in result.items():
+                print(f"{key}={value}")
         elif args.command == "release-json":
             with open(args.out, "w", encoding="utf-8") as fh:
                 json.dump(build_release_json(args), fh, indent=2)
                 fh.write("\n")
-    except (ReleaseError, OSError) as exc:
+    except (ReleaseError, OSError, subprocess.CalledProcessError) as exc:
         print(f"::error::{exc}", file=sys.stderr)
         return 1
     return 0

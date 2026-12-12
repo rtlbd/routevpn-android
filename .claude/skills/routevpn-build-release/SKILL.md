@@ -45,9 +45,14 @@ JDK 17. The native build downloads the NDK, CMake and the pinned Go toolchain (S
 
 ## Release
 
-Tag `vX.Y.Z` on `main` → `release.yml` builds, signs, checksums, SBOM, provenance attestation,
-draft GitHub release. Play upload is the manual `play-publish.yml`, gated by
-`PLAY_PUBLISHING_ENABLED`. Follow `release-process.md`; update `CHANGELOG.md`.
+Automated: Actions → **Prepare release** (`prepare-release.yml`, runs `release_tool.py prepare`)
+opens a `release/vX.Y.Z` pull request with the version bump and the `[Unreleased]` notes moved
+into `## [X.Y.Z]`; merging it makes `tag-release.yml` (`release_tool.py pending-release`) tag the
+merge commit and dispatch `release.yml` on the tag → build, sign, checksums, SBOM, provenance,
+**draft** GitHub release. Manual tagging of `vX.Y.Z` on `main` still works. Never create releases
+or tags in the GitHub UI. Upstream amneziawg-android tags `v1.1.0`…`v3.1.x` exist, so those
+versions are taken. Every user-visible change adds a line under `## [Unreleased]`. Play upload is
+the manual `play-publish.yml`, gated by `PLAY_PUBLISHING_ENABLED`. Details: `release-process.md`.
 
 ## Workflow rules (enforced by the `Workflow lint` check)
 

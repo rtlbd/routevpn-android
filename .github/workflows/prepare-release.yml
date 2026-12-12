@@ -1,0 +1,140 @@
+name: Prepare release
+run-name: "Prepare release • ${{ inputs.version || inputs.bump }}${{ inputs.dry-run && ' (dry run)' || '' }}"
+
+# Step 1 of the automated release (docs/ci-cd/release-process.md): bump amneziawgVersionName and
+# amneziawgVersionCode in gradle.properties, move the [Unreleased] entries of CHANGELOG.md into a
+# new version section, push a release/vX.Y.Z branch and open a pull request. Merging that pull
+# request lets tag-release.yml tag the merge commit and start release.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump (ignored when 'version' is set)"
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      version:
+        description: "Exact version instead of a bump, e.g. 1.1.0 or 1.1.0-rc.1 (optional)"
+        type: string
+        required: false
+        default: ""
+      dry-run:
+        description: "Only show the changes; push nothing and open no pull request"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare release pull request
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write        # push the release/vX.Y.Z branch
+      pull-requests: write   # open the release pull request
+      actions: write         # start CI and CodeQL on the release branch (see below)
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      with:
+        fetch-depth: 0          # all tags: the new versionCode must exceed every released one
+        persist-credentials: false
+
+    - name: Bump version and changelog
+      id: prepare
+      shell: bash
+      env:
+        BUMP: ${{ inputs.bump }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        if [[ -n "${VERSION}" ]]; then
+          result="$(python3 scripts/ci/release_tool.py prepare --version "${VERSION}")"
+        else
+          result="$(python3 scripts/ci/release_tool.py prepare --bump "${BUMP}")"
+        fi
+        echo "${result}"
+        echo "${result}" >> "$GITHUB_OUTPUT"
+        git --no-pager diff --stat
+        git --no-pager diff gradle.properties
+
+    - name: Release notes preview
+      shell: bash
+      env:
+        VERSION: ${{ steps.prepare.outputs.version }}
+        TAG: ${{ steps.prepare.outputs.tag }}
+        VERSION_CODE: ${{ steps.prepare.outputs.version_code }}
+        PREVIOUS: ${{ steps.prepare.outputs.previous_version }}
+      run: |
+        set -euo pipefail
+        python3 scripts/ci/release_tool.py changelog --version "${VERSION}" --out "${RUNNER_TEMP}/notes.md"
+        {
+          echo "### ${TAG} (versionCode ${VERSION_CODE}, previous ${PREVIOUS})"
+          echo
+          cat "${RUNNER_TEMP}/notes.md"
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Push branch and open pull request
+      if: ${{ !inputs.dry-run }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ steps.prepare.outputs.version }}
+        TAG: ${{ steps.prepare.outputs.tag }}
+        VERSION_CODE: ${{ steps.prepare.outputs.version_code }}
+        PREVIOUS: ${{ steps.prepare.outputs.previous_version }}
+        ACTOR: ${{ github.actor }}
+      run: |
+        set -euo pipefail
+        branch="release/${TAG}"
+        gh auth setup-git    # git uses GH_TOKEN from here on (checkout kept no credentials)
+        if [[ -n "$(git ls-remote --heads origin "refs/heads/${branch}")" ]]; then
+          echo "::error::branch ${branch} already exists. Merge or close its pull request and delete the branch, then run this workflow again."
+          exit 1
+        fi
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git switch -c "${branch}"
+        git commit -q -am "chore(release): prepare ${VERSION}" \
+          -m "Version ${VERSION} (versionCode ${VERSION_CODE}), prepared by the Prepare release workflow for @${ACTOR}."
+        git push -u origin "${branch}"
+
+        notes="$(python3 scripts/ci/release_tool.py changelog --version "${VERSION}" --out /dev/stdout)"
+        body="$(cat <<EOF
+        Release preparation for **${TAG}**, opened by the Prepare release workflow for @${ACTOR}.
+
+        - \`gradle.properties\`: \`amneziawgVersionName\` ${PREVIOUS} → ${VERSION}, \`amneziawgVersionCode\` → ${VERSION_CODE}
+        - \`CHANGELOG.md\`: the \`[Unreleased]\` entries moved into \`## [${VERSION}]\`
+
+        When this pull request is merged, the **Tag release** workflow tags the merge commit \`${TAG}\` and
+        starts the **Release** workflow, which builds, signs and creates a **draft** GitHub Release.
+        Review its assets, then publish it. Do not create the release in the GitHub UI.
+
+        To change the release notes, edit \`CHANGELOG.md\` on this branch before merging.
+
+        ## Release notes
+
+        ${notes}
+        EOF
+        )"
+        url="$(gh pr create --base main --head "${branch}" --title "chore(release): prepare ${VERSION}" --body "${body}")" || {
+          echo "::error::Could not open the pull request. Enable Settings → Actions → General → 'Allow GitHub Actions to create and approve pull requests', or open it yourself: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/main...${branch}"
+          exit 1
+        }
+        echo "Opened ${url}"
+        echo "Pull request: ${url}" >> "$GITHUB_STEP_SUMMARY"
+
+        # Pushes and pull requests made with GITHUB_TOKEN do not start other workflows, so the
+        # pull_request checks would never report. workflow_dispatch is the documented exception:
+        # run CI and CodeQL on the release branch so the required checks report on its head commit.
+        for workflow in ci.yml codeql.yml; do
+          gh workflow run "${workflow}" --ref "${branch}"
+        done
+        echo "Started ci.yml and codeql.yml on ${branch}."
