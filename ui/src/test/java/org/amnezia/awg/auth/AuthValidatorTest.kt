@@ -36,19 +36,19 @@ class AuthValidatorTest {
 
     @Test
     fun cardNumbers() {
-        val valid = AuthValidator.identifier("4000 0000 0000 0002") as Identifier.Card
+        val valid = AuthValidator.identifier("4000 0000 0002") as Identifier.Card
         assertTrue(valid.valid)
-        assertEquals("4000 0000 0000 0002", valid.input)
-        assertTrue((AuthValidator.identifier("4000-0000-0000-0002") as Identifier.Card).valid)
+        assertEquals("4000 0000 0002", valid.input)
+        assertTrue((AuthValidator.identifier("4000-0000-0002") as Identifier.Card).valid)
         // Wrong check digit, too short, too long: still a card (so the card message shows), not valid.
-        assertFalse((AuthValidator.identifier("4000 0000 0000 0003") as Identifier.Card).valid)
+        assertFalse((AuthValidator.identifier("4000 0000 0003") as Identifier.Card).valid)
         assertFalse((AuthValidator.identifier("4000 0000") as Identifier.Card).valid)
-        assertFalse((AuthValidator.identifier("4000 0000 0000 0000 2") as Identifier.Card).valid)
+        assertFalse((AuthValidator.identifier("4000 0000 0002 2") as Identifier.Card).valid)
     }
 
     @Test
     fun cardNumberIsNotPrinted() {
-        val card = AuthValidator.identifier("4000 0000 0000 0002")
+        val card = AuthValidator.identifier("4000 0000 0002")
         assertFalse(card.toString().contains("4000"))
     }
 

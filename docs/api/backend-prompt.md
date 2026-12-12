@@ -9,11 +9,13 @@ Changes since the first version:
 
 - Two-step login: the app first asks for "email or card number". For an email it calls
   `POST /auth/identify` to choose between the password step and registration.
-- RouteVPN prepaid cards: a 16-digit card number logs in directly (`POST /auth/card`), with no
+- RouteVPN prepaid cards: a 12-digit card number logs in directly (`POST /auth/card`), with no
   email or password. Cards are generated in batches by an admin and stored only as an HMAC.
 - `POST /account/redeem-card` adds a card's time to the signed-in account.
 - `GET /me`, the token pair and `DELETE /account` carry the account kind (`email` or `card`).
 - New error codes: `INVALID_CARD`, `CARD_EXPIRED`, `CARD_ALREADY_USED`.
+- Card numbers are 12 digits (11 random + 1 Luhn check digit), with stricter rate limits and an
+  activation deadline per batch, because the shorter number is easier to guess.
 - Device-bound refresh tokens: sign-in can carry a `device_key` (a P-256 public key held in the
   phone's Android Keystore); refreshing such a session needs a signature from that key, so a
   copied refresh token is useless on another device. Optional for clients: the current app does
@@ -31,7 +33,7 @@ implement the API contract below **exactly**, so the client can be built against
 - Two ways to sign in:
   1. **Email account:** email + password, with email OTP verification. No phone/SMS, no social
      login (for now).
-  2. **Prepaid card:** a RouteVPN card with a 16-digit number, sold offline. Entering the number
+  2. **Prepaid card:** a RouteVPN scratch card with a 12-digit number, sold offline. Entering the number
      signs in directly: no email, no password. The first use activates the card and creates a
      "card account".
 - Payments: NOT in scope and NOT in the app. Time is added by prepaid cards, by an admin
@@ -59,7 +61,8 @@ implement the API contract below **exactly**, so the client can be built against
   token_hash, device_key (DER SPKI of the bound P-256 key, same for the whole family; null when
   unbound), refresh_nonce_hash (null when unbound), expires_at, revoked_at, replaced_by
 - `otp_codes`: id, email, purpose (verify_email | reset_password), code_hash, expires_at (10 min), attempts
-- `card_batches`: id, created_by, count, plan, duration_days, device_limit, note, created_at
+- `card_batches`: id, created_by, count, plan, duration_days, device_limit, activate_by, note,
+  created_at
 - `cards`: id, batch_id, code_hmac (unique), last4, plan, duration_days, device_limit,
   status (`new` | `active` | `redeemed` | `expired` | `revoked`), user_id (null until used),
   login_allowed (bool), activated_at, expires_at, created_at
@@ -177,18 +180,20 @@ refresh token. The server:
   for it.
 
 ### Prepaid cards
-**Card number format:** 16 digits = 15 digits from a CSPRNG + 1 Luhn check digit. The app shows
-it grouped as `1234 5678 9012 3456`, strips spaces and dashes, and checks length and Luhn
-before calling the API (typos never reach the server). The server normalises the same way and
-re-checks. Never issue sequential or patterned numbers.
+**Card number format:** 12 digits = 11 digits from a CSPRNG + 1 Luhn check digit. The 12th
+digit MUST be the Luhn check digit of the first 11: the app rejects any number that fails it, so
+cards printed without it can never be used. The app shows it grouped as `1234 5678 9012`, strips
+spaces and dashes, and checks length and Luhn before calling the API (typos never reach the
+server). The server normalises the same way and re-checks. Never issue sequential or patterned
+numbers, and never reuse a number (also not after it expired or was revoked).
 
 **Storage:** never store the number. Store `code_hmac = HMAC-SHA256(pepper, digits)` and
 `last4`. The pepper is a server secret (secret manager, not the database), with a documented
-rotation procedure. A plain unsalted hash is NOT acceptable: 10^15 numbers can be brute-forced
-offline from a leaked database.
+rotation procedure. A plain unsalted hash is NOT acceptable: 10^11 numbers can be brute-forced
+offline from a leaked database in minutes.
 
 `POST /auth/card` `{card_number, device_id, device_name}`:
-1. Normalise and validate (16 digits, Luhn). Invalid → 400 `VALIDATION_ERROR`.
+1. Normalise and validate (12 digits, Luhn). Invalid → 400 `VALIDATION_ERROR`.
 2. Look up by HMAC. Not found, `revoked`, or `login_allowed = false` → 401 `INVALID_CARD`
    (one code for all three; do not reveal which).
 3. `new` → activate: create a card user (`kind = card`), a subscription with
@@ -199,9 +204,17 @@ offline from a leaked database.
 6. Return a TokenPair (same refresh-token rules as email sign-in). The device limit is enforced
    by `POST /vpn/config`, as for email accounts.
 
-The card number is a bearer credential: whoever knows it can sign in. Rate limit
-`/auth/card` per IP (5/min and 20/hour) and per `device_id`; after 10 failures from an IP in an
-hour block it for an hour; alert on many failures across IPs (distributed guessing).
+The card number is a bearer credential: whoever knows it can sign in. With 12 digits there are
+only 10^11 numbers, so every guess hits one of N unused or active cards with probability
+N / 10^11; the limits below must hold even against many IPs:
+- `/auth/card` and `/account/redeem-card` per IP: 5/min and 10/hour; after 5 failures from an IP
+  within an hour, block that IP for 24 hours. Per `device_id`: 10 attempts per day.
+- Count failures across all IPs. Above a threshold (start with 200 per hour) slow every
+  `/auth/card` request down (for example a fixed 2-second delay) and alert the admins: that is
+  distributed guessing.
+- Keep the pool of guessable cards small: a batch gets an activation deadline
+  (`activate_by`, default 180 days after creation); a `new` card past it is treated as
+  `revoked`. Revoke lost or leaked batches at once.
 
 `POST /account/redeem-card` `{card_number}` (signed in, either kind):
 - Same validation and lookup. Only a `new` card can be redeemed; otherwise 409
@@ -274,7 +287,7 @@ Logic:
 
 ### Admin (protected by a separate admin token, not used by the app)
 - `POST /admin/subscriptions` `{email, plan, days, device_limit}` → grant or extend
-- `POST /admin/card-batches` `{count (max 10000), plan, duration_days, device_limit, note}` →
+- `POST /admin/card-batches` `{count (max 10000), plan, duration_days, device_limit, activate_by?, note}` →
   returns the card numbers **once**, as CSV, in this response only; afterwards only `last4`
   and the HMAC exist. `GET /admin/card-batches` lists batches with counts per status.
 - `POST /admin/cards/revoke` `{card_number}` or `{batch_id}` → revoke (a lost or leaked batch)

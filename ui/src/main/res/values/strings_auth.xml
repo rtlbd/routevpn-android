@@ -71,7 +71,7 @@
 
     <!-- Checks done on the phone -->
     <string name="auth_error_identifier_empty">Enter your email or card number.</string>
-    <string name="auth_error_identifier_invalid">Enter a valid email address or a 16-digit card number.</string>
+    <string name="auth_error_identifier_invalid">Enter a valid email address or a 12-digit card number.</string>
     <string name="auth_error_email_invalid">Enter a valid email address.</string>
     <string name="auth_error_name_empty">Enter your name.</string>
     <string name="auth_error_name_too_long">This name is too long.</string>

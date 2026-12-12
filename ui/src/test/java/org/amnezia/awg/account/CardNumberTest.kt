@@ -12,23 +12,23 @@ import org.junit.Test
 class CardNumberTest {
     @Test
     fun acceptsValidNumbersWithSpacesOrDashes() {
-        assertEquals("4000000000000002", CardNumber.normalize("4000 0000 0000 0002"))
-        assertEquals("4000000000000002", CardNumber.normalize("4000-0000-0000-0002"))
-        assertEquals("4000000000000002", CardNumber.normalize("4000000000000002"))
+        assertEquals("400000000002", CardNumber.normalize("4000 0000 0002"))
+        assertEquals("400000000002", CardNumber.normalize("4000-0000-0002"))
+        assertEquals("400000000002", CardNumber.normalize("400000000002"))
     }
 
     @Test
     fun rejectsWrongCheckDigit() {
-        assertNull(CardNumber.normalize("4000 0000 0000 0003"))
+        assertNull(CardNumber.normalize("4000 0000 0003"))
     }
 
     @Test
     fun rejectsWrongLengthAndNonDigits() {
-        assertNull(CardNumber.normalize("4000 0000 0000 002"))
-        assertNull(CardNumber.normalize("4000 0000 0000 00020"))
-        assertNull(CardNumber.normalize("4000 0000 0000 000a"))
+        assertNull(CardNumber.normalize("4000 0000 002"))
+        assertNull(CardNumber.normalize("4000 0000 00020"))
+        assertNull(CardNumber.normalize("4000 0000 000a"))
         // Non-ASCII digits (here Bengali) are not card digits.
-        assertNull(CardNumber.normalize("৪০০০ ০০০০ ০০০০ ০০০২"))
+        assertNull(CardNumber.normalize("৪০০০ ০০০০ ০০০২"))
         assertNull(CardNumber.normalize(""))
     }
 
@@ -51,6 +51,6 @@ class CardNumberTest {
 
     @Test
     fun formatsInGroupsOfFour() {
-        assertEquals("1234 5678 9012 3456", CardNumber.format("1234567890123456"))
+        assertEquals("1234 5678 9012", CardNumber.format("123456789012"))
     }
 }

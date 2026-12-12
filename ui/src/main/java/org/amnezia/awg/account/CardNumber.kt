@@ -4,12 +4,12 @@
 package org.amnezia.awg.account
 
 /**
- * RouteVPN prepaid card numbers: 16 digits, the last one a Luhn check digit
+ * RouteVPN prepaid (scratch) card numbers: 12 digits, the last one a Luhn check digit
  * (docs/api/backend-prompt.md, "Prepaid cards"). Checking on the phone catches typos before they
  * reach the server and count against its rate limit. A card number is a credential: never log it.
  */
 object CardNumber {
-    const val LENGTH = 16
+    const val LENGTH = 12
 
     /** True if [input] is meant as a card number rather than an email: digits, spaces and dashes only. */
     fun looksLikeCardNumber(input: String): Boolean {
@@ -18,7 +18,7 @@ object CardNumber {
             trimmed.all { it in '0'..'9' || it == ' ' || it == '-' }
     }
 
-    /** The 16 digits of [input] without spaces or dashes, or null if it is not a valid card number. */
+    /** The 12 digits of [input] without spaces or dashes, or null if it is not a valid card number. */
     fun normalize(input: String): String? {
         val digits = input.filterNot { it == ' ' || it == '-' }
         if (digits.length != LENGTH || !digits.all { it in '0'..'9' }) return null
@@ -40,6 +40,6 @@ object CardNumber {
         return sum % 10 == 0
     }
 
-    /** Groups digits in fours for display, e.g. "1234 5678 9012 3456". */
+    /** Groups digits in fours for display, e.g. "1234 5678 9012". */
     fun format(digits: String): String = digits.chunked(4).joinToString(" ")
 }

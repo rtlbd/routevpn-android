@@ -16,7 +16,7 @@
     <string name="api_error_device_limit">আপনার ডিভাইসের সীমা পূর্ণ হয়েছে। যে ডিভাইস আর ব্যবহার করেন না সেটি সরিয়ে দিন।</string>
     <string name="api_error_no_server">এই লোকেশনে এখন কোনো সার্ভার নেই। AUTO চেষ্টা করুন।</string>
     <string name="api_error_country_not_available">এই লোকেশনটি আর পাওয়া যাচ্ছে না। অন্য লোকেশন বা AUTO বেছে নিন।</string>
-    <string name="api_error_invalid_card_format">কার্ড নম্বরটি দেখে নিন: এতে ১৬টি অঙ্ক থাকে।</string>
+    <string name="api_error_invalid_card_format">কার্ড নম্বরটি দেখে নিন: এতে ১২টি অঙ্ক থাকে।</string>
     <string name="api_error_network">ইন্টারনেট সংযোগ নেই। সংযোগ দেখে আবার চেষ্টা করুন।</string>
     <string name="api_error_unexpected">কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন।</string>
     <string name="api_error_bad_server_config">সার্ভার এমন কনফিগারেশন পাঠিয়েছে যা অ্যাপ ব্যবহার করতে পারে না। অন্য লোকেশন চেষ্টা করুন।</string>

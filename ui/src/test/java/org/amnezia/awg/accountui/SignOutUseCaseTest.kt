@@ -147,12 +147,12 @@ class SignOutUseCaseTest {
         assertEquals(listOf(STOP, END, DELETE, FORGET, KEY, LOCATION), steps.calls)
 
         // Delete account: card accounts confirm with their card number.
-        assertTrue(repository.signInWithCard("4000 0000 0000 0002") is ApiResult.Success)
+        assertTrue(repository.signInWithCard("4000 0000 0002") is ApiResult.Success)
         val deleteSteps = FakeSteps()
         val delete = DeleteAccountUseCase(repository::deleteAccount, SignOutUseCase(deleteSteps))
         assertEquals(ErrorCodes.INVALID_CARD_FORMAT, (delete("1234") as ApiResult.Failure).code)
         assertTrue(deleteSteps.calls.isEmpty())
-        assertTrue(delete("4000-0000-0000-0002") is ApiResult.Success)
+        assertTrue(delete("4000-0000-0002") is ApiResult.Success)
         assertEquals(SessionState.SignedOut, repository.state.value)
         assertEquals(listOf(STOP, DELETE, FORGET, KEY, LOCATION), deleteSteps.calls)
     }

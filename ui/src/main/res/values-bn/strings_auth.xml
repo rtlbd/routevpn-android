@@ -53,7 +53,7 @@
     <string name="auth_reset_note">সংরক্ষণ করার পর অন্য সব ডিভাইস থেকে লগ আউট হবে, আর নতুন পাসওয়ার্ড দিয়ে আবার লগ ইন করতে হবে।</string>
 
     <string name="auth_error_identifier_empty">আপনার ইমেইল বা কার্ড নম্বর লিখুন।</string>
-    <string name="auth_error_identifier_invalid">সঠিক ইমেইল ঠিকানা বা ১৬ অঙ্কের কার্ড নম্বর লিখুন।</string>
+    <string name="auth_error_identifier_invalid">সঠিক ইমেইল ঠিকানা বা ১২ অঙ্কের কার্ড নম্বর লিখুন।</string>
     <string name="auth_error_email_invalid">সঠিক ইমেইল ঠিকানা লিখুন।</string>
     <string name="auth_error_name_empty">আপনার নাম লিখুন।</string>
     <string name="auth_error_name_too_long">নামটি অনেক লম্বা।</string>

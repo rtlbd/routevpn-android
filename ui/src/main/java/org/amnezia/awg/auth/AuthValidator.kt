@@ -24,7 +24,7 @@ sealed interface Identifier {
     data class Email(val email: String) : Identifier
 
     /**
-     * Digits meant as a prepaid card number. [valid] is false when it is not 16 digits or fails
+     * Digits meant as a prepaid card number. [valid] is false when it is not 12 digits or fails
      * its check digit. Never log [input]: a card number is a credential.
      */
     class Card(val input: String, val valid: Boolean) : Identifier {
@@ -36,7 +36,7 @@ sealed interface Identifier {
 
 /**
  * Input checks of the login, registration and reset screens (docs/api/backend-prompt.md:
- * passwords at least 8 characters, 6-digit codes, 16-digit Luhn card numbers). Plain Kotlin.
+ * passwords at least 8 characters, 6-digit codes, 12-digit Luhn card numbers). Plain Kotlin.
  */
 object AuthValidator {
     const val PASSWORD_MIN_LENGTH = 8

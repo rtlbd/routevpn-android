@@ -86,7 +86,7 @@ class AccountRepositoryTest {
 
     @Test
     fun cardSignInChecksTheNumberBeforeCallingTheServer() = runBlocking {
-        val result = account().repository.signInWithCard("4000 0000 0000 0003")
+        val result = account().repository.signInWithCard("4000 0000 0003")
         assertEquals(ErrorCodes.INVALID_CARD_FORMAT, (result as ApiResult.Failure).code)
         assertEquals(0, server.requestCount)
     }
@@ -94,18 +94,18 @@ class AccountRepositoryTest {
     @Test
     fun cardSignInSendsDigitsOnly() = runBlocking {
         server.enqueue(json(200, tokenPairJson("a1", "r1", kind = "card", last4 = "0002")))
-        val user = (account().repository.signInWithCard("4000-0000-0000-0002") as ApiResult.Success).value
+        val user = (account().repository.signInWithCard("4000-0000-0002") as ApiResult.Success).value
         assertEquals(AccountKind.CARD, user.kind)
         assertEquals("0002", user.cardLast4)
         val request = server.takeRequest()
         assertEquals("/v1/auth/card", request.path)
-        assertTrue(request.body.readUtf8().contains("\"card_number\":\"4000000000000002\""))
+        assertTrue(request.body.readUtf8().contains("\"card_number\":\"400000000002\""))
     }
 
     @Test
     fun expiredCardIsReported() = runBlocking {
         server.enqueue(error(402, ErrorCodes.CARD_EXPIRED))
-        val result = account().repository.signInWithCard("4000 0000 0000 0002")
+        val result = account().repository.signInWithCard("4000 0000 0002")
         assertEquals(ErrorCodes.CARD_EXPIRED, (result as ApiResult.Failure).code)
     }
 
@@ -237,7 +237,7 @@ class AccountRepositoryTest {
         val account = account(store)
         if (kind == "card") {
             server.enqueue(json(200, tokenPairJson("a1", "r1", kind = "card", last4 = "0002")))
-            account.repository.signInWithCard("4000 0000 0000 0002")
+            account.repository.signInWithCard("4000 0000 0002")
         } else {
             server.enqueue(json(200, tokenPairJson("a1", "r1")))
             account.repository.signIn("rahim@example.com", "password123")
@@ -345,10 +345,10 @@ class AccountRepositoryTest {
         assertEquals(ErrorCodes.INVALID_CARD_FORMAT, (repository.redeemCard("1234") as ApiResult.Failure).code)
         assertEquals(1, server.requestCount)
         server.enqueue(json(200, SUBSCRIPTION_JSON))
-        assertTrue((repository.redeemCard("4000-0000-0000-0002") as ApiResult.Success).value.active)
+        assertTrue((repository.redeemCard("4000-0000-0002") as ApiResult.Success).value.active)
         server.takeRequest().let {
             assertEquals("/v1/account/redeem-card", it.path)
-            assertEquals("""{"card_number":"4000000000000002"}""", it.body.readUtf8())
+            assertEquals("""{"card_number":"400000000002"}""", it.body.readUtf8())
         }
     }
 
@@ -379,8 +379,8 @@ class AccountRepositoryTest {
         val repository = signedIn(kind = "card").repository
         assertEquals(ErrorCodes.INVALID_CARD_FORMAT, (repository.deleteAccount("12") as ApiResult.Failure).code)
         server.enqueue(MockResponse().setResponseCode(204))
-        assertTrue(repository.deleteAccount("4000 0000 0000 0002") is ApiResult.Success)
-        assertEquals("""{"card_number":"4000000000000002"}""", server.takeRequest().body.readUtf8())
+        assertTrue(repository.deleteAccount("4000 0000 0002") is ApiResult.Success)
+        assertEquals("""{"card_number":"400000000002"}""", server.takeRequest().body.readUtf8())
     }
 
     @Test
