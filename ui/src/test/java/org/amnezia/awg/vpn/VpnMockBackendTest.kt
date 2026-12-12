@@ -5,6 +5,7 @@ package org.amnezia.awg.vpn
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -41,8 +42,11 @@ class VpnMockBackendTest {
 
         suspend fun connectAndWait() {
             controller.connect()
-            withTimeout(10_000) { controller.state.first { it.working } }
-            withTimeout(10_000) { controller.state.first { !it.working } }
+            // Wait for the outcome, not for the working=true/false transition: with the mock
+            // answering instantly, StateFlow can conflate that transition away.
+            withTimeout(10_000) {
+                while (controller.state.value.working || (tunnel.saved == null && effects.isEmpty())) delay(10)
+            }
             repeat(50) { yield() }
         }
     }
