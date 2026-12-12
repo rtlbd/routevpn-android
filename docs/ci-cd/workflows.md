@@ -83,7 +83,7 @@ signing secrets are used only for version tags.
 
 Inputs: `api-levels` (a JSON array) and `mode` (`tests`, `screenshots` or `both`). `screenshots` runs
 `scripts/ci/emulator-run.sh`, which installs the debug APK, starts the app and saves real screenshots
-(start page, add-tunnel sheet, QR code scanner) as the artifact `screenshots-api-<N>`. Jobs run one at
+(login screen from the launcher, advanced tunnel list, add-tunnel sheet, QR code scanner) as the artifact `screenshots-api-<N>`. Jobs run one at
 a time (`max-parallel: 1`, `concurrency`), make `/dev/kvm` accessible to the runner user with a udev rule, and install the
 emulator's X11/GL libraries with `apt-get`. Before the
 emulator starts they delete the system images of other API levels and fail early when less than

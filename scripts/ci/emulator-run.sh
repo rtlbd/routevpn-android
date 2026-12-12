@@ -4,15 +4,17 @@
 # .github/workflows/emulator.yml). MODE: tests | screenshots | both (default tests).
 #
 #   tests        :ui:connectedDebugAndroidTest (instrumented smoke tests)
-#   screenshots  install the debug APK, start the app and save real screenshots of the start page,
-#                the "add tunnel" sheet and the QR code scanner to $SHOT_DIR (default build/screenshots)
+#   screenshots  install the debug APK, start the app and save real screenshots of the launch flow
+#                (login screen with the mock API), the advanced tunnel list, the "add tunnel" sheet
+#                and the QR code scanner to $SHOT_DIR (default build/screenshots)
 #
 # Uses only adb, uiautomator and python3; no extra dependencies.
 set -euo pipefail
 
 MODE="${MODE:-tests}"
 PKG="${APP_PACKAGE:-io.routedns.awg.debug}"
-ACTIVITY="org.amnezia.awg.activity.MainActivity"
+LAUNCH_ACTIVITY="org.amnezia.awg.launch.LaunchActivity"
+ADVANCED_ACTIVITY="org.amnezia.awg.activity.MainActivity"
 OUT="${SHOT_DIR:-build/screenshots}"
 API="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
 GRADLE_FLAGS=(--no-daemon --stacktrace --max-workers=2 -Dorg.gradle.parallel=false)
@@ -55,14 +57,19 @@ take_screenshots() {
   ./gradlew "${GRADLE_FLAGS[@]}" :ui:installDebug
   adb shell pm clear "${PKG}" >/dev/null 2>&1 || true   # fresh state: no tunnels
   adb shell input keyevent KEYCODE_HOME
-  adb shell am start -W -n "${PKG}/${ACTIVITY}" >/dev/null
+  # The launcher entry: signed out, so it opens the login screen (debug build, mock API).
+  adb shell am start -W -n "${PKG}/${LAUNCH_ACTIVITY}" >/dev/null
   sleep 6
-  shot 01-start-page
+  shot 01-login
+  # Settings > Advanced: the classic tunnel list (MainActivity is exported for the tile long-press).
+  adb shell am start -W -n "${PKG}/${ADVANCED_ACTIVITY}" >/dev/null
+  sleep 4
+  shot 02-advanced-tunnels
   # The next screens are best effort: a missing element must not fail the run.
   if tap_node resource-id create_fab; then
-    sleep 2; shot 02-add-tunnel-sheet
+    sleep 2; shot 03-add-tunnel-sheet
     if tap_node text "Scan from QR code"; then
-      sleep 3; shot 03-scan-qr-code   # camera permission prompt or the scanner
+      sleep 3; shot 04-scan-qr-code   # camera permission prompt or the scanner
     fi
   fi
   rm -f "${OUT}/window.xml"
