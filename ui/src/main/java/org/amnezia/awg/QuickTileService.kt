@@ -23,6 +23,7 @@ import org.amnezia.awg.activity.MainActivity
 import org.amnezia.awg.activity.TunnelToggleActivity
 import org.amnezia.awg.backend.Tunnel
 import org.amnezia.awg.model.ObservableTunnel
+import org.amnezia.awg.navigation.Navigation
 import org.amnezia.awg.util.applicationScope
 import org.amnezia.awg.widget.SlashDrawable
 import kotlinx.coroutines.launch
@@ -54,7 +55,8 @@ class QuickTileService : TileService() {
     override fun onClick() {
         when (val tunnel = tunnel) {
             null -> {
-                val intent = Intent(this, MainActivity::class.java)
+                // RouteVPN: no tunnel yet (or signed out) opens the app's start screen, not the classic list.
+                val intent = if (Application.getAccount().isAvailable) Navigation.launch(this) else Intent(this, MainActivity::class.java)
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))

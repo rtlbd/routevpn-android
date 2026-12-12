@@ -17,6 +17,7 @@ import org.amnezia.awg.Application
 import org.amnezia.awg.QuickTileService
 import org.amnezia.awg.R
 import org.amnezia.awg.backend.AwgQuickBackend
+import org.amnezia.awg.navigation.Navigation
 import org.amnezia.awg.preference.PreferencesPreferenceDataStore
 import org.amnezia.awg.util.AdminKnobs
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +80,14 @@ class SettingsActivity : AppCompatActivity() {
                     awgQuickOnlyPrefs.forEach { it.isVisible = true }
                 } else {
                     awgQuickOnlyPrefs.forEach { it.parent?.removePreference(it) }
+                }
+            }
+            preferenceManager.findPreference<Preference>("advanced_tunnels")?.let { advanced ->
+                // RouteVPN: builds without an account API already open MainActivity at launch.
+                advanced.isVisible = Application.getAccount().isAvailable
+                advanced.setOnPreferenceClickListener {
+                    startActivity(Navigation.advancedTunnels(requireContext()))
+                    true
                 }
             }
             preferenceManager.findPreference<Preference>("log_viewer")?.setOnPreferenceClickListener {

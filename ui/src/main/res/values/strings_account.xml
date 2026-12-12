@@ -1,6 +1,79 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Account menu and devices (org.amnezia.awg.accountui). -->
+<!-- Account menu and devices (org.amnezia.awg.accountui), and the Settings > Advanced entry. -->
 <resources>
     <string name="account_title">Account</string>
     <string name="devices_title">Devices</string>
+    <string name="account_back">Back</string>
+
+    <!-- Header. Argument: last four digits of the prepaid card. -->
+    <string name="account_card_title">Card ••••%1$s</string>
+    <string name="account_card_title_unknown">Prepaid card</string>
+    <string name="account_card_subtitle">Prepaid card account</string>
+
+    <!-- Subscription block -->
+    <string name="account_subscription_label">Subscription</string>
+    <string name="account_status_active">Active</string>
+    <string name="account_status_expired">Expired</string>
+    <string name="account_status_none">No plan</string>
+    <string name="account_plan_monthly">Monthly plan</string>
+    <string name="account_plan_yearly">Yearly plan</string>
+    <string name="account_plan_prepaid">Prepaid card plan</string>
+    <string name="account_plan_none">No active plan</string>
+    <!-- Argument: date, e.g. "11 Jan 2027". -->
+    <string name="account_active_until">Active until %1$s</string>
+    <!-- Argument: date, e.g. "11 Jan 2027". -->
+    <string name="account_ended_on">Ended on %1$s</string>
+    <string name="account_no_plan_body">Get a plan to use the VPN.</string>
+    <string name="account_renew">Renew or change plan</string>
+    <string name="account_get_plan">Get a plan</string>
+
+    <!-- Menu -->
+    <string name="account_devices">Devices</string>
+    <!-- Devices used of the plan's limit, e.g. "2 of 3". -->
+    <string name="account_devices_usage">%1$d of %2$d</string>
+    <string name="account_settings">Settings</string>
+    <string name="account_settings_summary">Auto-connect, kill switch, advanced</string>
+    <string name="account_help">Help &amp; support</string>
+
+    <!-- Log out and delete account -->
+    <string name="account_log_out">Log out</string>
+    <string name="account_log_out_title">Log out?</string>
+    <string name="account_log_out_message">The VPN disconnects on this phone and this phone is removed from your account.</string>
+    <string name="account_signing_out">Logging out…</string>
+    <string name="account_delete">Delete account</string>
+    <string name="account_delete_title">Delete account?</string>
+    <string name="account_delete_message_email">This permanently deletes your RouteVPN account, its subscription and all its devices. It cannot be undone. Enter your password to confirm.</string>
+    <string name="account_delete_message_card">This permanently deletes your RouteVPN account and all its devices, and the time left on your card is lost. It cannot be undone. Enter your card number to confirm.</string>
+    <string name="account_delete_password_hint">Password</string>
+    <string name="account_delete_card_hint">Card number</string>
+    <string name="account_delete_confirm">Delete</string>
+    <string name="account_deleting">Deleting account…</string>
+
+    <!-- Settings > Advanced (SettingsActivity): the classic tunnel list, editor and QR import. -->
+    <string name="account_advanced_title">Advanced: manual tunnels</string>
+    <string name="account_advanced_summary">Tunnel list, editor and QR code import</string>
+
+    <!-- Devices screen. Arguments: devices used, device limit. -->
+    <string name="devices_usage">%1$d of %2$d devices used</string>
+    <string name="devices_this_device">This device</string>
+    <string name="devices_remove">Remove</string>
+    <!-- Argument: device name. -->
+    <string name="devices_remove_description">Remove %1$s</string>
+    <!-- Argument: device name. -->
+    <string name="devices_remove_title">Remove %1$s?</string>
+    <string name="devices_remove_message">It stops connecting to RouteVPN and frees a place for another device. It can connect again later if your plan has room.</string>
+    <!-- Argument: device name. -->
+    <string name="devices_removed">%1$s removed</string>
+    <string name="devices_empty">No devices yet. A device appears here after it connects for the first time.</string>
+    <!-- Argument: relative time from the system, e.g. "3 days ago". -->
+    <string name="devices_last_used">Last used %1$s</string>
+    <string name="devices_never_used">Not connected yet</string>
+    <!-- Country and last use, e.g. "Singapore · Last used 3 days ago". -->
+    <string name="devices_meta_format" translatable="false">%1$s · %2$s</string>
+    <plurals name="devices_info">
+        <item quantity="one">Your plan works on %d device at once. When a new phone cannot connect because the limit is reached, remove one you no longer use.</item>
+        <item quantity="other">Your plan works on %d devices at once. When a new phone cannot connect because the limit is reached, remove one you no longer use.</item>
+    </plurals>
+    <string name="devices_info_no_limit">When a new phone cannot connect because the device limit is reached, remove one you no longer use.</string>
+    <string name="devices_limit_reached">Your plan\'s device limit is reached. Remove a device you no longer use, then go back and connect again.</string>
 </resources>
