@@ -39,10 +39,6 @@
     <string name="vpn_location_label">সার্ভার লোকেশন</string>
     <string name="vpn_location_choose">লোকেশন বেছে নিন</string>
     <string name="vpn_location_description">সার্ভার লোকেশন: %1$s</string>
-    <plurals name="vpn_location_servers">
-        <item quantity="one">%dটি সার্ভার</item>
-        <item quantity="other">%dটি সার্ভার</item>
-    </plurals>
     <string name="vpn_use_auto">AUTO ব্যবহার করুন</string>
 
     <string name="vpn_subscription_ended_disconnected">আপনার সাবস্ক্রিপশন শেষ হয়েছে, তাই ভিপিএন বন্ধ করা হয়েছে।</string>

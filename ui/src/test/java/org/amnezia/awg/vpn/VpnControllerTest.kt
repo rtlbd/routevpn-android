@@ -22,31 +22,31 @@ class VpnControllerTest {
 
     @Test
     fun firstStartRestoresSessionLoadsSubscriptionAndLocations() = vpnTest {
-        preference.value = "DE"
+        preference.value = "de"
         start()
         assertEquals(1, account.restores)
         assertEquals(SubscriptionAccess.ACTIVE, state.access)
-        assertEquals(listOf("auto", "SG", "DE"), state.locations.map { it.code })
-        assertEquals("DE", state.selected)
-        assertEquals("Germany", state.selectedOption.name)
+        assertEquals(listOf("auto", "sg", "de"), state.locations.map { it.code })
+        assertEquals("de", state.selected)
+        assertEquals("Germany", state.selectedOption.name(java.util.Locale.ENGLISH))
         assertNull(state.loadError)
         assertEquals(VpnLook.OFF, state.look)
         assertEquals(ConnectAction.CONNECT, state.action)
     }
 
     @Test
-    fun connectSendsPublicKeyAndSavesConfigWithTheDevicePrivateKey() = vpnTest {
+    fun connectSavesConfigWithTheDevicePrivateKey() = vpnTest {
         start()
         controller.connect()
         until { it.tunnel == TunnelStatus.CONNECTING && !it.working }
-        assertEquals(listOf("auto" to keyPair.publicKey.toBase64()), account.configCalls)
+        assertEquals(listOf("auto"), account.configCalls)
         val saved = tunnel.saved!!
         assertEquals(keyPair.privateKey, saved.`interface`.keyPair.privateKey)
         assertEquals(1, saved.peers.size)
         assertEquals(1, tunnel.ups)
         assertEquals(VpnLook.CONNECTING, state.look)
         assertEquals(ConnectAction.CANCEL, state.action)
-        assertEquals("srv-auto", state.server?.id)
+        assertEquals("sg", state.server?.regionCode)
 
         clock = 5_000
         tunnel.set(TunnelStatus.CONNECTED)
@@ -65,7 +65,7 @@ class VpnControllerTest {
 
     @Test
     fun brokenServerConfigShowsAnErrorAndNeverStartsTheTunnel() = vpnTest {
-        account.vpnConfig = { ApiResult.Success(VpnConfigDto(org.amnezia.awg.account.api.ServerDto("s", "SG"), "[Interface]\nAddress = nonsense\n")) }
+        account.vpnConfig = { ApiResult.Success(VpnConfigDto(org.amnezia.awg.account.api.ServerDto("sg", "SG"), "[Interface]\nAddress = nonsense\n")) }
         start()
         controller.connect()
         settle()
@@ -77,9 +77,11 @@ class VpnControllerTest {
     }
 
     @Test
-    fun subscriptionExpiredDisablesConnectAndOffersRenew() = vpnTest {
-        account.vpnConfig = { failure(ErrorCodes.SUBSCRIPTION_EXPIRED, 402) }
+    fun subscriptionRequiredDisablesConnectAndOffersRenew() = vpnTest {
+        account.vpnConfig = { failure(ErrorCodes.SUBSCRIPTION_REQUIRED, 403) }
         start()
+        // The plan ended since the screen loaded it; the reload after the refusal shows that.
+        account.subscription = ApiResult.Success(SubscriptionDto(false, "monthly", "2026-01-11T00:00:00Z", 3, 0))
         controller.connect()
         until { it.access == SubscriptionAccess.EXPIRED && !it.working }
         settle()
@@ -118,7 +120,7 @@ class VpnControllerTest {
 
     @Test
     fun deviceLimitOpensDevices() = vpnTest {
-        account.vpnConfig = { failure(ErrorCodes.DEVICE_LIMIT_REACHED, 403) }
+        account.vpnConfig = { failure(ErrorCodes.DEVICE_LIMIT_REACHED, 409) }
         start()
         controller.connect()
         settle()
@@ -129,8 +131,8 @@ class VpnControllerTest {
 
     @Test
     fun noServerForACountrySuggestsAuto() = vpnTest {
-        preference.value = "US"
-        account.vpnConfig = { if (it == "US") failure(ErrorCodes.NO_SERVER_AVAILABLE, 503) else ApiResult.Success(VpnConfigDto(org.amnezia.awg.account.api.ServerDto("s", "SG"), SERVER_CONFIG)) }
+        preference.value = "us"
+        account.vpnConfig = { if (it == "us") failure(ErrorCodes.NO_SERVER_AVAILABLE, 503) else ApiResult.Success(VpnConfigDto(org.amnezia.awg.account.api.ServerDto("sg", "SG"), SERVER_CONFIG)) }
         start()
         controller.connect()
         settle()
@@ -149,14 +151,14 @@ class VpnControllerTest {
         start()
         controller.connect()
         until { it.tunnel == TunnelStatus.CONNECTED && !it.working }
-        controller.selectLocation("de")
-        assertEquals("DE", state.selected)
+        controller.selectLocation("DE")
+        assertEquals("de", state.selected)
         settle()
         until { !it.working }
-        assertEquals("DE", preference.value)
-        assertEquals(listOf("auto", "DE"), account.configCalls.map { it.first })
+        assertEquals("de", preference.value)
+        assertEquals(listOf("auto", "de"), account.configCalls)
         assertEquals(2, tunnel.saves)
-        assertEquals("srv-DE", state.server?.id)
+        assertEquals("de", state.server?.regionCode)
         assertEquals(TunnelStatus.CONNECTED, state.tunnel)
     }
 
@@ -235,7 +237,10 @@ class VpnControllerTest {
         settle()
         until { !it.working }
         assertTrue(notices.single() is VpnNotice.Engine)
-        assertEquals(0, account.configCalls.size)
+        // The key is read after the account layer has registered the phone.
+        assertEquals(1, account.configCalls.size)
+        assertEquals(0, tunnel.saves)
+        assertEquals(0, tunnel.ups)
     }
 
     @Test
@@ -270,7 +275,7 @@ class VpnControllerTest {
         assertTrue(effects.none { it is VpnEffect.SessionEnded })
         assertEquals(ApiResult.UnexpectedResponse(null, null), state.loadError)
 
-        account.vpnConfig = { failure(ErrorCodes.TOKEN_EXPIRED, 401) }
+        account.vpnConfig = { failure(ErrorCodes.UNAUTHENTICATED, 401) }
         controller.connect()
         settle()
         until { !it.working }
@@ -296,7 +301,7 @@ class VpnControllerTest {
         // Log out from the account screen while /vpn/config is still in flight.
         account.session.value = SessionState.SignedOut
         settle()
-        answer.complete(ApiResult.Success(VpnConfigDto(org.amnezia.awg.account.api.ServerDto("s", "SG"), SERVER_CONFIG)))
+        answer.complete(ApiResult.Success(VpnConfigDto(org.amnezia.awg.account.api.ServerDto("sg", "SG"), SERVER_CONFIG)))
         settle()
         until { !it.working }
         assertEquals(listOf<VpnEffect>(VpnEffect.SessionEnded), effects)

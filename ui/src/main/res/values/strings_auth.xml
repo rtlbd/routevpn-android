@@ -14,7 +14,7 @@
     <string name="auth_email_label">Email</string>
     <string name="auth_email_hint" translatable="false">you@example.com</string>
     <string name="auth_password_label">Password</string>
-    <string name="auth_password_rule">At least 8 characters</string>
+    <string name="auth_password_rule">At least 12 characters</string>
     <string name="auth_confirm_hint">Type it again</string>
     <string name="auth_resend_code">Resend code</string>
     <!-- Argument: time left, e.g. "0:42". -->
@@ -76,7 +76,7 @@
     <string name="auth_error_name_empty">Enter your name.</string>
     <string name="auth_error_name_too_long">This name is too long.</string>
     <string name="auth_error_password_empty">Enter your password.</string>
-    <string name="auth_error_password_short">Use at least 8 characters.</string>
+    <string name="auth_error_password_short">Use at least 12 characters.</string>
     <string name="auth_error_password_mismatch">The passwords do not match.</string>
     <string name="auth_error_code_invalid">Enter the 6-digit code.</string>
 
@@ -84,4 +84,5 @@
     <string name="auth_notice_account_deleted">Your account has been deleted.</string>
     <string name="auth_notice_code_sent">We sent you a new code.</string>
     <string name="auth_notice_password_changed">Your password has been changed. Log in with the new password.</string>
+    <string name="auth_notice_email_confirmed">Your email is confirmed. Log in with your password.</string>
 </resources>

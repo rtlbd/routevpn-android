@@ -35,6 +35,9 @@ class ApiErrorMessagesTest {
     fun retry() {
         assertTrue(ApiErrorMessages.isRetryable(ApiResult.NetworkError(IOException())))
         assertTrue(ApiErrorMessages.isRetryable(ApiResult.UnexpectedResponse(503, null)))
+        assertTrue(ApiErrorMessages.isRetryable(ApiResult.Failure(0, ErrorCodes.CONNECTION_NOT_READY, null)))
+        assertTrue(ApiErrorMessages.isRetryable(ApiResult.Failure(500, "internal", null)))
         assertFalse(ApiErrorMessages.isRetryable(ApiResult.Failure(401, ErrorCodes.INVALID_CREDENTIALS, null)))
+        assertFalse(ApiErrorMessages.isRetryable(ApiResult.Failure(409, ErrorCodes.DEVICE_LIMIT_REACHED, null)))
     }
 }

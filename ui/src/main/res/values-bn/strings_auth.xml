@@ -6,7 +6,7 @@
     <string name="auth_log_in">লগ ইন</string>
     <string name="auth_email_label">ইমেইল</string>
     <string name="auth_password_label">পাসওয়ার্ড</string>
-    <string name="auth_password_rule">কমপক্ষে ৮টি অক্ষর</string>
+    <string name="auth_password_rule">কমপক্ষে ১২টি অক্ষর</string>
     <string name="auth_confirm_hint">আবার লিখুন</string>
     <string name="auth_resend_code">আবার কোড পাঠান</string>
     <string name="auth_resend_in">%1$s পরে আবার কোড পাঠানো যাবে</string>
@@ -58,11 +58,12 @@
     <string name="auth_error_name_empty">আপনার নাম লিখুন।</string>
     <string name="auth_error_name_too_long">নামটি অনেক লম্বা।</string>
     <string name="auth_error_password_empty">আপনার পাসওয়ার্ড লিখুন।</string>
-    <string name="auth_error_password_short">কমপক্ষে ৮টি অক্ষর ব্যবহার করুন।</string>
+    <string name="auth_error_password_short">কমপক্ষে ১২টি অক্ষর ব্যবহার করুন।</string>
     <string name="auth_error_password_mismatch">দুটি পাসওয়ার্ড মেলেনি।</string>
     <string name="auth_error_code_invalid">৬ অঙ্কের কোডটি লিখুন।</string>
 
     <string name="auth_notice_account_deleted">আপনার অ্যাকাউন্ট মুছে ফেলা হয়েছে।</string>
     <string name="auth_notice_code_sent">আমরা আপনাকে নতুন কোড পাঠিয়েছি।</string>
     <string name="auth_notice_password_changed">আপনার পাসওয়ার্ড পরিবর্তন হয়েছে। নতুন পাসওয়ার্ড দিয়ে লগ ইন করুন।</string>
+    <string name="auth_notice_email_confirmed">আপনার ইমেইল নিশ্চিত হয়েছে। পাসওয়ার্ড দিয়ে লগ ইন করুন।</string>
 </resources>

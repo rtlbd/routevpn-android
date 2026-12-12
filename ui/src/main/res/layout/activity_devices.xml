@@ -36,7 +36,7 @@
             android:animateLayoutChanges="true"
             android:orientation="vertical">
 
-            <!-- Opened because /vpn/config answered DEVICE_LIMIT_REACHED -->
+            <!-- Opened because registering this phone answered device_limit_reached -->
             <LinearLayout
                 android:id="@+id/devices_limit_box"
                 android:layout_width="match_parent"

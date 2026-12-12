@@ -262,10 +262,10 @@ class VpnActivity : RouteVpnActivity() {
             return
         }
         val server = state.server
-        val serverOption = server?.let { s -> state.locations.firstOrNull { it.code == s.countryCode } }
+        val serverOption = server?.let { s -> state.locations.firstOrNull { it.code == s.regionCode } }
         binding.vpnTileServerValue.text = when {
             server != null && !server.city.isNullOrBlank() -> server.city
-            serverOption != null -> serverOption.name
+            serverOption != null -> VpnTexts.locationName(this, serverOption)
             server != null -> server.countryCode
             else -> VpnTexts.locationName(this, state.selectedOption)
         }
@@ -285,7 +285,7 @@ class VpnActivity : RouteVpnActivity() {
         val name = VpnTexts.locationName(this, option)
         binding.vpnLocationAutoIcon.isVisible = option.isAuto
         binding.vpnLocationCode.isVisible = !option.isAuto
-        binding.vpnLocationCode.text = option.code
+        binding.vpnLocationCode.text = option.badge
         binding.vpnLocationName.text = name
         val detail = VpnTexts.locationDetail(this, option)
         binding.vpnLocationDetail.text = detail

@@ -97,7 +97,7 @@ class DeleteAccountUseCase(
     private val signOut: SignOutUseCase,
 ) {
     suspend operator fun invoke(confirmation: String): ApiResult<Unit> {
-        if (confirmation.isBlank()) return ApiResult.Failure(0, ErrorCodes.VALIDATION_ERROR, null)
+        if (confirmation.isBlank()) return ApiResult.Failure(0, ErrorCodes.VALIDATION_FAILED, null)
         val result = deleteOnServer(confirmation)
         if (result is ApiResult.Success) signOut.afterAccountDeleted()
         return result

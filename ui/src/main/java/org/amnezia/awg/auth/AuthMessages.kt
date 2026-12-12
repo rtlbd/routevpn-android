@@ -33,6 +33,7 @@ object AuthMessages {
         AuthNotice.ACCOUNT_DELETED -> R.string.auth_notice_account_deleted
         AuthNotice.CODE_SENT -> R.string.auth_notice_code_sent
         AuthNotice.PASSWORD_CHANGED -> R.string.auth_notice_password_changed
+        AuthNotice.EMAIL_CONFIRMED -> R.string.auth_notice_email_confirmed
     }
 
     fun text(context: Context, message: AuthMessage): String = when (message) {

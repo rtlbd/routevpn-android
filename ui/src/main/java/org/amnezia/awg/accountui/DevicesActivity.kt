@@ -20,13 +20,11 @@ import org.amnezia.awg.databinding.DevicesItemBinding
 import org.amnezia.awg.navigation.Navigation
 import org.amnezia.awg.ui.ApiErrorMessages
 import org.amnezia.awg.ui.RouteVpnActivity
-import java.util.IllformedLocaleException
-import java.util.Locale
 
 /**
  * The account's devices (Devices design): "x of N devices used", one card per device with Remove
  * (not for this phone), loading / error + Retry / empty states, and the device-limit note. Opened
- * with [Navigation.EXTRA_DEVICE_LIMIT] when `/vpn/config` answered DEVICE_LIMIT_REACHED.
+ * with [Navigation.EXTRA_DEVICE_LIMIT] when registering this phone (at connect) answered `device_limit_reached`.
  */
 class DevicesActivity : RouteVpnActivity() {
     private lateinit var binding: ActivityDevicesBinding
@@ -109,19 +107,10 @@ class DevicesActivity : RouteVpnActivity() {
     }
 
     private fun meta(device: DeviceItem, now: Long): String {
-        val lastUsed = device.lastUsedMillis?.let { millis ->
+        return device.lastUsedMillis?.let { millis ->
             val relative = DateUtils.getRelativeTimeSpanString(millis.coerceAtMost(now), now, DateUtils.MINUTE_IN_MILLIS)
             getString(R.string.devices_last_used, relative)
         } ?: getString(R.string.devices_never_used)
-        val country = device.countryCode?.let { code ->
-            val name = try {
-                Locale.Builder().setRegion(code).build().displayCountry
-            } catch (_: IllformedLocaleException) {
-                null
-            }
-            name?.takeIf { it.isNotBlank() && it != code } ?: code
-        }
-        return if (country == null) lastUsed else getString(R.string.devices_meta_format, country, lastUsed)
     }
 
     private fun planLabel(plan: PlanName?): String? = when (plan) {

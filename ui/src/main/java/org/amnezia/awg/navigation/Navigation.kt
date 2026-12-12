@@ -40,7 +40,7 @@ object Navigation {
     /** The account was deleted. */
     const val REASON_ACCOUNT_DELETED = "account_deleted"
 
-    /** [devices] extra: true when opened because `/vpn/config` answered DEVICE_LIMIT_REACHED (Boolean). */
+    /** [devices] extra: true when opened because connecting answered `device_limit_reached` (Boolean). */
     const val EXTRA_DEVICE_LIMIT = "org.amnezia.awg.extra.DEVICE_LIMIT"
 
     private const val NEW_ROOT = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK

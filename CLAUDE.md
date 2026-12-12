@@ -48,7 +48,7 @@ obfuscation). It is derived from `amnezia-vpn/amneziawg-android`, which derives 
 | `ui/src/androidTest/` | Instrumented `SmokeTest` (incl. launcher → login screen with the debug mock) |
 | `tunnel/src/test/` | Parser unit tests |
 | `scripts/ci/` | CI scripts (`go-checks.sh`, `emulator-run.sh`, release tooling + tests) |
-| `docs/api/` | Backend brief and API contract the app is built against |
+| `docs/api/` | How the app uses the RouteVPN Core API (`core-api.md`); the contract is the Core's OpenAPI document |
 | `docs/ci-cd/` | Build, signing, release, workflows, branch protection |
 | `.claude/skills/` | Claude Code skills (below) |
 

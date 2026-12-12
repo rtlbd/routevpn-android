@@ -28,7 +28,7 @@ private class FakeAuthBackend : AuthBackend {
     var signIn: ApiResult<AccountUser> = ApiResult.Success(USER)
     var card: ApiResult<AccountUser> = ApiResult.Success(USER.copy(kind = AccountKind.CARD, email = null))
     var register: ApiResult<Unit> = ApiResult.Success(Unit)
-    var verify: ApiResult<AccountUser> = ApiResult.Success(USER)
+    var verify: ApiResult<AccountUser?> = ApiResult.Success(USER)
     var resend: ApiResult<Unit> = ApiResult.Success(Unit)
     var forgot: ApiResult<Unit> = ApiResult.Success(Unit)
     var reset: ApiResult<Unit> = ApiResult.Success(Unit)
@@ -175,7 +175,7 @@ class AuthFlowTest {
 
     @Test
     fun refusedCardShowsUnderTheField() = runBlocking {
-        for (code in listOf(ErrorCodes.INVALID_CARD, ErrorCodes.CARD_EXPIRED, ErrorCodes.RATE_LIMITED)) {
+        for (code in listOf(ErrorCodes.INVALID_CARD, ErrorCodes.CARD_IN_USE, ErrorCodes.RATE_LIMITED)) {
             backend.card = failure(code, 401)
             flow.submitIdentifier("0000 0000 0000")
             assertEquals(code, state.errorFor(AuthField.IDENTIFIER).code())
@@ -265,12 +265,12 @@ class AuthFlowTest {
     }
 
     @Test
-    fun emailNotVerifiedOnSignInGoesToOtp() = runBlocking {
+    fun twoFactorAccountStaysOnThePasswordStep() = runBlocking {
         toPassword()
-        backend.signIn = failure(ErrorCodes.EMAIL_NOT_VERIFIED, 403)
+        backend.signIn = failure(ErrorCodes.TWO_FACTOR_ACCOUNT, 0)
         flow.submitPassword("password123")
-        assertEquals(listOf("signIn rahim@example.com", "resend rahim@example.com VERIFY_EMAIL"), backend.calls)
-        assertEquals(AuthScreen.VerifyEmail("rahim@example.com"), state.screen)
+        assertEquals(ErrorCodes.TWO_FACTOR_ACCOUNT, state.generalError.code())
+        assertEquals(AuthScreen.Password("rahim@example.com"), state.screen)
         assertFalse(state.signedIn)
     }
 
@@ -296,7 +296,7 @@ class AuthFlowTest {
     fun registrationThenCodeSignsIn() = runBlocking {
         backend.identify = ApiResult.Success(IdentifyResponse(exists = false, emailVerified = false))
         flow.submitIdentifier("new@example.com")
-        flow.submitRegistration(" Rahim ", " New@Example.com ", "password123", "password123")
+        flow.submitRegistration(" Rahim ", " New@Example.com ", "password1234", "password1234")
         assertEquals("register new@example.com Rahim", backend.calls.last())
         assertEquals("the server already sent a code", AuthScreen.VerifyEmail("new@example.com"), state.screen)
         assertTrue(backend.calls.none { it.startsWith("resend") })
@@ -304,9 +304,9 @@ class AuthFlowTest {
 
         flow.submitCode("12345")
         assertEquals(InputProblem.CODE_INVALID, state.errorFor(AuthField.CODE).problem())
-        backend.verify = failure(ErrorCodes.INVALID_OTP)
+        backend.verify = failure(ErrorCodes.INVALID_LOGIN_CODE, 401)
         flow.submitCode("111111")
-        assertEquals(ErrorCodes.INVALID_OTP, state.errorFor(AuthField.CODE).code())
+        assertEquals(ErrorCodes.INVALID_LOGIN_CODE, state.errorFor(AuthField.CODE).code())
         backend.verify = ApiResult.Success(FakeAuthBackend.USER)
         flow.submitCode("123 456")
         assertEquals("verify new@example.com 123456", backend.calls.last())
@@ -314,12 +314,25 @@ class AuthFlowTest {
     }
 
     @Test
-    fun takenEmailShowsOnTheEmailField() = runBlocking {
+    fun confirmedWithoutASessionAsksForThePassword() = runBlocking {
+        backend.identify = ApiResult.Success(IdentifyResponse(exists = true, emailVerified = false))
+        flow.submitIdentifier("rahim@example.com")
+        backend.verify = ApiResult.Success(null)
+        flow.submitCode("123456")
+        assertFalse(state.signedIn)
+        assertEquals(AuthScreen.Password("rahim@example.com"), state.screen)
+        assertEquals(AuthNotice.EMAIL_CONFIRMED, state.notice)
+        assertTrue("back returns to step 1", flow.back())
+        assertEquals(AuthScreen.Identify("rahim@example.com"), state.screen)
+    }
+
+    @Test
+    fun refusedRegistrationStaysOnTheForm() = runBlocking {
         backend.identify = ApiResult.Success(IdentifyResponse(exists = false, emailVerified = false))
         flow.submitIdentifier("new@example.com")
-        backend.register = failure(ErrorCodes.EMAIL_TAKEN, 409)
-        flow.submitRegistration("Rahim", "new@example.com", "password123", "password123")
-        assertEquals(ErrorCodes.EMAIL_TAKEN, state.errorFor(AuthField.EMAIL).code())
+        backend.register = failure(ErrorCodes.RATE_LIMITED, 429)
+        flow.submitRegistration("Rahim", "new@example.com", "password1234", "password1234")
+        assertEquals(ErrorCodes.RATE_LIMITED, state.generalError.code())
         assertTrue(state.screen is AuthScreen.Register)
     }
 
@@ -367,16 +380,16 @@ class AuthFlowTest {
         assertEquals(3, state.errors.size)
         assertTrue(backend.calls.isEmpty())
 
-        backend.reset = failure(ErrorCodes.OTP_EXPIRED)
-        flow.submitReset("123456", "newpassword", "newpassword")
-        assertEquals(ErrorCodes.OTP_EXPIRED, state.errorFor(AuthField.CODE).code())
+        backend.reset = failure(ErrorCodes.INVALID_LOGIN_CODE, 401)
+        flow.submitReset("123456", "newpassword1", "newpassword1")
+        assertEquals(ErrorCodes.INVALID_LOGIN_CODE, state.errorFor(AuthField.CODE).code())
 
         now += 60_000
         flow.resendCode()
         assertEquals("resend rahim@example.com RESET_PASSWORD", backend.calls.last())
 
         backend.reset = ApiResult.Success(Unit)
-        flow.submitReset("123456", "newpassword", "newpassword")
+        flow.submitReset("123456", "newpassword1", "newpassword1")
         assertEquals(AuthScreen.Password("rahim@example.com"), state.screen)
         assertEquals(AuthNotice.PASSWORD_CHANGED, state.notice)
         assertFalse(state.signedIn)
@@ -389,7 +402,7 @@ class AuthFlowTest {
         toPassword()
         flow.openForgot()
         flow.submitForgot("karim@example.com")
-        flow.submitReset("123456", "newpassword", "newpassword")
+        flow.submitReset("123456", "newpassword1", "newpassword1")
         assertEquals(AuthScreen.Password("karim@example.com"), state.screen)
         flow.back()
         assertEquals(AuthScreen.Identify(), state.screen)
@@ -411,8 +424,8 @@ class AuthFlowTest {
         flow.submitPassword("password123")
         flow.submitCode("123456")
         flow.submitForgot("rahim@example.com")
-        flow.submitReset("123456", "password123", "password123")
-        flow.submitRegistration("Rahim", "rahim@example.com", "password123", "password123")
+        flow.submitReset("123456", "password1234", "password1234")
+        flow.submitRegistration("Rahim", "rahim@example.com", "password1234", "password1234")
         flow.resendCode()
         flow.openForgot()
         assertTrue(backend.calls.isEmpty())

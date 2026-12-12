@@ -9,27 +9,26 @@ import org.amnezia.awg.account.api.ErrorCodes
 import org.amnezia.awg.account.mock.MockBackendInterceptor
 import org.amnezia.awg.account.session.AccountKind
 import org.amnezia.awg.account.session.SessionState
-import org.amnezia.awg.crypto.KeyPair
 import org.amnezia.awg.vpn.RouteConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The debug mock must follow the same contract as the real API, through the real client stack. */
+/** The debug mock must follow the same contract as the Core, through the real client stack. */
 class MockBackendInterceptorTest {
     private val mock = MockBackendInterceptor(latencyMillis = 0)
 
     private fun account(
         store: MemoryTokenStore = MemoryTokenStore(),
-        device: DeviceIdentity = DeviceIdentity("device-1", "Pixel 8"),
-        interceptor: MockBackendInterceptor = mock,
-    ) = TestAccount("https://mock.routevpn.invalid/", store, interceptor, device)
+        keys: MemoryDeviceKeys = MemoryDeviceKeys(),
+        devices: MemoryCoreDeviceStore = MemoryCoreDeviceStore(),
+    ) = TestAccount("https://mock.routevpn.invalid/", store, mock, keys = keys, devices = devices)
 
-    private suspend fun rahim(device: DeviceIdentity = DeviceIdentity("device-1", "Pixel 8")): AccountRepository {
-        val repository = account(device = device).repository
-        assertTrue(repository.signIn("rahim@example.com", "password123") is ApiResult.Success)
-        return repository
+    private suspend fun signedIn(email: String = "rahim@example.com", account: TestAccount = account()): TestAccount {
+        assertTrue(account.repository.signIn(email, MockBackendInterceptor.TEST_PASSWORD) is ApiResult.Success)
+        return account
     }
 
     private fun <T> ApiResult<T>.value(): T = (this as ApiResult.Success).value
@@ -39,34 +38,65 @@ class MockBackendInterceptorTest {
     @Test
     fun identify() = runBlocking {
         val repository = account().repository
-        assertEquals(true, (repository.identify("rahim@example.com") as ApiResult.Success).value.exists)
-        assertEquals(false, (repository.identify("new@example.com") as ApiResult.Success).value.exists)
-        assertEquals(ErrorCodes.VALIDATION_ERROR, (repository.identify("not-an-email") as ApiResult.Failure).code)
+        assertEquals(true, repository.identify("rahim@example.com").value().exists)
+        assertEquals(false, repository.identify("unverified@example.com").value().emailVerified)
+        assertEquals(false, repository.identify("new@example.com").value().exists)
+        assertEquals(ErrorCodes.VALIDATION_FAILED, repository.identify("not-an-email").code())
     }
 
     @Test
-    fun emailSignInAndSubscription() = runBlocking {
+    fun emailSignInProfileAndSubscription() = runBlocking {
         val repository = account().repository
-        assertEquals(ErrorCodes.INVALID_CREDENTIALS, (repository.signIn("rahim@example.com", "wrong") as ApiResult.Failure).code)
-        assertTrue(repository.signIn("rahim@example.com", "password123") is ApiResult.Success)
-        assertTrue((repository.subscription() as ApiResult.Success).value.active)
+        assertEquals(ErrorCodes.INVALID_CREDENTIALS, repository.signIn("rahim@example.com", "wrong").code())
+        assertEquals(ErrorCodes.TWO_FACTOR_ACCOUNT, repository.signIn("staff@example.com", "password123").code())
+        val user = repository.signIn("rahim@example.com", "password123").value()
+        assertEquals("Rahim", user.name)
+        assertEquals(AccountKind.EMAIL, user.kind)
+        val subscription = repository.subscription().value()
+        assertTrue(subscription.active)
+        assertEquals(3, subscription.deviceLimit)
+        assertEquals(2, subscription.devicesUsed)
+    }
+
+    @Test
+    fun expiredAccountShowsItsLastPlan() = runBlocking {
+        val subscription = signedIn("expired@example.com").repository.subscription().value()
+        assertFalse(subscription.active)
+        assertEquals("Monthly", subscription.plan)
     }
 
     @Test
     fun cards() = runBlocking {
-        val repository = account().repository
-        val user = (repository.signInWithCard("4000 0000 0003") as ApiResult.Success).value
+        val account = account()
+        val user = account.repository.signInWithCard("4000 0000 0003").value()
         assertEquals(AccountKind.CARD, user.kind)
         assertEquals("0003", user.cardLast4)
+        assertNull(user.email)
+        assertEquals(account.keys.pair!!.publicKey.toBase64(), account.devices.device?.publicKey)
         // 0000 4821 7739 and 9000 0000 0004 have valid check digits.
-        assertEquals(ErrorCodes.INVALID_CARD, (repository.signInWithCard("0000 4821 7739") as ApiResult.Failure).code)
-        assertEquals(ErrorCodes.CARD_EXPIRED, (repository.signInWithCard("9000 0000 0004") as ApiResult.Failure).code)
+        assertEquals(ErrorCodes.INVALID_CARD, account.repository.signInWithCard("0000 4821 7739").code())
+        assertEquals(ErrorCodes.INVALID_CARD, account.repository.signInWithCard("9000 0000 0004").code())
+    }
+
+    @Test
+    fun theSameCardSignsTheAccountInAgainOnANewPhone() = runBlocking {
+        val first = account()
+        val user = first.repository.signInWithCard("4000 0000 0003").value()
+        val second = account()
+        assertEquals(user.id, second.repository.signInWithCard("4000-0000-0003").value().id)
+        assertEquals(1, second.repository.devices().value().size)
+    }
+
+    @Test
+    fun aCardRedeemedByAnEmailAccountIsInUse() = runBlocking {
+        assertTrue(signedIn().repository.redeemCard("4000 0000 0003") is ApiResult.Success)
+        assertEquals(ErrorCodes.CARD_IN_USE, account().repository.signInWithCard("4000 0000 0003").code())
     }
 
     @Test
     fun sessionSurvivesARestart() = runBlocking {
         val store = MemoryTokenStore()
-        account(store).repository.signIn("rahim@example.com", "password123")
+        signedIn(account = account(store))
         val restarted = account(store).repository
         restarted.restore()
         assertTrue(restarted.state.value is SessionState.SignedIn)
@@ -78,145 +108,120 @@ class MockBackendInterceptorTest {
     @Test
     fun registrationNeedsTheEmailCode() = runBlocking {
         val repository = account().repository
-        assertEquals(ErrorCodes.VALIDATION_ERROR, repository.register("new@example.com", "short", "Nadia").code())
-        assertTrue(repository.register("new@example.com", "password123", "Nadia") is ApiResult.Success)
-        assertEquals(ErrorCodes.EMAIL_TAKEN, repository.register("new@example.com", "password123", "Nadia").code())
-
-        val identify = repository.identify("new@example.com").value()
-        assertTrue(identify.exists)
-        assertFalse(identify.emailVerified)
-        assertEquals(ErrorCodes.EMAIL_NOT_VERIFIED, repository.signIn("new@example.com", "password123").code())
-        assertTrue(repository.resendOtp("new@example.com", OtpPurpose.VERIFY_EMAIL) is ApiResult.Success)
-        assertEquals(ErrorCodes.INVALID_OTP, repository.verifyEmail("new@example.com", "000000").code())
-
+        assertTrue(repository.register("new@example.com", "password1234", "Nadia") is ApiResult.Success)
+        assertEquals(false, repository.identify("new@example.com").value().emailVerified)
+        assertEquals(ErrorCodes.INVALID_LOGIN_CODE, repository.verifyEmail("new@example.com", "000000").code())
         val user = repository.verifyEmail("new@example.com", MockBackendInterceptor.OTP).value()
-        assertEquals("Nadia", user.name)
-        assertTrue(repository.me().value().emailVerified)
-        assertFalse("a new account has no plan", repository.subscription().value().active)
-        assertEquals(ErrorCodes.NO_SUBSCRIPTION, repository.vpnConfig("auto", TEST_PUBLIC_KEY).code())
-    }
-
-    @Test
-    fun seededUnverifiedAccount() = runBlocking {
-        val repository = account().repository
-        assertFalse(repository.identify("unverified@example.com").value().emailVerified)
-        assertEquals(ErrorCodes.EMAIL_NOT_VERIFIED, repository.signIn("unverified@example.com", "password123").code())
+        assertEquals("the name typed at registration is set after the code", "Nadia", user?.name)
+        // No plan yet: the phone cannot be registered.
+        assertEquals(ErrorCodes.SUBSCRIPTION_REQUIRED, repository.vpnConfig("auto").code())
     }
 
     @Test
     fun forgotAndResetPassword() = runBlocking {
         val repository = account().repository
         assertTrue(repository.forgotPassword("rahim@example.com") is ApiResult.Success)
-        assertEquals(ErrorCodes.INVALID_OTP, repository.resetPassword("rahim@example.com", "111111", "new-password").code())
+        assertEquals(ErrorCodes.INVALID_LOGIN_CODE, repository.resetPassword("rahim@example.com", "000000", "new-password").code())
         assertTrue(repository.resetPassword("rahim@example.com", MockBackendInterceptor.OTP, "new-password") is ApiResult.Success)
-        assertEquals(ErrorCodes.INVALID_CREDENTIALS, repository.signIn("rahim@example.com", "password123").code())
         assertTrue(repository.signIn("rahim@example.com", "new-password") is ApiResult.Success)
     }
 
     @Test
-    fun locations() = runBlocking {
-        val codes = rahim().locations().value().map { it.countryCode }
-        assertEquals(listOf("SG", "IN", "DE", "NL", "US"), codes)
+    fun locationsLeaveOutRegionsOutsideThePlan() = runBlocking {
+        val codes = signedIn().repository.locations().value().map { it.code }
+        assertEquals(listOf("sg", "in", "de", "us", "us-west"), codes)
     }
 
     @Test
-    fun vpnConfigIsAValidConfigOnceTheDeviceAddsItsKey() = runBlocking {
-        val repository = rahim()
-        val keys = KeyPair()
-        val dto = repository.vpnConfig("auto", keys.publicKey.toBase64()).value()
-        assertEquals("SG", dto.server.countryCode)
-        assertFalse("the server never sends a private key", dto.config.contains("PrivateKey", ignoreCase = true))
-
-        val config = RouteConfig.build(dto.config, keys.privateKey)
-        assertEquals(keys.publicKey, config.`interface`.keyPair.publicKey)
-        val peer = config.peers.single()
-        assertEquals("203.0.113.1", peer.endpoint.get().host)
-        assertEquals(51820, peer.endpoint.get().port)
-        assertTrue(peer.preSharedKey.isPresent)
-
-        // Same device again: same address, no new device entry.
-        val again = repository.vpnConfig("DE", keys.publicKey.toBase64()).value()
-        assertEquals("DE", again.server.countryCode)
-        val address = Regex("Address = (\\S+)/32")
-        assertEquals(address.find(dto.config)?.value, address.find(again.config)?.value)
-        assertEquals(3, repository.devices().value().size)
+    fun vpnConfigIsAValidConfigOnceThePhoneAddsItsKey() = runBlocking {
+        val account = signedIn()
+        val config = account.repository.vpnConfig("de").value()
+        assertEquals("de", config.server.regionCode)
+        assertEquals("Frankfurt", config.server.city)
+        assertFalse("the server never sends a private key", config.config.contains("PrivateKey"))
+        val parsed = RouteConfig.build(config.config, account.keys.pair!!.privateKey)
+        assertEquals(account.keys.pair!!.privateKey, parsed.`interface`.keyPair.privateKey)
+        // The second connect reuses the registered phone.
+        assertTrue(account.repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(1, account.keys.replaced)
     }
 
     @Test
     fun vpnConfigErrors() = runBlocking {
-        val repository = rahim()
-        assertEquals(ErrorCodes.NO_SERVER_AVAILABLE, repository.vpnConfig("US", TEST_PUBLIC_KEY).code())
-        assertEquals(ErrorCodes.COUNTRY_NOT_AVAILABLE, repository.vpnConfig("XX", TEST_PUBLIC_KEY).code())
-        assertEquals(ErrorCodes.VALIDATION_ERROR, repository.vpnConfig("auto", "not-a-key").code())
-
-        val expired = account().repository
-        expired.signIn("expired@example.com", "password123")
-        assertFalse(expired.subscription().value().active)
-        assertEquals(ErrorCodes.SUBSCRIPTION_EXPIRED, expired.vpnConfig("auto", TEST_PUBLIC_KEY).code())
+        val repository = signedIn().repository
+        assertEquals(ErrorCodes.NO_SERVER_AVAILABLE, repository.vpnConfig("us").code())
+        assertEquals(ErrorCodes.REGION_NOT_ALLOWED, repository.vpnConfig("nl").code())
+        assertEquals(ErrorCodes.SUBSCRIPTION_REQUIRED, signedIn("expired@example.com").repository.vpnConfig("auto").code())
     }
 
     @Test
     fun deviceLimitAndRemoval() = runBlocking {
-        val phone = rahim()
-        assertTrue(phone.vpnConfig("auto", TEST_PUBLIC_KEY) is ApiResult.Success)
-        val devices = phone.devices().value()
+        val rahim = signedIn()
+        assertTrue(rahim.repository.vpnConfig("auto") is ApiResult.Success)
+        val devices = rahim.repository.devices().value()
         assertEquals(3, devices.size)
-        assertEquals("Pixel 8", devices.single { it.current }.deviceName)
-        assertEquals(3, phone.subscription().value().devicesUsed)
+        assertEquals(1, devices.count { it.current })
 
-        val tablet = rahim(DeviceIdentity("device-2", "Galaxy Tab"))
-        assertEquals(ErrorCodes.DEVICE_LIMIT_REACHED, tablet.vpnConfig("auto", TEST_PUBLIC_KEY).code())
-        val old = tablet.devices().value().first { !it.current && it.deviceName != "Pixel 8" }
-        assertTrue(tablet.removeDevice(old.id) is ApiResult.Success)
-        assertFalse(tablet.removeDevice(old.id) is ApiResult.Success)
-        assertTrue(tablet.vpnConfig("auto", TEST_PUBLIC_KEY) is ApiResult.Success)
+        // A second phone: the plan allows 3 devices.
+        val other = signedIn()
+        assertEquals(ErrorCodes.DEVICE_LIMIT_REACHED, other.repository.vpnConfig("auto").code())
+        val seeded = other.repository.devices().value().first { !it.current && it.deviceName == "Galaxy A54" }
+        assertTrue(other.repository.removeDevice(seeded.id) is ApiResult.Success)
+        assertTrue(other.repository.vpnConfig("auto") is ApiResult.Success)
     }
 
     @Test
-    fun logoutRemovesThisDevice() = runBlocking {
-        val phone = rahim()
-        phone.vpnConfig("auto", TEST_PUBLIC_KEY)
-        phone.signOut()
-        val other = rahim(DeviceIdentity("device-2", "Galaxy Tab"))
-        assertEquals(2, other.devices().value().size)
+    fun aRemovedPhoneRegistersAgain() = runBlocking {
+        val rahim = signedIn()
+        assertTrue(rahim.repository.vpnConfig("auto") is ApiResult.Success)
+        val mine = rahim.devices.device!!.id
+        // Removed elsewhere (another phone, the dashboard).
+        val other = signedIn()
+        assertTrue(other.repository.removeDevice(mine) is ApiResult.Success)
+        assertTrue(rahim.repository.vpnConfig("auto") is ApiResult.Success)
+        assertTrue(rahim.devices.device!!.id != mine)
+    }
+
+    @Test
+    fun logoutRemovesThisPhone() = runBlocking {
+        val rahim = signedIn()
+        assertTrue(rahim.repository.vpnConfig("auto") is ApiResult.Success)
+        rahim.repository.signOut()
+        assertNull(rahim.devices.device)
+        assertEquals(2, signedIn().repository.devices().value().size)
     }
 
     @Test
     fun redeemCard() = runBlocking {
-        val repository = rahim()
-        val before = repository.subscription().value().expiresAt
-        val after = repository.redeemCard("4000 0000 0016").value()
-        assertTrue(after.active)
-        assertTrue(after.expiresAt!! > before!!)
-        assertEquals(ErrorCodes.CARD_ALREADY_USED, repository.redeemCard("4000 0000 0016").code())
-        assertEquals(ErrorCodes.CARD_ALREADY_USED, repository.redeemCard("9000 0000 0004").code())
-        assertEquals(ErrorCodes.INVALID_CARD, repository.redeemCard("0000 4821 7739").code())
+        val repository = signedIn("expired@example.com").repository
+        assertEquals(ErrorCodes.INVALID_CARD, repository.redeemCard("9000 0000 0004").code())
+        assertTrue(repository.redeemCard("4000 0000 0003").value().active)
+        assertEquals(ErrorCodes.INVALID_CARD, repository.redeemCard("4000 0000 0003").code())
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
     }
 
     @Test
     fun deleteEmailAccount() = runBlocking {
-        val repository = rahim()
+        val repository = signedIn().repository
         assertEquals(ErrorCodes.INVALID_CREDENTIALS, repository.deleteAccount("wrong").code())
-        assertTrue(repository.state.value is SessionState.SignedIn)
         assertTrue(repository.deleteAccount("password123") is ApiResult.Success)
         assertEquals(SessionState.SignedOut, repository.state.value)
-        assertFalse(repository.identify("rahim@example.com").value().exists)
+        assertEquals(false, account().repository.identify("rahim@example.com").value().exists)
     }
 
     @Test
     fun deleteCardAccount() = runBlocking {
         val repository = account().repository
-        repository.signInWithCard("4000 0000 0003")
-        assertEquals("card-30", repository.subscription().value().plan)
-        assertEquals("0003", repository.me().value().cardLast4)
+        assertTrue(repository.signInWithCard("4000 0000 0003") is ApiResult.Success)
+        // 4000 0000 0016 has a valid check digit but is not this account's card.
         assertEquals(ErrorCodes.INVALID_CARD, repository.deleteAccount("4000 0000 0016").code())
         assertTrue(repository.deleteAccount("4000 0000 0003") is ApiResult.Success)
+        assertEquals(SessionState.SignedOut, repository.state.value)
     }
 
     @Test
     fun appConfig() = runBlocking {
-        assertEquals(0, account().repository.appConfig().value().minVersionCode)
-        val forced = account(interceptor = MockBackendInterceptor(latencyMillis = 0, minVersionCode = 99))
-        assertEquals(99, forced.repository.appConfig().value().minVersionCode)
+        val repository = TestAccount("https://mock.routevpn.invalid/", testInterceptor = MockBackendInterceptor(latencyMillis = 0, minVersionCode = 7)).repository
+        assertEquals(7, repository.appConfig().value().minVersionCode)
     }
 }

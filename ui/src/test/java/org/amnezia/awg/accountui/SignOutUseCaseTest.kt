@@ -130,7 +130,7 @@ class SignOutUseCaseTest {
     fun deleteAccountNeedsAConfirmation() = runBlocking {
         var called = false
         val useCase = DeleteAccountUseCase({ called = true; ApiResult.Success(Unit) }, SignOutUseCase(FakeSteps()))
-        assertEquals(ErrorCodes.VALIDATION_ERROR, (useCase("  ") as ApiResult.Failure).code)
+        assertEquals(ErrorCodes.VALIDATION_FAILED, (useCase("  ") as ApiResult.Failure).code)
         assertFalse(called)
     }
 

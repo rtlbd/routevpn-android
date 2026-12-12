@@ -6,9 +6,24 @@ package org.amnezia.awg.account.api
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-// Request and response bodies of the RouteVPN API, as specified in docs/api/backend-prompt.md.
+// Request and response bodies of the RouteVPN Core API (`/api/v1`, see docs/api/core-api.md and
+// the Core's api/openapi/openapi.yaml). Only the fields the app uses are declared: the JSON
+// parser ignores the others. The Core refuses unknown fields in requests (422), so request
+// classes contain exactly the documented fields, and optional ones are left out when null.
 // Classes that carry tokens, card numbers, passwords or tunnel configs override toString() so
 // that they never end up in a log by accident.
+
+/** Every successful Core response is `{"data": …}`. */
+@Serializable
+data class Envelope<T>(val data: T)
+
+/**
+ * `GET /subscriptions/current`, whose `data` is null without a current subscription. Retrofit
+ * passes a Java type to the converter, which loses Kotlin's `?` on `Envelope<T?>`, so the nullable
+ * envelope needs its own class.
+ */
+@Serializable
+data class CurrentSubscriptionEnvelope(val data: CoreSubscriptionDto? = null)
 
 @Serializable
 data class IdentifyRequest(val email: String)
@@ -19,42 +34,32 @@ data class IdentifyResponse(
     @SerialName("email_verified") val emailVerified: Boolean = false,
 )
 
+/** `POST /auth/login` and `POST /auth/register`. */
 @Serializable
-data class LoginRequest(
-    val email: String,
-    val password: String,
-    @SerialName("device_id") val deviceId: String,
-    @SerialName("device_name") val deviceName: String,
+data class Credentials(val email: String, val password: String) {
+    override fun toString() = "Credentials"
+}
+
+/**
+ * `POST /auth/login`. Accounts with two-factor authentication (staff, resellers) get
+ * [mfaRequired] and no [tokens]: the app does not support them and sends them to the dashboard.
+ */
+@Serializable
+data class LoginResult(
+    @SerialName("mfa_required") val mfaRequired: Boolean,
+    val tokens: TokenPairDto? = null,
 ) {
-    override fun toString() = "LoginRequest(device_id=$deviceId)"
+    override fun toString() = "LoginResult(mfa_required=$mfaRequired)"
+}
+
+/** `POST /auth/verify-email/code`. */
+@Serializable
+data class EmailCodeRequest(val email: String, val code: String) {
+    override fun toString() = "EmailCodeRequest"
 }
 
 @Serializable
-data class CardLoginRequest(
-    @SerialName("card_number") val cardNumber: String,
-    @SerialName("device_id") val deviceId: String,
-    @SerialName("device_name") val deviceName: String,
-) {
-    override fun toString() = "CardLoginRequest(device_id=$deviceId)"
-}
-
-@Serializable
-data class RegisterRequest(val email: String, val password: String, val name: String) {
-    override fun toString() = "RegisterRequest"
-}
-
-@Serializable
-data class VerifyEmailRequest(
-    val email: String,
-    val code: String,
-    @SerialName("device_id") val deviceId: String,
-    @SerialName("device_name") val deviceName: String,
-) {
-    override fun toString() = "VerifyEmailRequest(device_id=$deviceId)"
-}
-
-@Serializable
-data class ResendOtpRequest(val email: String, val purpose: String) {
+data class ResendCodeRequest(val email: String, val purpose: String) {
     companion object {
         const val PURPOSE_VERIFY_EMAIL = "verify_email"
         const val PURPOSE_RESET_PASSWORD = "reset_password"
@@ -64,13 +69,14 @@ data class ResendOtpRequest(val email: String, val purpose: String) {
 @Serializable
 data class ForgotPasswordRequest(val email: String)
 
+/** `POST /auth/reset-password/code`. */
 @Serializable
-data class ResetPasswordRequest(
+data class ResetPasswordCodeRequest(
     val email: String,
     val code: String,
     @SerialName("new_password") val newPassword: String,
 ) {
-    override fun toString() = "ResetPasswordRequest"
+    override fun toString() = "ResetPasswordCodeRequest"
 }
 
 @Serializable
@@ -78,106 +84,156 @@ data class RefreshRequest(@SerialName("refresh_token") val refreshToken: String)
     override fun toString() = "RefreshRequest"
 }
 
+/** The Core's token pair. It names no user: the app reads `GET /profile` after signing in. */
 @Serializable
-data class LogoutRequest(@SerialName("refresh_token") val refreshToken: String) {
-    override fun toString() = "LogoutRequest"
+data class TokenPairDto(
+    @SerialName("access_token") val accessToken: String,
+    @SerialName("expires_in") val expiresIn: Long = 0,
+    @SerialName("refresh_token") val refreshToken: String,
+) {
+    override fun toString() = "TokenPairDto"
 }
 
+/** `GET /profile`. [kind] is `email` or `card`. */
 @Serializable
-data class RedeemCardRequest(@SerialName("card_number") val cardNumber: String) {
-    override fun toString() = "RedeemCardRequest"
-}
+data class ProfileDto(
+    val id: String,
+    val kind: String,
+    val email: String? = null,
+    @SerialName("email_verified") val emailVerified: Boolean = false,
+    @SerialName("card_last4") val cardLast4: String? = null,
+    @SerialName("display_name") val displayName: String? = null,
+)
 
-/** Email accounts confirm with [password], card accounts with the card they were created with. */
+/** `PATCH /profile`: only the display name. */
+@Serializable
+data class ProfilePatch(@SerialName("display_name") val displayName: String)
+
+/** `POST /profile/delete`: [password] for an e-mail account, [cardCode] for a card account. */
 @Serializable
 data class DeleteAccountRequest(
     val password: String? = null,
-    @SerialName("card_number") val cardNumber: String? = null,
+    @SerialName("card_code") val cardCode: String? = null,
 ) {
     override fun toString() = "DeleteAccountRequest"
 }
 
 @Serializable
-data class UserDto(
+data class PlanRefDto(val code: String? = null, val name: String? = null)
+
+/**
+ * A subscription (`GET /subscriptions/current`, `GET /subscriptions`). [status] is `active`,
+ * `suspended`, `expired` or `cancelled`. Only `/subscriptions/current` sends [devicesUsed].
+ */
+@Serializable
+data class CoreSubscriptionDto(
     val id: String,
-    val kind: String,
-    val email: String? = null,
-    val name: String? = null,
-    @SerialName("card_last4") val cardLast4: String? = null,
-)
-
-@Serializable
-data class MeDto(
-    val id: String,
-    val kind: String,
-    val email: String? = null,
-    val name: String? = null,
-    @SerialName("email_verified") val emailVerified: Boolean = false,
-    @SerialName("card_last4") val cardLast4: String? = null,
-)
-
-@Serializable
-data class TokenPairDto(
-    @SerialName("access_token") val accessToken: String,
-    @SerialName("access_expires_in") val accessExpiresIn: Long,
-    @SerialName("refresh_token") val refreshToken: String,
-    @SerialName("refresh_expires_in") val refreshExpiresIn: Long,
-    val user: UserDto,
-) {
-    override fun toString() = "TokenPairDto(user=${user.id})"
-}
-
-@Serializable
-data class SubscriptionDto(
-    val active: Boolean,
-    val plan: String? = null,
-    @SerialName("expires_at") val expiresAt: String? = null,
+    val status: String,
+    val plan: PlanRefDto? = null,
     @SerialName("device_limit") val deviceLimit: Int = 0,
-    @SerialName("devices_used") val devicesUsed: Int = 0,
+    @SerialName("ends_at") val endsAt: String? = null,
+    @SerialName("devices_used") val devicesUsed: Int? = null,
 )
 
+/** `POST /devices`. [publicKey] is the device's own WireGuard key: the Core never gets the private key. */
 @Serializable
-data class LocationDto(
-    @SerialName("country_code") val countryCode: String,
-    @SerialName("country_name") val countryName: String,
-    @SerialName("server_count") val serverCount: Int = 0,
-)
-
-@Serializable
-data class LocationsDto(val locations: List<LocationDto>)
-
-@Serializable
-data class VpnConfigRequest(
-    val country: String,
+data class DeviceCreateRequest(
+    val name: String,
+    val platform: String,
+    @SerialName("app_version") val appVersion: String? = null,
     @SerialName("public_key") val publicKey: String,
-    @SerialName("device_id") val deviceId: String,
-    @SerialName("device_name") val deviceName: String,
 )
 
 @Serializable
-data class ServerDto(
+data class CoreDeviceDto(
     val id: String,
+    val name: String,
+    val status: String? = null,
+    @SerialName("last_seen_at") val lastSeenAt: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+/** `GET /vpn/servers`: one region. [allowed] is false when the plan does not include it. */
+@Serializable
+data class VpnServerDto(
+    @SerialName("region_code") val regionCode: String,
+    @SerialName("country_code") val countryCode: String,
+    val cities: List<String> = emptyList(),
+    val allowed: Boolean = true,
+)
+
+/** `POST /vpn/connect`. Without [regionCode] the Core keeps the device's server or chooses one. */
+@Serializable
+data class ConnectRequest(
+    @SerialName("device_id") val deviceId: String,
+    @SerialName("region_code") val regionCode: String? = null,
+)
+
+@Serializable
+data class ConnectionServerDto(
+    @SerialName("region_code") val regionCode: String,
     @SerialName("country_code") val countryCode: String,
     val city: String? = null,
 )
 
+/** The tunnel configuration without the private key; [text] is the configuration file. */
 @Serializable
-data class VpnConfigDto(val server: ServerDto, val config: String) {
-    override fun toString() = "VpnConfigDto(server=${server.id})"
+data class ClientConfigDto(val text: String) {
+    override fun toString() = "ClientConfigDto"
+}
+
+/**
+ * `POST /vpn/connect`, `GET /vpn/connections/{id}`. [status] is `provisioning` until the server
+ * confirms the peer, then `active` (with [config]); `failed`, `revoking` and `revoked` end it.
+ */
+@Serializable
+data class ConnectionDto(
+    val id: String,
+    val status: String,
+    val server: ConnectionServerDto? = null,
+    val config: ClientConfigDto? = null,
+) {
+    override fun toString() = "ConnectionDto(id=$id, status=$status)"
+}
+
+/** The device part of `POST /cards/activate` (the same fields as `POST /devices`). */
+@Serializable
+data class CardDeviceRequest(
+    val name: String,
+    val platform: String,
+    @SerialName("app_version") val appVersion: String? = null,
+    @SerialName("public_key") val publicKey: String,
+)
+
+/** `POST /cards/activate`: sign in (or create the account) with a prepaid card on this device. */
+@Serializable
+data class CardActivateRequest(val code: String, val device: CardDeviceRequest) {
+    override fun toString() = "CardActivateRequest"
+}
+
+/**
+ * [device] and [subscription] are null when a card account whose term has ended signs in again:
+ * it renews with `POST /cards/redeem`, then registers the device.
+ */
+@Serializable
+data class CardActivationDto(
+    val tokens: TokenPairDto,
+    val device: CoreDeviceDto? = null,
+    val subscription: CoreSubscriptionDto? = null,
+    val rebound: Boolean = false,
+) {
+    override fun toString() = "CardActivationDto(rebound=$rebound)"
 }
 
 @Serializable
-data class DeviceDto(
-    val id: String,
-    @SerialName("device_name") val deviceName: String,
-    @SerialName("country_code") val countryCode: String? = null,
-    @SerialName("last_config_at") val lastConfigAt: String? = null,
-    val current: Boolean = false,
-)
+data class CardRedeemRequest(val code: String) {
+    override fun toString() = "CardRedeemRequest"
+}
 
 @Serializable
-data class DevicesDto(val devices: List<DeviceDto>)
+data class CardRedemptionDto(val subscription: CoreSubscriptionDto? = null)
 
+/** `GET /app/config?platform=android`. Version codes are Android `versionCode`s; 0 means not set. */
 @Serializable
 data class AppConfigDto(
     @SerialName("min_version_code") val minVersionCode: Int = 0,

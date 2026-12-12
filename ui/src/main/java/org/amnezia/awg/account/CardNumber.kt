@@ -5,7 +5,7 @@ package org.amnezia.awg.account
 
 /**
  * RouteVPN prepaid (scratch) card numbers: 12 digits, the last one a Damm check digit over the
- * first 11 (docs/api/backend-prompt.md, "Prepaid cards"). Cards are printed as plain digits; the
+ * first 11, as the RouteVPN Core makes and checks them (docs/api/core-api.md, "Prepaid cards"). Cards are printed as plain digits; the
  * user may type spaces or dashes, which are stripped, and only the 12 digits are sent. Checking on
  * the phone catches every single-digit typo and every swap of two neighbouring digits before it
  * reaches the server and counts against its rate limit. A card number is a credential: never log it.

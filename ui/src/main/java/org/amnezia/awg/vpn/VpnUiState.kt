@@ -3,14 +3,15 @@
  */
 package org.amnezia.awg.vpn
 
-import org.amnezia.awg.account.AccountRepository
+import org.amnezia.awg.account.RegionCode
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.AppConfigDto
 import org.amnezia.awg.account.api.LocationDto
 import org.amnezia.awg.account.api.ServerDto
 import org.amnezia.awg.account.api.SubscriptionDto
+import java.util.Locale
 
-/** What the subscription allows, from `GET /subscription`. */
+/** What the subscription allows (`AccountRepository.subscription`). */
 enum class SubscriptionAccess {
     /** Not loaded (yet). Connecting is allowed; the server decides. */
     UNKNOWN,
@@ -31,33 +32,61 @@ enum class SubscriptionAccess {
     }
 }
 
-/** One entry of the location dropdown: AUTO or a country from `GET /locations`. */
-data class LocationOption(val code: String, val name: String, val serverCount: Int) {
+/**
+ * One entry of the location dropdown: AUTO or a region from `GET /vpn/servers`. [code] is the
+ * region code sent with connect; [countryCode] is ISO alpha-2 (upper case) for the name and badge.
+ * [withCity] is set when several regions share the country, so their names show the city.
+ */
+data class LocationOption(
+    val code: String,
+    val countryCode: String = "",
+    val cities: List<String> = emptyList(),
+    val withCity: Boolean = false,
+) {
     val isAuto: Boolean
         get() = code == AUTO_CODE
 
+    /** The short code shown in the badge ("SG"). */
+    val badge: String
+        get() = countryCode.ifEmpty { code.uppercase(Locale.ROOT) }
+
+    /** "Singapore", or "United States · New York" when [withCity]; empty for AUTO. */
+    fun name(locale: Locale): String {
+        if (isAuto) return ""
+        val country = countryCode.takeIf { it.length == 2 }
+            ?.let { Locale("", it).getDisplayCountry(locale) }
+            ?.takeIf { it.isNotBlank() && !it.equals(countryCode, ignoreCase = true) }
+            ?: badge
+        val city = cities.firstOrNull()?.takeIf { withCity && it.isNotBlank() } ?: return country
+        return "$country · $city"
+    }
+
     companion object {
-        /** Same value as the API's `country: "auto"` and `SelectedLocationStore.AUTO`. */
-        const val AUTO_CODE = AccountRepository.COUNTRY_AUTO
+        /** Same value as [RegionCode.AUTO] and `SelectedLocationStore.AUTO`. */
+        const val AUTO_CODE = RegionCode.AUTO
 
         /** AUTO; its name and subtitle come from string resources. */
-        val AUTO = LocationOption(AUTO_CODE, "", 0)
+        val AUTO = LocationOption(AUTO_CODE)
 
-        /** [AUTO_CODE] for AUTO or anything that is not a two-letter code; otherwise the code upper-cased. */
-        fun normalize(code: String): String {
-            val trimmed = code.trim()
-            return if (trimmed.length == 2 && trimmed.all { it in 'a'..'z' || it in 'A'..'Z' }) trimmed.uppercase() else AUTO_CODE
-        }
+        /** [AUTO_CODE] for AUTO or anything that is not a region code; otherwise the code lower-cased. */
+        fun normalize(code: String): String = RegionCode.normalize(code)
 
-        /** AUTO first, then the server's countries in its order (bad or repeated codes skipped). */
+        /** A remembered region that the list does not contain (yet). */
+        fun unlisted(code: String): LocationOption =
+            if (code == AUTO_CODE) AUTO else LocationOption(code, code.take(2).uppercase(Locale.ROOT))
+
+        /** AUTO first, then the server's regions in its order (bad or repeated codes skipped). */
         fun options(locations: List<LocationDto>): List<LocationOption> {
             val seen = HashSet<String>()
-            val countries = locations.mapNotNull { dto ->
-                val code = normalize(dto.countryCode)
-                if (code == AUTO_CODE || !seen.add(code)) null
-                else LocationOption(code, dto.countryName.ifBlank { code }, dto.serverCount)
+            val regions = locations.filter { dto ->
+                val code = normalize(dto.code)
+                code != AUTO_CODE && seen.add(code)
             }
-            return listOf(AUTO) + countries
+            val perCountry = regions.groupingBy { it.countryCode.uppercase(Locale.ROOT) }.eachCount()
+            return listOf(AUTO) + regions.map { dto ->
+                val country = dto.countryCode.uppercase(Locale.ROOT)
+                LocationOption(normalize(dto.code), country, dto.cities, withCity = (perCountry[country] ?: 0) > 1)
+            }
         }
     }
 }
@@ -77,7 +106,7 @@ data class VpnUiState(
     val access: SubscriptionAccess = SubscriptionAccess.UNKNOWN,
     val subscription: SubscriptionDto? = null,
     val locations: List<LocationOption> = listOf(LocationOption.AUTO),
-    /** AUTO or a two-letter code. */
+    /** AUTO or a region code. */
     val selected: String = LocationOption.AUTO_CODE,
     val tunnel: TunnelStatus = TunnelStatus.DOWN,
     /** A connect is running (fetching the config, starting the tunnel). */
@@ -107,10 +136,9 @@ data class VpnUiState(
     val canConnect: Boolean
         get() = access != SubscriptionAccess.EXPIRED && access != SubscriptionAccess.NONE
 
-    /** The selected entry; a remembered country missing from the list keeps its code as name. */
+    /** The selected entry; a remembered region missing from the list is shown by its code. */
     val selectedOption: LocationOption
-        get() = locations.firstOrNull { it.code == selected }
-            ?: if (selected == LocationOption.AUTO_CODE) LocationOption.AUTO else LocationOption(selected, selected, 0)
+        get() = locations.firstOrNull { it.code == selected } ?: LocationOption.unlisted(selected)
 }
 
 /** Extra action offered with a [VpnNotice.Api] message. */
@@ -144,7 +172,7 @@ sealed interface VpnNotice {
 sealed interface VpnEffect {
     data class Notice(val notice: VpnNotice) : VpnEffect
 
-    /** `/vpn/config` answered DEVICE_LIMIT_REACHED: open Devices with the limit hint. */
+    /** Registering the phone answered `device_limit_reached`: open Devices with the limit hint. */
     data object OpenDevicesForLimit : VpnEffect
 
     /** The session ended (refresh token refused): open login. The VPN keeps running. */
@@ -154,7 +182,7 @@ sealed interface VpnEffect {
     data class UpdateRequired(val updateUrl: String?) : VpnEffect
 }
 
-/** `/app/config` rule: an update is required when `min_version_code` is above this build's. */
+/** `GET /app/config` rule: an update is required when `min_version_code` is above this build's. */
 object UpdatePolicy {
     fun isUpdateRequired(config: AppConfigDto, versionCode: Int): Boolean = config.minVersionCode > versionCode
 }

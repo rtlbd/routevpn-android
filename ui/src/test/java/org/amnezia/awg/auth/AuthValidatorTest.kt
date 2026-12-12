@@ -57,9 +57,12 @@ class AuthValidatorTest {
         assertEquals(InputProblem.PASSWORD_EMPTY, AuthValidator.signInPasswordProblem(""))
         assertNull("sign-in accepts any non-empty password", AuthValidator.signInPasswordProblem("x"))
         assertEquals(InputProblem.PASSWORD_EMPTY, AuthValidator.newPasswordProblem(""))
-        assertEquals(InputProblem.PASSWORD_SHORT, AuthValidator.newPasswordProblem("1234567"))
-        assertNull(AuthValidator.newPasswordProblem("12345678"))
-        assertNull("spaces count", AuthValidator.newPasswordProblem("       a"))
+        // The Core's rule: at least 12 characters (code points, like the Core's runes).
+        assertEquals(InputProblem.PASSWORD_SHORT, AuthValidator.newPasswordProblem("12345678901"))
+        assertNull(AuthValidator.newPasswordProblem("123456789012"))
+        assertNull("spaces count", AuthValidator.newPasswordProblem("           a"))
+        assertEquals(InputProblem.PASSWORD_SHORT, AuthValidator.newPasswordProblem("\uD83D\uDD11".repeat(11)))
+        assertNull(AuthValidator.newPasswordProblem("\uD83D\uDD11".repeat(12)))
         assertEquals(InputProblem.PASSWORD_MISMATCH, AuthValidator.confirmProblem("password123", "password124"))
         assertNull(AuthValidator.confirmProblem("password123", "password123"))
     }

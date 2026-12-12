@@ -5,7 +5,7 @@ package org.amnezia.awg.account.session
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import org.amnezia.awg.account.api.UserDto
+import org.amnezia.awg.account.api.ProfileDto
 
 @Serializable
 enum class AccountKind {
@@ -23,11 +23,12 @@ data class AccountUser(
     @SerialName("card_last4") val cardLast4: String? = null,
 )
 
-fun UserDto.toAccountUser() = AccountUser(
+/** The account as `GET /profile` describes it. */
+fun ProfileDto.toAccountUser() = AccountUser(
     id = id,
     kind = if (kind == "card") AccountKind.CARD else AccountKind.EMAIL,
-    email = email,
-    name = name,
+    email = email?.takeIf { kind != "card" && it.isNotBlank() },
+    name = displayName?.trim()?.ifEmpty { null },
     cardLast4 = cardLast4,
 )
 

@@ -8,6 +8,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- The app now talks to the RouteVPN Core API (`/api/v1/` on `routevpnApiBaseUrl`) instead of
+  the earlier draft contract: `{"data": …}` responses, the Core's lower-case error codes, the
+  profile after every sign-in, e-mail codes that may confirm without signing in (then the
+  password step opens), card sign-in that registers the phone in the same call, and account
+  deletion with the password or a redeemed card. How the app uses each call:
+  `docs/api/core-api.md`; `docs/api/backend-prompt.md` is retired.
+- This phone becomes a Core device at its first connect (with a new key pair; the Core never
+  takes a public key twice), and registers again by itself when it was removed elsewhere.
+  Connecting waits until the server has confirmed the connection (up to 30 seconds).
+- Server locations are the Core's regions (`sg`, `us-west`, …): a country with more than one
+  region shows the city as well; regions outside the plan are not listed.
+- New passwords need at least 12 characters, as the Core requires.
+- Staff accounts with two-factor authentication cannot sign in on the phone and get a message
+  saying so.
+- Error messages for the Core's codes in English and Bengali (account suspended, card in use,
+  subscription required, bandwidth limit, connection not ready); messages for codes the Core
+  does not send were removed.
+- The debug mock API follows the Core contract (test accounts in `MockBackendInterceptor`).
+
 ## [1.0.6]
 
 ### Added

@@ -76,17 +76,16 @@ class AccountPresentationTest {
     fun deviceListPutsThisPhoneFirstThenMostRecent() {
         val items = DeviceItem.list(
             listOf(
-                DeviceDto("a", "Old tablet", null, "2026-01-01T00:00:00Z", false),
-                DeviceDto("b", "Galaxy A54", "in", "2026-12-09T10:00:00Z", false),
-                DeviceDto("c", "Pixel 8", "SG", "2026-11-01T00:00:00Z", true),
-                DeviceDto("d", " ", "XYZ", null, false),
+                DeviceDto("a", "Old tablet", "2026-01-01T00:00:00Z", false),
+                DeviceDto("b", "Galaxy A54", "2026-12-09T10:00:00Z", false),
+                DeviceDto("c", "Pixel 8", "2026-11-01T00:00:00Z", true),
+                DeviceDto("d", " ", null, false),
             ),
         )
         assertEquals(listOf("c", "b", "a", "d"), items.map { it.id })
         assertFalse(items[0].removable)
         assertTrue(items[1].removable)
-        assertEquals("IN", items[1].countryCode)
-        assertNull(items[3].countryCode)
+        assertEquals(1796810400000L, items[1].lastUsedMillis)
         assertEquals("d", items[3].name)
         assertNull(items[3].lastUsedMillis)
     }

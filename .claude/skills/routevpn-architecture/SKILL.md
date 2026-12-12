@@ -22,8 +22,9 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
 - Account layer (`org.amnezia.awg.account`): `AccountContainer` (manual DI, one per process,
   `Application.getAccount()`) → `AccountRepository` (plain Kotlin, every call of the contract) →
   Retrofit `RouteApi` + `SessionManager` (token interceptor/authenticator) + `DataStoreTokenStore`;
-  plus `DeviceKeyStore` (the device's WireGuard key pair, private key sealed) and
-  `SelectedLocationStore`. The API contract is `docs/api/backend-prompt.md`; `gradle.properties` sets
+  plus `DeviceKeyStore` (the device's WireGuard key pair, private key sealed),
+  `DataStoreCoreDeviceStore` (this phone's Core device id, registered at the first connect) and
+  `SelectedLocationStore`. The API is the RouteVPN Core API (`docs/api/core-api.md`; its OpenAPI document in `rtlbd/routevpn-core` is the contract); `gradle.properties` sets
   `routevpnApiBaseUrl=https://api.rtlbd.com`; debug builds with it empty
   (`-ProutevpnApiBaseUrl=`, as `scripts/ci/emulator-run.sh` does) use `MockBackendInterceptor`, which implements every endpoint. Results are
   `ApiResult`; map them to text with `ui/ApiErrorMessages` (strings in `strings_errors.xml`).
