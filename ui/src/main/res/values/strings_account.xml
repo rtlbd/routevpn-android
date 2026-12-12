@@ -69,7 +69,6 @@
     <string name="devices_last_used">Last used %1$s</string>
     <string name="devices_never_used">Not connected yet</string>
     <!-- Country and last use, e.g. "Singapore · Last used 3 days ago". -->
-    <string name="devices_meta_format" translatable="false">%1$s · %2$s</string>
     <plurals name="devices_info">
         <item quantity="one">Your plan works on %d device at once. When a new phone cannot connect because the limit is reached, remove one you no longer use.</item>
         <item quantity="other">Your plan works on %d devices at once. When a new phone cannot connect because the limit is reached, remove one you no longer use.</item>

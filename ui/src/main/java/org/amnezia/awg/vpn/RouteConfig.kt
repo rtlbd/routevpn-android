@@ -9,9 +9,10 @@ import org.amnezia.awg.crypto.Key
 import java.io.IOException
 
 /**
- * Turns the config text from `POST /vpn/config` into a [Config] for this device.
+ * Turns the config text of a Core connection (`config.text` of `GET /vpn/connections/{id}`) into a
+ * [Config] for this device.
  *
- * The server never sends a `PrivateKey` (docs/api/backend-prompt.md): the device adds its own,
+ * The server never sends a `PrivateKey` (docs/api/core-api.md): the device adds its own,
  * from `DeviceKeyStore`. Any `PrivateKey` line the server sends anyway is dropped. The result is
  * parsed by the engine's own parser, so a broken server config fails here with
  * [BadConfigException] instead of reaching the tunnel. Plain Kotlin, JVM-testable.

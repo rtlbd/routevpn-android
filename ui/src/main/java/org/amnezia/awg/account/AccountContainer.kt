@@ -9,16 +9,14 @@ import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
-import kotlinx.coroutines.flow.first
 import org.amnezia.awg.BuildConfig
 import org.amnezia.awg.account.api.ApiClientFactory
 import org.amnezia.awg.account.api.ApiConfig
 import org.amnezia.awg.account.api.ApiTokenRefresher
 import org.amnezia.awg.account.mock.MockBackendInterceptor
 import org.amnezia.awg.account.session.SessionManager
+import org.amnezia.awg.account.store.DataStoreCoreDeviceStore
 import org.amnezia.awg.account.store.DataStoreTokenStore
 import org.amnezia.awg.account.store.DeviceKeyStore
 import org.amnezia.awg.account.store.KeystoreSecretBox
@@ -27,7 +25,6 @@ import org.amnezia.awg.account.store.SelectedLocationStore
 import org.amnezia.awg.account.store.TunnelOwnershipStore
 import org.amnezia.awg.account.store.UnencryptedSecretBox
 import java.util.Locale
-import java.util.UUID
 
 /**
  * Builds the account layer (manual DI, see routevpn-architecture). One instance per process:
@@ -69,25 +66,32 @@ class AccountContainer private constructor(context: Context) {
         val base = ApiClientFactory.baseClient(config)
         val store = DataStoreTokenStore(dataStore, box, ApiClientFactory.json, log = ::warn)
         val session = SessionManager(store, ApiTokenRefresher(ApiClientFactory.refreshApi(config, base)), ::warn)
-        AccountRepository(ApiClientFactory.routeApi(config, session, base), session, ::deviceIdentity, ApiClientFactory.json)
+        AccountRepository(
+            ApiClientFactory.routeApi(config, session, base),
+            session,
+            ::deviceIdentity,
+            deviceKeys,
+            DataStoreCoreDeviceStore(dataStore),
+            ApiClientFactory.json,
+        )
     }
 
     private fun secretBox(): SecretBox =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) KeystoreSecretBox() else UnencryptedSecretBox()
 
-    /** A random id created once per installation (not a hardware identifier), and the model name. */
-    private suspend fun deviceIdentity(): DeviceIdentity {
-        val id = dataStore.data.first()[DEVICE_ID] ?: UUID.randomUUID().toString().also { fresh ->
-            dataStore.edit { if (it[DEVICE_ID] == null) it[DEVICE_ID] = fresh }
-        }
-        return DeviceIdentity(dataStore.data.first()[DEVICE_ID] ?: id, deviceName())
-    }
+    /** The model name and app version this phone registers with (no hardware identifier). */
+    private fun deviceIdentity() = DeviceIdentity(deviceName(), appVersion())
+
+    /** VERSION_NAME as the Core accepts it (`[0-9A-Za-z.+_-]{1,32}`), or null. */
+    private fun appVersion(): String? =
+        BuildConfig.VERSION_NAME.filter { it.isLetterOrDigit() && it.code < 128 || it in ".+_-" }.take(32).ifEmpty { null }
 
     private fun deviceName(): String {
         val manufacturer = Build.MANUFACTURER.orEmpty().trim()
         val model = Build.MODEL.orEmpty().trim()
         val name = if (model.startsWith(manufacturer, ignoreCase = true)) model else "$manufacturer $model"
-        return name.trim().replaceFirstChar { it.titlecase(Locale.ENGLISH) }.ifEmpty { "Android" }
+        // The Core allows 1-64 characters.
+        return name.trim().replaceFirstChar { it.titlecase(Locale.ENGLISH) }.take(64).trim().ifEmpty { "Android" }
     }
 
     // Deliberately shorter than Application.USER_AGENT: no build fingerprint, board or ABI.
@@ -105,7 +109,6 @@ class AccountContainer private constructor(context: Context) {
         private const val TAG = "AmneziaWG/Account"
         private const val DATASTORE_NAME = "account"
         private const val MOCK_BASE_URL = "https://mock.routevpn.invalid/"
-        private val DEVICE_ID = stringPreferencesKey("device_id")
 
         @Volatile
         private var instance: AccountContainer? = null

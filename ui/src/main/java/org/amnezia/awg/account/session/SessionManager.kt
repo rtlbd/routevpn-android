@@ -42,7 +42,8 @@ fun interface TokenRefresher {
  * is stored before any request uses the new access token.
  *
  * Requests under `/auth/` never get the access token and never trigger a refresh: a 401 there
- * means wrong credentials, not an expired token.
+ * means wrong credentials, not an expired token. `/auth/logout` is the exception: it revokes the
+ * session of the access token it carries.
  */
 class SessionManager(
     private val store: TokenStore,
@@ -77,9 +78,9 @@ class SessionManager(
         mutableState.value = stored?.let { SessionState.SignedIn(it.user) } ?: SessionState.SignedOut
     }
 
-    /** Starts a session from a sign-in response. */
-    suspend fun start(pair: TokenPairDto): AccountUser {
-        val started = StoredSession(pair.refreshToken, pair.user.toAccountUser())
+    /** Starts a session from a sign-in response and the account it signed in ([user], from `GET /profile`). */
+    suspend fun start(pair: TokenPairDto, user: AccountUser): AccountUser {
+        val started = StoredSession(pair.refreshToken, user)
         synchronized(lock) {
             session = started
             accessToken = pair.accessToken
@@ -87,6 +88,17 @@ class SessionManager(
         persist(started)
         mutableState.value = SessionState.SignedIn(started.user)
         return started.user
+    }
+
+    /** Replaces the stored account details (name, e-mail) after `GET` or `PATCH /profile`. */
+    suspend fun updateUser(user: AccountUser) {
+        val updated = synchronized(lock) {
+            val active = session ?: return
+            if (active.user.id != user.id) return
+            StoredSession(active.refreshToken, user).also { session = it }
+        }
+        persist(updated)
+        mutableState.value = SessionState.SignedIn(user)
     }
 
     /** Ends the session on this device: forgets both tokens and the stored session. */
@@ -119,7 +131,7 @@ class SessionManager(
     override fun authenticate(route: Route?, response: Response): Request? {
         val request = response.request
         if (isAuthRequest(request) || priorResponses(response) >= MAX_ATTEMPTS) return null
-        // A 401 that refuses a confirmation (wrong password or card on DELETE /account) is not
+        // A 401 that refuses a confirmation (wrong password on POST /profile/delete) is not
         // about the token: refreshing would not help.
         if (isConfirmationError(response)) return null
         val sent = request.header(AUTHORIZATION)?.removePrefix(BEARER)
@@ -137,7 +149,8 @@ class SessionManager(
         val active = session ?: return@synchronized null
         when (val result = refresher.refresh(active.refreshToken)) {
             is RefreshResult.Refreshed -> {
-                val renewed = StoredSession(result.pair.refreshToken, result.pair.user.toAccountUser())
+                // The Core's token pair names no user: the account stays the one signed in.
+                val renewed = StoredSession(result.pair.refreshToken, active.user)
                 session = renewed
                 accessToken = result.pair.accessToken
                 runBlocking { persist(renewed) }
@@ -170,7 +183,10 @@ class SessionManager(
         }
     }
 
-    private fun isAuthRequest(request: Request) = request.url.encodedPath.contains("/auth/")
+    private fun isAuthRequest(request: Request): Boolean {
+        val path = request.url.encodedPath
+        return path.contains("/auth/") && !path.endsWith("/auth/logout")
+    }
 
     private fun isConfirmationError(response: Response): Boolean = try {
         CONFIRMATION_ERROR.containsMatchIn(response.peekBody(ERROR_PEEK_BYTES).string())
@@ -195,6 +211,6 @@ class SessionManager(
         const val BEARER = "Bearer "
         const val MAX_ATTEMPTS = 2
         const val ERROR_PEEK_BYTES = 4096L
-        val CONFIRMATION_ERROR = Regex("\"code\"\\s*:\\s*\"(INVALID_CREDENTIALS|INVALID_CARD)\"")
+        val CONFIRMATION_ERROR = Regex("\"code\"\\s*:\\s*\"(invalid_credentials|invalid_mfa_code)\"")
     }
 }

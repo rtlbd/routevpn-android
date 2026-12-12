@@ -88,7 +88,7 @@ class LocationPopup(
             val isSelected = option.code == selected
             binding.vpnItemAutoIcon.isVisible = option.isAuto
             binding.vpnItemCode.isVisible = !option.isAuto
-            binding.vpnItemCode.text = option.code
+            binding.vpnItemCode.text = option.badge
             binding.vpnItemName.text = VpnTexts.locationName(context, option)
             binding.vpnItemDetail.text = VpnTexts.locationDetail(context, option)
             binding.vpnItemCheck.visibility = if (isSelected) View.VISIBLE else View.INVISIBLE

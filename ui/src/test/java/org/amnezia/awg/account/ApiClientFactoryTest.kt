@@ -12,8 +12,8 @@ import org.junit.Test
 class ApiClientFactoryTest {
     @Test
     fun appendsTheVersionPath() {
-        assertEquals("https://api.example.com/v1/", ApiClientFactory.apiUrl("https://api.example.com").toString())
-        assertEquals("https://api.example.com/v1/", ApiClientFactory.apiUrl("https://api.example.com/").toString())
+        assertEquals("https://api.example.com/api/v1/", ApiClientFactory.apiUrl("https://api.example.com").toString())
+        assertEquals("https://api.example.com/api/v1/", ApiClientFactory.apiUrl("https://api.example.com/").toString())
     }
 
     @Test

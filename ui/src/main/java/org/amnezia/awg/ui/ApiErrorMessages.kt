@@ -15,31 +15,34 @@ import org.amnezia.awg.account.api.ErrorCodes
  * Engine and config errors (`BackendException`, `BadConfigException`) keep using `ErrorMessages`.
  *
  * Some codes need an action besides the message; screens handle those themselves:
- * EMAIL_NOT_VERIFIED opens the code screen, DEVICE_LIMIT_REACHED opens Devices,
- * SUBSCRIPTION_EXPIRED / NO_SUBSCRIPTION offer Renew, NO_SERVER_AVAILABLE suggests AUTO,
- * TOKEN_EXPIRED / INVALID_TOKEN / NOT_SIGNED_IN return to login.
+ * `device_limit_reached` opens Devices, `subscription_required` offers Renew,
+ * `no_server_available` suggests AUTO, `unauthenticated` / `invalid_token` / NOT_SIGNED_IN return
+ * to login.
  */
 object ApiErrorMessages {
     private val CODES = mapOf(
-        ErrorCodes.VALIDATION_ERROR to R.string.api_error_validation,
+        ErrorCodes.VALIDATION_FAILED to R.string.api_error_validation,
+        ErrorCodes.INVALID_REQUEST to R.string.api_error_validation,
         ErrorCodes.INVALID_CREDENTIALS to R.string.api_error_invalid_credentials,
-        ErrorCodes.EMAIL_NOT_VERIFIED to R.string.api_error_email_not_verified,
-        ErrorCodes.TOKEN_EXPIRED to R.string.api_error_session_expired,
+        ErrorCodes.UNAUTHENTICATED to R.string.api_error_session_expired,
         ErrorCodes.INVALID_TOKEN to R.string.api_error_session_expired,
-        ErrorCodes.EMAIL_TAKEN to R.string.api_error_email_taken,
-        ErrorCodes.INVALID_OTP to R.string.api_error_invalid_otp,
-        ErrorCodes.OTP_EXPIRED to R.string.api_error_otp_expired,
+        ErrorCodes.INVALID_LOGIN_CODE to R.string.api_error_invalid_otp,
+        ErrorCodes.ACCOUNT_SUSPENDED to R.string.api_error_account_suspended,
+        ErrorCodes.FORBIDDEN to R.string.api_error_unexpected,
+        ErrorCodes.NOT_FOUND to R.string.api_error_unexpected,
+        ErrorCodes.CONFLICT to R.string.api_error_unexpected,
         ErrorCodes.RATE_LIMITED to R.string.api_error_rate_limited,
         ErrorCodes.INVALID_CARD to R.string.api_error_invalid_card,
-        ErrorCodes.CARD_EXPIRED to R.string.api_error_card_expired,
-        ErrorCodes.CARD_ALREADY_USED to R.string.api_error_card_already_used,
-        ErrorCodes.SUBSCRIPTION_EXPIRED to R.string.api_error_subscription_expired,
-        ErrorCodes.NO_SUBSCRIPTION to R.string.api_error_no_subscription,
+        ErrorCodes.CARD_IN_USE to R.string.api_error_card_in_use,
+        ErrorCodes.SUBSCRIPTION_REQUIRED to R.string.api_error_subscription_required,
         ErrorCodes.DEVICE_LIMIT_REACHED to R.string.api_error_device_limit,
+        ErrorCodes.BANDWIDTH_LIMIT_REACHED to R.string.api_error_bandwidth,
         ErrorCodes.NO_SERVER_AVAILABLE to R.string.api_error_no_server,
-        ErrorCodes.COUNTRY_NOT_AVAILABLE to R.string.api_error_country_not_available,
         ErrorCodes.INVALID_CARD_FORMAT to R.string.api_error_invalid_card_format,
         ErrorCodes.NOT_SIGNED_IN to R.string.api_error_session_expired,
+        ErrorCodes.TWO_FACTOR_ACCOUNT to R.string.api_error_two_factor_account,
+        ErrorCodes.REGION_NOT_ALLOWED to R.string.api_error_country_not_available,
+        ErrorCodes.CONNECTION_NOT_READY to R.string.api_error_connection_not_ready,
     )
 
     /** True if [code] has its own message (every code in [ErrorCodes] does). */
@@ -71,7 +74,8 @@ object ApiErrorMessages {
     fun isRetryable(result: ApiResult<*>): Boolean = when (result) {
         is ApiResult.NetworkError -> true
         is ApiResult.UnexpectedResponse -> result.status == null || result.status >= 500
-        is ApiResult.Failure -> result.code == ErrorCodes.RATE_LIMITED || result.code == ErrorCodes.NO_SERVER_AVAILABLE
+        is ApiResult.Failure -> result.code == ErrorCodes.RATE_LIMITED || result.code == ErrorCodes.NO_SERVER_AVAILABLE ||
+            result.code == ErrorCodes.CONNECTION_NOT_READY || result.status >= 500
         is ApiResult.Success -> false
     }
 }

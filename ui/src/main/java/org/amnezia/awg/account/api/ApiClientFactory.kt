@@ -19,7 +19,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
- * @property baseUrl the API origin, e.g. `https://api.example.com/`; `/v1/` is appended.
+ * @property baseUrl the API origin, e.g. `https://api.example.com/`; `/api/v1/` is appended.
  * @property pins SPKI pins for the API host (`sha256/…`): none, or at least two (primary and
  *   backup), so that one certificate change cannot lock every user out.
  * @property testInterceptor answers requests itself instead of the network (debug mock only).
@@ -40,9 +40,9 @@ object ApiClientFactory {
 
     private val jsonMediaType = "application/json".toMediaType()
 
-    /** The API base URL with `/v1/` appended. HTTPS only, except loopback (local tests). */
+    /** The API base URL with `/api/v1/` appended. HTTPS only, except loopback (local tests). */
     fun apiUrl(baseUrl: String): HttpUrl {
-        val url = baseUrl.trimEnd('/').plus("/v1/").toHttpUrl()
+        val url = baseUrl.trimEnd('/').plus("/api/v1/").toHttpUrl()
         require(url.isHttps || url.host == "localhost" || url.host == "127.0.0.1") { "the API must use HTTPS" }
         return url
     }
@@ -96,11 +96,11 @@ object ApiClientFactory {
         apply { config.testInterceptor?.let { addInterceptor(it) } }
 }
 
-/** [TokenRefresher] backed by `POST /auth/refresh`. */
+/** [TokenRefresher] backed by `POST /auth/refresh` (the Core answers 400 `invalid_token` for a dead token). */
 class ApiTokenRefresher(private val api: RefreshApi) : TokenRefresher {
     override fun refresh(refreshToken: String): RefreshResult = try {
         val response = api.refresh(RefreshRequest(refreshToken)).execute()
-        val body = response.body()
+        val body = response.body()?.data
         when {
             response.isSuccessful && body != null -> RefreshResult.Refreshed(body)
             response.code() == 400 || response.code() == 401 || response.code() == 403 -> RefreshResult.Rejected

@@ -24,27 +24,31 @@ import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
- * A fake RouteVPN API for debug builds without a backend URL: answers every request the app makes
- * in memory, following docs/api/backend-prompt.md, so the screens can be built and tried before the
- * real server exists. Debug builds only (see AccountContainer); R8 removes it from release.
+ * A fake RouteVPN Core API for debug builds without a backend URL: answers every request the app
+ * makes in memory, following docs/api/core-api.md (the `{"data": …}` envelope, the Core's error
+ * codes), so the screens can be tried without a server. Debug builds only (see AccountContainer);
+ * R8 removes it from release.
  *
  * State (registrations, devices, deleted accounts) lives in this object only and is lost when
  * the app process stops. All values below are samples, not real credentials.
  *
  * Accounts (password `password123` unless stated):
  * - `rahim@example.com`: active monthly subscription, 2 other devices, limit 3.
- * - `expired@example.com`: subscription that has ended (`/vpn/config` answers SUBSCRIPTION_EXPIRED).
- * - `unverified@example.com`: registered, email not verified (login answers EMAIL_NOT_VERIFIED).
- * - Any other well-formed email: no account. `/auth/register` creates one, unverified and without
- *   a subscription; every one-time code is [OTP] (`123456`), for registration and password reset.
+ * - `expired@example.com`: subscription that has ended (connecting answers `subscription_required`).
+ * - `unverified@example.com`: registered, e-mail not confirmed (identify sends it to the code step).
+ * - `staff@example.com`: has two-factor authentication (login answers `mfa_required`).
+ * - Any other well-formed e-mail: no account. `/auth/register` creates one, unconfirmed and without
+ *   a subscription; every one-time code is [OTP] (`123456`), for confirmation and password reset.
  * - Card numbers: any 12-digit number with a valid check digit signs in (30-day plan), e.g.
- *   4000 0000 0003; one starting with 0000 is refused (INVALID_CARD), one starting with 9 has
- *   expired. Redeeming a card that starts with 9, or one already used, answers CARD_ALREADY_USED.
+ *   4000 0000 0003; one starting with 0000 or 9 cannot be used (`invalid_card`), and a card
+ *   redeemed by an e-mail account answers `card_in_use`.
  *
- * Locations: SG, IN, DE, NL, US. `/vpn/config` with `US` answers NO_SERVER_AVAILABLE (to try the
- * "use AUTO" message); AUTO picks Singapore. The config is a valid AmneziaWG config without
+ * Regions: sg, in, de, nl, us, us-west. `us` answers `no_server_available` (to try the "use AUTO"
+ * message); `nl` is not in the plan (`allowed: false`). AUTO picks Singapore. A new connection is
+ * `provisioning` until it is read once. The config is a valid AmneziaWG config without
  * `PrivateKey` (the app adds its own); its server and preshared keys are generated at run time and
- * the endpoint is 203.0.113.1:51820 (TEST-NET-3), so the tunnel comes up but never completes a handshake.
+ * the endpoint is 203.0.113.1:51820 (TEST-NET-3), so the tunnel comes up but never completes a
+ * handshake.
  *
  * @param keyFactory makes a random Base64 key (server public key, preshared key).
  * @param minVersionCode the `min_version_code` that `/app/config` reports.
@@ -58,45 +62,53 @@ class MockBackendInterceptor(
     private val lock = Any()
     private val serverPublicKey by lazy { keyFactory() }
 
-    private class MockSubscription(var active: Boolean, var plan: String?, var expiresAt: Instant?, val deviceLimit: Int = 3)
+    private class MockSubscription(var active: Boolean, var plan: String?, var endsAt: Instant?, val deviceLimit: Int = 3)
 
-    private class MockDevice(val id: String, val deviceId: String, val name: String, var country: String?, var lastConfigAt: Instant?, val ip: Int, var publicKey: String? = null)
+    private class MockDevice(val id: String, val name: String, val publicKey: String?, var lastSeenAt: Instant?, val ip: Int)
+
+    private class MockConnection(val id: String, val device: MockDevice, val region: Region, var status: String)
 
     private class MockUser(
         val id: String,
         val kind: String,
         val email: String?,
-        val name: String?,
+        var name: String?,
         val last4: String?,
         var password: String?,
         var verified: Boolean,
         val subscription: MockSubscription,
+        val twoFactor: Boolean = false,
     ) {
         val devices = mutableListOf<MockDevice>()
+        val redeemed = mutableSetOf<String>()
     }
 
-    /** Who a token belongs to: user and the device_id it was issued for. */
-    private class Caller(val user: MockUser, val deviceId: String)
+    private data class Region(val code: String, val country: String, val city: String, val allowed: Boolean = true)
 
     private val users = mutableMapOf<String, MockUser>()
-    private val usedCards = mutableSetOf<String>()
+    private val cardOwners = mutableMapOf<String, MockUser>()
+    private val usedKeys = mutableSetOf<String>()
+    private val connections = mutableMapOf<String, MockConnection>()
+    private val revokedSessions = mutableSetOf<String>()
     private var nextDevice = 1
 
     init {
         val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
         val rahim = emailUser("user-rahim", "rahim@example.com", "Rahim", verified = true,
-            MockSubscription(true, "monthly", now.plus(30, ChronoUnit.DAYS)))
-        rahim.devices += MockDevice(newDeviceId(), "seed-phone", "Galaxy A54", "SG", now.minus(2, ChronoUnit.DAYS), ip = 2)
-        rahim.devices += MockDevice(newDeviceId(), "seed-laptop", "Windows laptop", "DE", now.minus(9, ChronoUnit.DAYS), ip = 3)
+            MockSubscription(true, "Monthly", now.plus(30, ChronoUnit.DAYS)))
+        rahim.devices += MockDevice(newDeviceId(), "Galaxy A54", null, now.minus(2, ChronoUnit.DAYS), ip = 2)
+        rahim.devices += MockDevice(newDeviceId(), "Windows laptop", null, now.minus(9, ChronoUnit.DAYS), ip = 3)
         emailUser("user-expired", "expired@example.com", "Karim", verified = true,
-            MockSubscription(false, "monthly", now.minus(10, ChronoUnit.DAYS)))
+            MockSubscription(false, "Monthly", now.minus(10, ChronoUnit.DAYS)))
         emailUser("user-unverified", "unverified@example.com", null, verified = false, MockSubscription(false, null, null))
+        users["staff@example.com"] = MockUser("user-staff", "email", "staff@example.com", "Staff", null, TEST_PASSWORD,
+            verified = true, MockSubscription(false, null, null), twoFactor = true)
     }
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         if (latencyMillis > 0) Thread.sleep(latencyMillis)
-        val path = request.url.encodedPath.substringAfter("/v1/", missingDelimiterValue = "")
+        val path = request.url.encodedPath.substringAfter("/api/v1/", missingDelimiterValue = "")
         val body = readBody(request)
         return synchronized(lock) { route(request, "${request.method} $path", body) }
     }
@@ -115,35 +127,38 @@ class MockBackendInterceptor(
             val password = body.string("password")
             when {
                 email == null -> validation(request, "Enter a valid email address.")
-                password == null || password.length < 8 -> validation(request, "Use at least 8 characters.")
-                users[email] != null -> error(request, 409, "EMAIL_TAKEN", "This email already has an account.")
+                password == null || password.codePointCount(0, password.length) < 12 -> validation(request, "Use at least 12 characters.")
                 else -> {
-                    emailUser("user-${UUID.randomUUID()}", email, body.string("name")?.trim()?.ifEmpty { null }, verified = false, MockSubscription(false, null, null))
-                        .password = password
-                    respond(request, 201, "{}")
+                    // Like the Core: the same answer whether or not the address is registered.
+                    if (users[email] == null) {
+                        emailUser("user-${UUID.randomUUID()}", email, null, verified = false, MockSubscription(false, null, null))
+                            .password = password
+                    }
+                    empty(request, 202)
                 }
             }
         }
-        "POST auth/resend-otp", "POST auth/forgot-password" -> ok(request, "{}")
-        "POST auth/verify-email" -> {
+        "POST auth/resend-code", "POST auth/forgot-password" -> empty(request, 202)
+        "POST auth/verify-email/code" -> {
             val user = body.email()?.let { users[it] }
             when {
-                body.string("code") != OTP || user == null -> error(request, 400, "INVALID_OTP", "The code is not correct.")
+                body.string("code") != OTP || user == null -> invalidCode(request)
                 else -> {
                     user.verified = true
-                    ok(request, tokenPair(user, body.deviceId()))
+                    ok(request, tokenPair(user))
                 }
             }
         }
-        "POST auth/reset-password" -> {
+        "POST auth/reset-password/code" -> {
             val user = body.email()?.let { users[it] }
             val password = body.string("new_password")
             when {
-                body.string("code") != OTP || user == null -> error(request, 400, "INVALID_OTP", "The code is not correct.")
-                password == null || password.length < 8 -> validation(request, "Use at least 8 characters.")
+                body.string("code") != OTP || user == null -> invalidCode(request)
+                password == null || password.codePointCount(0, password.length) < 12 -> validation(request, "Use at least 12 characters.")
                 else -> {
                     user.password = password
-                    ok(request, "{}")
+                    user.verified = true
+                    empty(request)
                 }
             }
         }
@@ -151,154 +166,215 @@ class MockBackendInterceptor(
             val user = body.email()?.let { users[it] }
             when {
                 user == null || user.password != body.string("password") ->
-                    error(request, 401, "INVALID_CREDENTIALS", "Email or password is incorrect.")
-                !user.verified -> error(request, 403, "EMAIL_NOT_VERIFIED", "Verify your email first.")
-                else -> ok(request, tokenPair(user, body.deviceId()))
-            }
-        }
-        "POST auth/card" -> {
-            val digits = body.string("card_number")?.let(CardNumber::normalize)
-            when {
-                digits == null -> validation(request, "Card number is not valid.")
-                digits.startsWith("0000") -> error(request, 401, "INVALID_CARD", "Card number is not valid.")
-                digits.startsWith("9") -> error(request, 402, "CARD_EXPIRED", "This card has expired.")
-                else -> {
-                    usedCards += digits
-                    ok(request, tokenPair(cardUser(digits.takeLast(4)), body.deviceId()))
-                }
+                    error(request, 401, "invalid_credentials", "invalid e-mail address or password")
+                user.twoFactor -> ok(request, """{"mfa_required":true,"mfa":{"challenge_token":"mock-challenge"}}""")
+                else -> ok(request, """{"mfa_required":false,"tokens":${tokenPair(user)}}""")
             }
         }
         "POST auth/refresh" -> {
             val caller = body.string("refresh_token")?.let { callerFromToken(it, REFRESH) }
-            if (caller == null) error(request, 401, "INVALID_TOKEN", "Session expired.")
-            else ok(request, tokenPair(caller.user, caller.deviceId))
+            if (caller == null) error(request, 400, "invalid_token", "the refresh token is invalid, expired or revoked")
+            else ok(request, tokenPair(caller.first, caller.second))
         }
-        "POST auth/logout" -> {
-            body.string("refresh_token")?.let { callerFromToken(it, REFRESH) }?.let { caller ->
-                caller.user.devices.removeAll { it.deviceId == caller.deviceId }
-            }
+        "POST auth/logout" -> withSession(request) { _, session ->
+            revokedSessions += session
             empty(request)
         }
-        "GET me" -> withCaller(request) { caller ->
-            val user = caller.user
-            ok(request, """{"id":"${user.id}","kind":"${user.kind}","email":${user.email.quoted()},"name":${user.name.quoted()},""" +
-                """"email_verified":${user.verified && user.email != null},"card_last4":${user.last4.quoted()}}""")
+        "POST cards/activate" -> activateCard(request, body)
+        "GET profile" -> withCaller(request) { ok(request, profileJson(it)) }
+        "PATCH profile" -> withCaller(request) { user ->
+            user.name = body.string("display_name")?.trim()?.ifEmpty { null }
+            ok(request, profileJson(user))
         }
-        "GET subscription" -> withCaller(request) { ok(request, subscriptionJson(it.user)) }
-        "POST account/redeem-card" -> withCaller(request) { caller -> redeem(request, caller.user, body) }
-        "DELETE account" -> withCaller(request) { caller -> deleteAccount(request, caller.user, body) }
-        "GET locations" -> withCaller(request) {
-            ok(request, LOCATIONS.joinToString(",", """{"locations":[""", "]}") { (code, name, count) ->
-                """{"country_code":"$code","country_name":"$name","server_count":$count}"""
+        "POST profile/delete" -> withCaller(request) { user -> deleteAccount(request, user, body) }
+        "GET subscriptions/current" -> withCaller(request) { user ->
+            ok(request, if (user.subscription.isCurrent()) subscriptionJson(user, withDevices = true) else "null")
+        }
+        "GET subscriptions" -> withCaller(request) { user ->
+            ok(request, if (user.subscription.plan == null) "[]" else "[${subscriptionJson(user, withDevices = false)}]")
+        }
+        "POST cards/redeem" -> withCaller(request) { user -> redeem(request, user, body) }
+        "GET devices" -> withCaller(request) { user ->
+            ok(request, user.devices.joinToString(",", "[", "]") { deviceJson(it) })
+        }
+        "POST devices" -> withCaller(request) { user -> registerDevice(request, user, body) }
+        "GET vpn/servers" -> withCaller(request) {
+            ok(request, REGIONS.joinToString(",", "[", "]") { region ->
+                """{"region_code":"${region.code}","country_code":"${region.country}","cities":["${region.city}"],""" +
+                    """"load":"low","allowed":${region.allowed}}"""
             })
         }
-        "POST vpn/config" -> withCaller(request) { caller -> vpnConfig(request, caller, body) }
-        "GET devices" -> withCaller(request) { caller ->
-            ok(request, caller.user.devices.joinToString(",", """{"devices":[""", "]}") { device ->
-                """{"id":"${device.id}","device_name":${device.name.quoted()},"country_code":${device.country.quoted()},""" +
-                    """"last_config_at":${device.lastConfigAt?.toString().quoted()},"current":${device.deviceId == caller.deviceId}}"""
-            })
-        }
+        "POST vpn/connect" -> withCaller(request) { user -> connect(request, user, body) }
         "GET app/config" ->
-            ok(request, """{"min_version_code":$minVersionCode,"latest_version_code":$minVersionCode,"update_url":null}""")
-        else -> {
-            val deviceId = route.removePrefix("DELETE devices/")
-            if (deviceId != route && deviceId.isNotEmpty() && '/' !in deviceId) withCaller(request) { caller ->
-                if (caller.user.devices.removeAll { it.id == deviceId }) empty(request)
-                else error(request, 404, "NOT_FOUND", "No such device.")
+            ok(request, """{"platform":"android","min_version_code":$minVersionCode,"latest_version_code":$minVersionCode,"update_url":null}""")
+        else -> when {
+            route.startsWith("DELETE devices/") -> withCaller(request) { user ->
+                val id = route.removePrefix("DELETE devices/")
+                if (user.devices.removeAll { it.id == id }) empty(request)
+                else error(request, 404, "not_found", "resource not found")
             }
-            else error(request, 404, "NOT_FOUND", "The mock API does not implement $route.")
+            route.startsWith("GET vpn/connections/") -> withCaller(request) { user ->
+                val connection = connections[route.removePrefix("GET vpn/connections/")]
+                    ?.takeIf { it.device in user.devices }
+                if (connection == null) {
+                    error(request, 404, "not_found", "resource not found")
+                } else {
+                    val json = connectionJson(connection)
+                    // Confirmed by the "server" once the app has looked at it.
+                    connection.status = STATUS_ACTIVE
+                    ok(request, json)
+                }
+            }
+            else -> error(request, 404, "not_found", "The mock API does not implement $route.")
+        }
+    }
+
+    private fun activateCard(request: Request, body: JsonObject?): Response {
+        val digits = body.string("code")?.let(CardNumber::normalize)
+        val device = try {
+            body?.get("device")?.jsonObject
+        } catch (e: IllegalArgumentException) {
+            null
+        }
+        val publicKey = device.string("public_key")
+        return when {
+            digits == null || digits.startsWith("0000") || digits.startsWith("9") ->
+                error(request, 422, "invalid_card", "the card number is not valid")
+            !validKey(publicKey) || device.string("name").isNullOrBlank() -> validation(request, "device is not valid")
+            cardOwners[digits]?.kind == "email" ->
+                error(request, 409, "card_in_use", "this card belongs to an e-mail account; sign in to that account")
+            else -> {
+                val existing = cardOwners[digits]
+                val user = existing ?: cardUser(digits)
+                // A card account keeps one device: signing in again replaces it.
+                user.devices.clear()
+                val created = MockDevice(newDeviceId(), device.string("name") ?: "Android", publicKey, null, ip = nextIp(user))
+                user.devices += created
+                usedKeys += publicKey!!
+                respond(
+                    request,
+                    if (existing == null) 201 else 200,
+                    """{"data":{"tokens":${tokenPair(user)},"device":${deviceJson(created)},""" +
+                        """"subscription":${subscriptionJson(user, withDevices = false)},"rebound":${existing != null}}}""",
+                )
+            }
         }
     }
 
     private fun redeem(request: Request, user: MockUser, body: JsonObject?): Response {
-        val digits = body.string("card_number")?.let(CardNumber::normalize)
+        val digits = body.string("code")?.let(CardNumber::normalize)
         return when {
-            digits == null -> validation(request, "Card number is not valid.")
-            digits.startsWith("0000") -> error(request, 401, "INVALID_CARD", "Card number is not valid.")
-            digits.startsWith("9") || digits in usedCards -> error(request, 409, "CARD_ALREADY_USED", "This card has already been used.")
+            digits == null || digits.startsWith("0000") || digits.startsWith("9") || cardOwners[digits] != null ->
+                error(request, 422, "invalid_card", "the card number is not valid")
             else -> {
-                usedCards += digits
+                cardOwners[digits] = user
+                user.redeemed += digits
                 val sub = user.subscription
                 val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
-                val from = sub.expiresAt?.takeIf { it.isAfter(now) } ?: now
-                sub.expiresAt = from.plus(30, ChronoUnit.DAYS)
+                val from = sub.endsAt?.takeIf { it.isAfter(now) } ?: now
+                sub.endsAt = from.plus(30, ChronoUnit.DAYS)
                 sub.active = true
-                if (sub.plan == null) sub.plan = "monthly"
-                ok(request, subscriptionJson(user))
+                if (sub.plan == null) sub.plan = "Monthly"
+                ok(request, """{"card_id":"${UUID.randomUUID()}","created":true,"subscription":${subscriptionJson(user, withDevices = false)}}""")
             }
         }
     }
 
     private fun deleteAccount(request: Request, user: MockUser, body: JsonObject?): Response {
-        val confirmed = when (user.kind) {
-            "card" -> body.string("card_number")?.let(CardNumber::normalize)?.takeLast(4) == user.last4
-            else -> body.string("password") != null && body.string("password") == user.password
-        }
-        if (!confirmed) {
-            return if (user.kind == "card") error(request, 401, "INVALID_CARD", "Card number is not valid.")
-            else error(request, 401, "INVALID_CREDENTIALS", "Password is incorrect.")
+        if (user.kind == "card") {
+            val digits = body.string("card_code")?.let(CardNumber::normalize)
+            if (digits == null || digits !in user.redeemed) return error(request, 422, "invalid_card", "the card number is not valid")
+        } else if (body.string("password") == null || body.string("password") != user.password) {
+            return error(request, 401, "invalid_credentials", "the password is incorrect")
         }
         users.remove(user.email ?: user.id)
+        cardOwners.values.removeAll { it === user }
         return empty(request)
     }
 
-    private fun vpnConfig(request: Request, caller: Caller, body: JsonObject?): Response {
-        val user = caller.user
-        val sub = user.subscription
-        val country = body.string("country")
+    private fun registerDevice(request: Request, user: MockUser, body: JsonObject?): Response {
         val publicKey = body.string("public_key")
-        val deviceId = body.string("device_id")
-        val location = LOCATIONS.firstOrNull { it.first == country }
+        val sub = user.subscription
         return when {
-            publicKey == null || publicKey.decodeBase64()?.size != Key.Format.BINARY.getLength() ||
-                deviceId.isNullOrBlank() -> validation(request, "public_key and device_id are required.")
-            sub.plan == null -> error(request, 402, "NO_SUBSCRIPTION", "There is no subscription on this account.")
-            !sub.isActive() -> error(request, 402, "SUBSCRIPTION_EXPIRED", "Your subscription has ended.")
-            country != AUTO && location == null -> error(request, 404, "COUNTRY_NOT_AVAILABLE", "This location is not available.")
-            country == "US" -> error(request, 503, "NO_SERVER_AVAILABLE", "No server is available in this location.")
+            !validKey(publicKey) || body.string("name").isNullOrBlank() || body.string("platform") != "android" ->
+                validation(request, "name, platform and public_key are required")
+            !sub.isCurrent() -> error(request, 403, "subscription_required", "an active subscription is required")
+            publicKey in usedKeys -> error(request, 409, "conflict", "this public key is already registered; generate a new key pair")
+            user.devices.size >= sub.deviceLimit ->
+                error(request, 409, "device_limit_reached", "the subscription's device limit (${sub.deviceLimit}) is reached; revoke a device first")
             else -> {
-                var device = user.devices.firstOrNull { it.deviceId == deviceId }
-                if (device == null && user.devices.size >= sub.deviceLimit) {
-                    return error(request, 403, "DEVICE_LIMIT_REACHED", "You have reached your device limit.")
-                }
-                if (device == null) {
-                    val ip = (2..250).first { candidate -> user.devices.none { it.ip == candidate } }
-                    device = MockDevice(newDeviceId(), deviceId, body.string("device_name") ?: "Android", null, null, ip)
-                    user.devices += device
-                }
-                val (code, name, _) = location ?: LOCATIONS.first()
-                device.country = code
-                device.lastConfigAt = Instant.now().truncatedTo(ChronoUnit.SECONDS)
-                device.publicKey = publicKey
-                val config = listOf(
-                    "[Interface]",
-                    "Address = 10.8.0.${device.ip}/32, fd00::${device.ip}/128",
-                    "DNS = 1.1.1.1, 2606:4700:4700::1111",
-                    "MTU = 1280",
-                    "Jc = 4", "Jmin = 40", "Jmax = 70", "S1 = 0", "S2 = 0",
-                    "H1 = 1", "H2 = 2", "H3 = 3", "H4 = 4",
-                    "",
-                    "[Peer]",
-                    "PublicKey = $serverPublicKey",
-                    "PresharedKey = ${keyFactory()}",
-                    "Endpoint = 203.0.113.1:51820",
-                    "AllowedIPs = 0.0.0.0/0, ::/0",
-                    "PersistentKeepalive = 25",
-                ).joinToString("\\n", postfix = "\\n")
-                ok(request, """{"server":{"id":"mock-${code.lowercase()}-1","country_code":"$code","city":"$name"},"config":"$config"}""")
+                val device = MockDevice(newDeviceId(), body.string("name") ?: "Android", publicKey, null, ip = nextIp(user))
+                user.devices += device
+                usedKeys += publicKey!!
+                respond(request, 201, """{"data":${deviceJson(device)}}""")
             }
         }
     }
 
-    private fun MockSubscription.isActive() = active && expiresAt?.isAfter(Instant.now()) == true
-
-    private fun subscriptionJson(user: MockUser): String {
-        val sub = user.subscription
-        val used = user.devices.size
-        return """{"active":${sub.isActive()},"plan":${sub.plan.quoted()},"expires_at":${sub.expiresAt?.toString().quoted()},""" +
-            """"device_limit":${sub.deviceLimit},"devices_used":$used}"""
+    private fun connect(request: Request, user: MockUser, body: JsonObject?): Response {
+        val device = user.devices.firstOrNull { it.id == body.string("device_id") }
+        val code = body.string("region_code")?.lowercase()
+        val region = if (code == null) REGIONS.first() else REGIONS.firstOrNull { it.code == code }
+        return when {
+            device == null -> error(request, 404, "not_found", "resource not found")
+            !user.subscription.isCurrent() -> error(request, 403, "subscription_required", "an active subscription is required")
+            region == null || !region.allowed -> error(request, 403, "forbidden", "the region is not included in your plan")
+            region.code == "us" -> error(request, 503, "no_server_available", "no VPN server is available right now; retry later")
+            else -> {
+                device.lastSeenAt = Instant.now().truncatedTo(ChronoUnit.SECONDS)
+                val connection = MockConnection("conn-${UUID.randomUUID()}", device, region, STATUS_PROVISIONING)
+                connections.values.removeAll { it.device === device }
+                connections[connection.id] = connection
+                respond(request, 201, """{"data":${connectionJson(connection)}}""")
+            }
+        }
     }
+
+    private fun connectionJson(connection: MockConnection): String {
+        val region = connection.region
+        val config = if (connection.status != STATUS_ACTIVE) "null" else {
+            val ip = connection.device.ip
+            val text = listOf(
+                "[Interface]",
+                "Address = 10.8.0.$ip/32, fd00::$ip/128",
+                "DNS = 1.1.1.1, 2606:4700:4700::1111",
+                "MTU = 1280",
+                "Jc = 4", "Jmin = 40", "Jmax = 70", "S1 = 0", "S2 = 0",
+                "H1 = 1", "H2 = 2", "H3 = 3", "H4 = 4",
+                "",
+                "[Peer]",
+                "PublicKey = $serverPublicKey",
+                "PresharedKey = ${keyFactory()}",
+                "Endpoint = 203.0.113.1:51820",
+                "AllowedIPs = 0.0.0.0/0, ::/0",
+                "PersistentKeepalive = 25",
+            ).joinToString("\\n", postfix = "\\n")
+            """{"text":"$text"}"""
+        }
+        return """{"id":"${connection.id}","device_id":"${connection.device.id}","status":"${connection.status}",""" +
+            """"server":{"region_code":"${region.code}","country_code":"${region.country}","city":"${region.city}"},""" +
+            """"config":$config}"""
+    }
+
+    private fun MockSubscription.isCurrent() = active && endsAt?.isAfter(Instant.now()) == true
+
+    private fun subscriptionJson(user: MockUser, withDevices: Boolean): String {
+        val sub = user.subscription
+        val status = if (sub.isCurrent()) "active" else "expired"
+        val devices = if (withDevices) ""","devices_used":${user.devices.size}""" else ""
+        return """{"id":"sub-${user.id}","status":"$status","plan":{"id":"plan-1","code":"monthly","name":${sub.plan.quoted()}},""" +
+            """"device_limit":${sub.deviceLimit},"ends_at":${sub.endsAt?.toString().quoted()}$devices}"""
+    }
+
+    private fun profileJson(user: MockUser): String =
+        """{"id":"${user.id}","kind":"${user.kind}","email":${(user.email ?: "${user.id}@cards.invalid").quoted()},""" +
+            """"email_verified":${user.verified},"card_last4":${user.last4.quoted()},""" +
+            """"status":"${if (user.verified || user.kind == "card") "active" else "pending_verification"}",""" +
+            """"display_name":${user.name.quoted()}}"""
+
+    private fun deviceJson(device: MockDevice): String =
+        """{"id":"${device.id}","name":${device.name.quoted()},"platform":"android","status":"active",""" +
+            """"last_seen_at":${device.lastSeenAt?.toString().quoted()},"created_at":"2026-01-01T00:00:00Z"}"""
 
     private fun emailUser(id: String, email: String, name: String?, verified: Boolean, subscription: MockSubscription): MockUser {
         val user = MockUser(id, "email", email, name, null, TEST_PASSWORD, verified, subscription)
@@ -306,40 +382,42 @@ class MockBackendInterceptor(
         return user
     }
 
-    private fun cardUser(last4: String): MockUser = users.getOrPut("card-$last4") {
-        MockUser("card-$last4", "card", null, null, last4, null, verified = false,
-            MockSubscription(true, "card-30", Instant.now().truncatedTo(ChronoUnit.SECONDS).plus(30, ChronoUnit.DAYS)))
+    private fun cardUser(digits: String): MockUser {
+        val user = MockUser("card-${digits.takeLast(4)}-${UUID.randomUUID()}", "card", null, null, digits.takeLast(4), null,
+            verified = false, MockSubscription(true, "Card 30 days", Instant.now().truncatedTo(ChronoUnit.SECONDS).plus(30, ChronoUnit.DAYS), deviceLimit = 1))
+        users[user.id] = user
+        cardOwners[digits] = user
+        user.redeemed += digits
+        return user
     }
 
-    private fun newDeviceId() = "dev-${nextDevice++}"
+    private fun nextIp(user: MockUser) = (2..250).first { candidate -> user.devices.none { it.ip == candidate } }
 
-    // Mock tokens encode their user and device so they survive an app restart:
-    // "mock-<access|refresh>.<user id>.<device_id>.<random>".
-    private fun tokenPair(user: MockUser, deviceId: String): String {
-        val nonce = UUID.randomUUID()
-        val device = deviceId.filter { it.isLetterOrDigit() || it == '-' }.ifEmpty { "unknown" }
-        return """{"access_token":"$ACCESS.${user.id}.$device.$nonce","access_expires_in":900,""" +
-            """"refresh_token":"$REFRESH.${user.id}.$device.$nonce","refresh_expires_in":2592000,""" +
-            """"user":{"id":"${user.id}","kind":"${user.kind}","email":${user.email.quoted()},"name":${user.name.quoted()},"card_last4":${user.last4.quoted()}}}"""
-    }
+    private fun newDeviceId() = "00000000-0000-4000-8000-${(nextDevice++).toString().padStart(12, '0')}"
 
-    private fun callerFromToken(token: String, kind: String): Caller? {
+    private fun validKey(key: String?) = key != null && key.decodeBase64()?.size == Key.Format.BINARY.getLength()
+
+    // Mock tokens name their user and session: "mock-<access|refresh>.<user id>.<session>".
+    private fun tokenPair(user: MockUser, session: String = UUID.randomUUID().toString()): String =
+        """{"token_type":"Bearer","access_token":"$ACCESS.${user.id}.$session","expires_in":900,""" +
+            """"refresh_token":"$REFRESH.${user.id}.$session","session_id":"$session"}"""
+
+    private fun callerFromToken(token: String, kind: String): Pair<MockUser, String>? {
         val parts = token.split('.')
-        if (parts.size != 4 || parts[0] != kind) return null
-        val id = parts[1]
-        val user = when {
-            id.startsWith("card-") && id.length == 9 && id.drop(5).all { it in '0'..'9' } -> cardUser(id.removePrefix("card-"))
-            else -> users.values.firstOrNull { it.id == id }
-        } ?: return null
-        return Caller(user, parts[2])
+        if (parts.size != 3 || parts[0] != kind || parts[2] in revokedSessions) return null
+        val user = users.values.firstOrNull { it.id == parts[1] } ?: return null
+        return user to parts[2]
     }
 
-    private fun withCaller(request: Request, block: (Caller) -> Response): Response {
+    private fun withSession(request: Request, block: (MockUser, String) -> Response): Response {
         val token = request.header("Authorization")?.removePrefix("Bearer ")
         val caller = token?.let { callerFromToken(it, ACCESS) }
-            ?: return error(request, 401, "TOKEN_EXPIRED", "Access token expired.")
-        return block(caller)
+            ?: return error(request, 401, "unauthenticated", "authentication required")
+        return block(caller.first, caller.second)
     }
+
+    private fun withCaller(request: Request, block: (MockUser) -> Response): Response =
+        withSession(request) { user, _ -> block(user) }
 
     private fun readBody(request: Request): JsonObject? {
         val buffer = Buffer()
@@ -359,20 +437,21 @@ class MockBackendInterceptor(
 
     private fun JsonObject?.email(): String? = string("email")?.trim()?.lowercase()?.takeIf { EMAIL.matches(it) }
 
-    private fun JsonObject?.deviceId(): String = string("device_id") ?: "unknown"
-
     private fun String?.quoted() = if (this == null) "null" else "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-    private fun ok(request: Request, body: String) = respond(request, 200, body)
+    /** `{"data": …}` with status 200. */
+    private fun ok(request: Request, data: String) = respond(request, 200, """{"data":$data}""")
 
-    private fun validation(request: Request, message: String) = error(request, 400, "VALIDATION_ERROR", message)
+    private fun validation(request: Request, message: String) = error(request, 422, "validation_failed", message)
 
-    private fun empty(request: Request) = Response.Builder()
-        .request(request).protocol(Protocol.HTTP_1_1).code(204).message("No Content")
+    private fun invalidCode(request: Request) = error(request, 401, "invalid_login_code", "the code is invalid or expired; ask for a new one")
+
+    private fun empty(request: Request, status: Int = 204) = Response.Builder()
+        .request(request).protocol(Protocol.HTTP_1_1).code(status).message("Mock")
         .body("".toResponseBody(null)).build()
 
     private fun error(request: Request, status: Int, code: String, message: String) =
-        respond(request, status, """{"error":{"code":"$code","message":"$message"}}""")
+        respond(request, status, """{"error":{"code":"$code","message":"$message","request_id":"mock"}}""")
 
     private fun respond(request: Request, status: Int, body: String) = Response.Builder()
         .request(request).protocol(Protocol.HTTP_1_1).code(status).message("Mock")
@@ -384,13 +463,15 @@ class MockBackendInterceptor(
         const val TEST_PASSWORD = "password123"
         private const val ACCESS = "mock-access"
         private const val REFRESH = "mock-refresh"
-        private const val AUTO = "auto"
-        private val LOCATIONS = listOf(
-            Triple("SG", "Singapore", 3),
-            Triple("IN", "India", 2),
-            Triple("DE", "Germany", 2),
-            Triple("NL", "Netherlands", 1),
-            Triple("US", "United States", 2),
+        private const val STATUS_ACTIVE = "active"
+        private const val STATUS_PROVISIONING = "provisioning"
+        private val REGIONS = listOf(
+            Region("sg", "SG", "Singapore"),
+            Region("in", "IN", "Mumbai"),
+            Region("de", "DE", "Frankfurt"),
+            Region("nl", "NL", "Amsterdam", allowed = false),
+            Region("us", "US", "New York"),
+            Region("us-west", "US", "Los Angeles"),
         )
         private val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
         private val JSON = "application/json".toMediaType()

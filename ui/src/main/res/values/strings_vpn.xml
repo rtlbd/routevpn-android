@@ -54,10 +54,6 @@
     <string name="vpn_location_choose">CHOOSE A LOCATION</string>
     <!-- TalkBack for the location field: %1$s selected location. -->
     <string name="vpn_location_description">Server location: %1$s</string>
-    <plurals name="vpn_location_servers">
-        <item quantity="one">%d server</item>
-        <item quantity="other">%d servers</item>
-    </plurals>
     <string name="vpn_use_auto">Use AUTO</string>
 
     <!-- Messages -->

@@ -13,13 +13,12 @@ import java.util.Locale
 /** String resources for the VPN screen's data (location rows, plan pill, expired card). */
 object VpnTexts {
     fun locationName(context: Context, option: LocationOption): String =
-        if (option.isAuto) context.getString(R.string.routevpn_auto) else option.name
+        if (option.isAuto) context.getString(R.string.routevpn_auto) else option.name(locale(context))
 
     fun locationDetail(context: Context, option: LocationOption): String = when {
         option.isAuto -> context.getString(R.string.routevpn_auto_subtitle)
-        option.serverCount > 0 ->
-            context.resources.getQuantityString(R.plurals.vpn_location_servers, option.serverCount, option.serverCount)
-        else -> ""
+        option.withCity -> ""
+        else -> option.cities.joinToString(", ")
     }
 
     /** "Monthly plan · active until 11 Jan 2027" (or shorter when the API leaves fields out). */

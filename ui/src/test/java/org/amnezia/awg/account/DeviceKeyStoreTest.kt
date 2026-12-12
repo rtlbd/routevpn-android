@@ -11,6 +11,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import org.amnezia.awg.account.store.DataStoreCoreDeviceStore
 import org.amnezia.awg.account.store.DeviceKeyStore
 import org.amnezia.awg.account.store.SecretBox
 import org.amnezia.awg.account.store.SelectedLocationStore
@@ -18,6 +19,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -50,14 +52,14 @@ class DeviceKeyStoreTest {
         val store = DeviceKeyStore(dataStore, XorBox(7), Dispatchers.Unconfined)
         val first = store.getOrCreate()
         assertEquals(first.privateKey, store.getOrCreate().privateKey)
-        assertEquals(first.publicKey.toBase64(), store.publicKey())
+        assertEquals(first.publicKey.toBase64(), store.current()?.publicKey?.toBase64())
         assertEquals(first.privateKey, DeviceKeyStore(dataStore, XorBox(7), Dispatchers.Unconfined).getOrCreate().privateKey)
     }
 
     @Test
     fun concurrentCallersGetTheSameKey() = runBlocking {
         val store = DeviceKeyStore(dataStore(), XorBox(7), Dispatchers.Unconfined)
-        val keys = (1..8).map { async(Dispatchers.IO) { store.publicKey() } }.awaitAll()
+        val keys = (1..8).map { async(Dispatchers.IO) { store.getOrCreate().publicKey.toBase64() } }.awaitAll()
         assertEquals(1, keys.toSet().size)
     }
 
@@ -81,16 +83,40 @@ class DeviceKeyStoreTest {
     }
 
     @Test
+    fun replaceStoresANewPair() = runBlocking {
+        val dataStore = dataStore()
+        val store = DeviceKeyStore(dataStore, XorBox(7), Dispatchers.Unconfined)
+        val first = store.getOrCreate()
+        val second = store.replace()
+        assertNotEquals(first.privateKey, second.privateKey)
+        assertEquals(second.privateKey, store.current()?.privateKey)
+        assertEquals(second.privateKey, DeviceKeyStore(dataStore, XorBox(7), Dispatchers.Unconfined).getOrCreate().privateKey)
+    }
+
+    @Test
+    fun coreDevice() = runBlocking {
+        val store = DataStoreCoreDeviceStore(dataStore())
+        assertNull(store.get())
+        store.set(CoreDevice("dev-1", TEST_PUBLIC_KEY))
+        assertEquals(CoreDevice("dev-1", TEST_PUBLIC_KEY), store.get())
+        store.clear()
+        assertNull(store.get())
+    }
+
+    @Test
     fun selectedLocation() = runBlocking {
         val store = SelectedLocationStore(dataStore())
         assertEquals(SelectedLocationStore.AUTO, store.get())
-        store.set("de")
-        assertEquals("DE", store.get())
+        store.set("DE")
+        assertEquals("de", store.get())
+        store.set("us-east")
+        assertEquals("us-east", store.get())
         store.set("AUTO")
         assertEquals(SelectedLocationStore.AUTO, store.get())
-        store.set("SG")
+        store.set("Germany")
+        assertEquals(SelectedLocationStore.AUTO, store.get())
+        store.set("sg")
         store.clear()
         assertEquals(SelectedLocationStore.AUTO, store.get())
-        assertEquals(SelectedLocationStore.AUTO, SelectedLocationStore.normalize("Germany"))
     }
 }

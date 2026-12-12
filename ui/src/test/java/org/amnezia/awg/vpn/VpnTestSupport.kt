@@ -23,7 +23,7 @@ import org.amnezia.awg.account.session.SessionState
 import org.amnezia.awg.config.Config
 import org.amnezia.awg.crypto.KeyPair
 
-/** Server config as `/vpn/config` sends it: no PrivateKey. Documentation addresses, throw-away key. */
+/** Server config as the Core sends it (`config.text`): no PrivateKey. Documentation addresses, throw-away key. */
 val SERVER_CONFIG = """
     [Interface]
     Address = 10.8.0.5/32, fd00::5/128
@@ -53,14 +53,15 @@ class FakeAccount : VpnAccountSource {
     var restores = 0
     var subscription: ApiResult<SubscriptionDto> = ApiResult.Success(ACTIVE_SUBSCRIPTION)
     var locations: ApiResult<List<LocationDto>> =
-        ApiResult.Success(listOf(LocationDto("SG", "Singapore", 3), LocationDto("DE", "Germany", 2)))
+        ApiResult.Success(listOf(LocationDto("sg", "SG", listOf("Singapore")), LocationDto("de", "DE", listOf("Frankfurt"))))
     var appConfig: ApiResult<AppConfigDto> = ApiResult.Success(AppConfigDto(1, 1, null))
 
-    /** Answer of `/vpn/config` per country; default: a good config for the asked country. */
-    var vpnConfig: suspend (String) -> ApiResult<VpnConfigDto> = { country ->
-        ApiResult.Success(VpnConfigDto(ServerDto("srv-$country", if (country == "auto") "SG" else country, "City"), SERVER_CONFIG))
+    /** Answer of a connect per location; default: a good config for the asked region. */
+    var vpnConfig: suspend (String) -> ApiResult<VpnConfigDto> = { location ->
+        val region = if (location == "auto") "sg" else location
+        ApiResult.Success(VpnConfigDto(ServerDto(region, region.take(2).uppercase(), "City"), SERVER_CONFIG))
     }
-    val configCalls = mutableListOf<Pair<String, String>>()
+    val configCalls = mutableListOf<String>()
     var subscriptionCalls = 0
 
     /** Runs before [subscription] answers (e.g. the session manager signing out on a rejected refresh). */
@@ -78,9 +79,10 @@ class FakeAccount : VpnAccountSource {
 
     override suspend fun locations() = locations
 
-    override suspend fun vpnConfig(country: String, publicKey: String): ApiResult<VpnConfigDto> {
-        configCalls += country to publicKey
-        return vpnConfig(country)
+    override suspend fun vpnConfig(location: String): ApiResult<VpnConfigDto> {
+        configCalls += location
+        // The property, not this function.
+        return vpnConfig.invoke(location)
     }
 
     override suspend fun appConfig() = appConfig

@@ -48,8 +48,10 @@ class VpnSessionMemory {
 /**
  * Logic of the VPN home screen, in plain Kotlin (JVM-tested; `VpnViewModel` only wires it up).
  *
- * Connect flow: device key pair -> `POST /vpn/config` (selected location, public key) -> the
- * device's own private key is added and the text parsed by the engine's parser ([RouteConfig]) ->
+ * Connect flow: the account layer registers the phone if needed and asks the Core for a
+ * connection in the selected location (`POST /vpn/connect`, then `GET /vpn/connections/{id}`
+ * until the server confirmed it) -> the phone's own private key is added and the text parsed by
+ * the engine's parser ([RouteConfig]) ->
  * the single "RouteVPN" tunnel is created or updated -> brought up. VPN consent is asked by the
  * screen before [connect]. Saving and starting the tunnel are not cancellable halfway, so the
  * engine and `TunnelManager` never disagree; Cancel waits for them and then brings the tunnel down.
@@ -248,9 +250,10 @@ class VpnController(
         timeNextConnect = true
         try {
             val country = _state.value.selected
-            val pair = keys.getOrCreate()
-            when (val result = safely { account.vpnConfig(country, pair.publicKey.toBase64()) }) {
+            when (val result = safely { account.vpnConfig(country) }) {
                 is ApiResult.Success -> {
+                    // The key the phone was registered with (the account layer may have just made it).
+                    val pair = keys.getOrCreate()
                     val config = try {
                         buildConfig(result.value.config, pair.privateKey)
                     } catch (e: BadConfigException) {
@@ -276,7 +279,7 @@ class VpnController(
 
     /**
      * Saves and starts the tunnel. Not cancellable: Cancel waits for it, then brings it down.
-     * Does nothing once the session has ended (log out or account deletion while `/vpn/config` was
+     * Does nothing once the session has ended (log out or account deletion while the connect was
      * in flight): sign-out deletes the tunnel and the device key, and must not find a new one.
      */
     private suspend fun startTunnel(config: Config, server: ServerDto) = withContext(NonCancellable) {
@@ -296,8 +299,17 @@ class VpnController(
         val signedOut = isSignedOut()
         val route = ConnectErrorRouting.route(result, country == LocationOption.AUTO_CODE, signedOut)
         when (route) {
-            ConnectRoute.SUBSCRIPTION_EXPIRED -> _state.update { it.copy(access = SubscriptionAccess.EXPIRED) }
-            ConnectRoute.NO_SUBSCRIPTION -> _state.update { it.copy(access = SubscriptionAccess.NONE) }
+            ConnectRoute.SUBSCRIPTION_REQUIRED -> {
+                // The Core does not say whether a plan ended or never existed; the last load does.
+                val known = _state.value.subscription
+                val access = if (known == null || SubscriptionAccess.of(known.copy(active = false)) == SubscriptionAccess.NONE) {
+                    SubscriptionAccess.NONE
+                } else {
+                    SubscriptionAccess.EXPIRED
+                }
+                _state.update { it.copy(access = access) }
+                load()
+            }
             ConnectRoute.DEVICE_LIMIT -> {
                 effect(VpnEffect.OpenDevicesForLimit)
                 return

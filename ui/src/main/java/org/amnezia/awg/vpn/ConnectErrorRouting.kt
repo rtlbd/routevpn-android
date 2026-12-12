@@ -8,16 +8,13 @@ import org.amnezia.awg.account.api.ErrorCodes
 
 /** What the VPN screen does with a failed API call (besides showing its message). */
 enum class ConnectRoute {
-    /** SUBSCRIPTION_EXPIRED: show the expired card and offer Renew. */
-    SUBSCRIPTION_EXPIRED,
+    /** `subscription_required`: show the expired or "no plan" card and offer Renew. */
+    SUBSCRIPTION_REQUIRED,
 
-    /** NO_SUBSCRIPTION: show the "no plan" card and offer Renew. */
-    NO_SUBSCRIPTION,
-
-    /** DEVICE_LIMIT_REACHED: open Devices. */
+    /** `device_limit_reached`: open Devices. */
     DEVICE_LIMIT,
 
-    /** NO_SERVER_AVAILABLE / COUNTRY_NOT_AVAILABLE for a country: suggest AUTO. */
+    /** No server in the chosen region, or the plan does not include it: suggest AUTO. */
     TRY_AUTO,
 
     /**
@@ -35,7 +32,7 @@ enum class ConnectRoute {
 
 /** Maps API failures of the VPN screen to [ConnectRoute]. Plain Kotlin, JVM-tested. */
 object ConnectErrorRouting {
-    private val SESSION_CODES = setOf(ErrorCodes.NOT_SIGNED_IN, ErrorCodes.TOKEN_EXPIRED, ErrorCodes.INVALID_TOKEN)
+    private val SESSION_CODES = setOf(ErrorCodes.NOT_SIGNED_IN, ErrorCodes.UNAUTHENTICATED, ErrorCodes.INVALID_TOKEN)
 
     /**
      * [signedOut] is whether the session manager has ended the session (`SessionState.SignedOut`).
@@ -48,11 +45,11 @@ object ConnectErrorRouting {
         is ApiResult.UnexpectedResponse ->
             if (result.status == null || result.status >= 500) ConnectRoute.RETRY else ConnectRoute.MESSAGE
         is ApiResult.Failure -> when (result.code) {
-            ErrorCodes.SUBSCRIPTION_EXPIRED -> ConnectRoute.SUBSCRIPTION_EXPIRED
-            ErrorCodes.NO_SUBSCRIPTION -> ConnectRoute.NO_SUBSCRIPTION
+            ErrorCodes.SUBSCRIPTION_REQUIRED -> ConnectRoute.SUBSCRIPTION_REQUIRED
             ErrorCodes.DEVICE_LIMIT_REACHED -> ConnectRoute.DEVICE_LIMIT
             ErrorCodes.NO_SERVER_AVAILABLE -> if (selectedIsAuto) ConnectRoute.RETRY else ConnectRoute.TRY_AUTO
-            ErrorCodes.COUNTRY_NOT_AVAILABLE -> if (selectedIsAuto) ConnectRoute.MESSAGE else ConnectRoute.TRY_AUTO
+            ErrorCodes.REGION_NOT_ALLOWED -> if (selectedIsAuto) ConnectRoute.MESSAGE else ConnectRoute.TRY_AUTO
+            ErrorCodes.CONNECTION_NOT_READY, ErrorCodes.RATE_LIMITED -> ConnectRoute.RETRY
             in SESSION_CODES -> if (signedOut) ConnectRoute.SESSION_ENDED else ConnectRoute.RETRY
             else -> if (result.status >= 500) ConnectRoute.RETRY else ConnectRoute.MESSAGE
         }
@@ -72,7 +69,7 @@ object ConnectErrorRouting {
 
     /** The action offered next to the message for [route]. */
     fun noticeAction(route: ConnectRoute): NoticeAction = when (route) {
-        ConnectRoute.SUBSCRIPTION_EXPIRED, ConnectRoute.NO_SUBSCRIPTION -> NoticeAction.RENEW
+        ConnectRoute.SUBSCRIPTION_REQUIRED -> NoticeAction.RENEW
         ConnectRoute.TRY_AUTO -> NoticeAction.USE_AUTO
         ConnectRoute.RETRY -> NoticeAction.RETRY
         ConnectRoute.DEVICE_LIMIT, ConnectRoute.SESSION_ENDED, ConnectRoute.MESSAGE -> NoticeAction.NONE

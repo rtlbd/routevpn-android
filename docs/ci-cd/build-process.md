@@ -78,5 +78,5 @@ None of them is a secret (all end up in the APK). With an empty `routevpnApiBase
 (`./gradlew :ui:assembleDebug -ProutevpnApiBaseUrl=`), debug builds use the
 in-app mock API (`account/mock/MockBackendInterceptor`, test accounts in its KDoc) and release
 builds have no account features: the launcher then opens the classic tunnel list. The API
-contract is `docs/api/backend-prompt.md`. The emulator workflow (`scripts/ci/emulator-run.sh`)
+contract is the RouteVPN Core API (`docs/api/core-api.md`). The emulator workflow (`scripts/ci/emulator-run.sh`)
 builds with an empty address, so the instrumented tests and screenshots run against the mock.

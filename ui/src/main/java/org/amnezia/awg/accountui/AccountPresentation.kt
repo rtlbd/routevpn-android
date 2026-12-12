@@ -114,9 +114,7 @@ data class DeviceUsage(val used: Int, val limit: Int) {
 data class DeviceItem(
     val id: String,
     val name: String,
-    /** ISO 3166 alpha-2, upper case, or null. */
-    val countryCode: String?,
-    /** Last time this device fetched a VPN config, epoch milliseconds, or null if never. */
+    /** Last time the Core saw this device (or when it was added), epoch milliseconds, or null. */
     val lastUsedMillis: Long?,
     val current: Boolean,
 ) {
@@ -131,8 +129,7 @@ data class DeviceItem(
                 DeviceItem(
                     id = dto.id,
                     name = dto.deviceName.trim().ifEmpty { dto.id },
-                    countryCode = dto.countryCode?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.length == 2 && it.all(Char::isLetter) },
-                    lastUsedMillis = IsoTime.parseMillis(dto.lastConfigAt),
+                    lastUsedMillis = IsoTime.parseMillis(dto.lastUsedAt),
                     current = dto.current,
                 )
             }

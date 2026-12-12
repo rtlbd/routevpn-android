@@ -21,7 +21,8 @@ interface AuthBackend {
     suspend fun signIn(email: String, password: String): ApiResult<AccountUser>
     suspend fun signInWithCard(input: String): ApiResult<AccountUser>
     suspend fun register(email: String, password: String, name: String): ApiResult<Unit>
-    suspend fun verifyEmail(email: String, code: String): ApiResult<AccountUser>
+    /** Null: the address is confirmed, but the account signs in with its password. */
+    suspend fun verifyEmail(email: String, code: String): ApiResult<AccountUser?>
     suspend fun resendOtp(email: String, purpose: OtpPurpose): ApiResult<Unit>
     suspend fun forgotPassword(email: String): ApiResult<Unit>
     suspend fun resetPassword(email: String, code: String, newPassword: String): ApiResult<Unit>
@@ -80,6 +81,9 @@ enum class AuthNotice {
     ACCOUNT_DELETED,
     CODE_SENT,
     PASSWORD_CHANGED,
+
+    /** The code confirmed the address; the account signs in with its password. */
+    EMAIL_CONFIRMED,
 }
 
 data class AuthState(
@@ -172,7 +176,6 @@ class AuthFlow(
         when (val result = request { backend.signIn(screen.email, password) } ?: return) {
             is ApiResult.Success -> signedIn()
             is ApiResult.Failure -> when (result.code) {
-                ErrorCodes.EMAIL_NOT_VERIFIED -> openVerification(screen.email, sendCode = true)
                 ErrorCodes.INVALID_CREDENTIALS -> failApi(AuthField.PASSWORD, result)
                 else -> failApi(null, result)
             }
@@ -199,8 +202,9 @@ class AuthFlow(
         if (errors.isNotEmpty()) return mutableState.update { it.copy(errors = errors) }
         val normalized = requireNotNull(AuthValidator.email(email)) { "validated above" }
         when (val result = request { backend.register(normalized, password, name.trim()) } ?: return) {
+            // The Core answers the same for an address that already has an account (it e-mails
+            // the owner instead), so the code screen opens either way.
             is ApiResult.Success -> openVerification(normalized, sendCode = false)
-            is ApiResult.Failure -> failApi(if (result.code == ErrorCodes.EMAIL_TAKEN) AuthField.EMAIL else null, result)
             else -> failApi(null, result)
         }
     }
@@ -210,7 +214,13 @@ class AuthFlow(
         if (busy()) return
         val code = AuthValidator.code(input) ?: return fail(AuthField.CODE, InputProblem.CODE_INVALID)
         when (val result = request { backend.verifyEmail(screen.email, code) } ?: return) {
-            is ApiResult.Success -> signedIn()
+            is ApiResult.Success -> if (result.value != null) {
+                signedIn()
+            } else {
+                reset(AuthScreen.Identify(screen.email), null)
+                push(AuthScreen.Password(screen.email))
+                mutableState.update { it.copy(notice = AuthNotice.EMAIL_CONFIRMED) }
+            }
             else -> failApi(codeField(result), result)
         }
     }
@@ -314,7 +324,7 @@ class AuthFlow(
     }
 
     private fun codeField(result: ApiResult<*>): AuthField? =
-        if (result is ApiResult.Failure && (result.code == ErrorCodes.INVALID_OTP || result.code == ErrorCodes.OTP_EXPIRED)) AuthField.CODE
+        if (result is ApiResult.Failure && result.code == ErrorCodes.INVALID_LOGIN_CODE) AuthField.CODE
         else null
 
     private inline fun <reified T : AuthScreen> current(): T? = mutableState.value.screen as? T

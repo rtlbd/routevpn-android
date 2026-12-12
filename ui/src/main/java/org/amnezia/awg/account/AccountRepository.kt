@@ -4,51 +4,66 @@
 package org.amnezia.awg.account
 
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.AppConfigDto
-import org.amnezia.awg.account.api.CardLoginRequest
+import org.amnezia.awg.account.api.CardActivateRequest
+import org.amnezia.awg.account.api.CardDeviceRequest
+import org.amnezia.awg.account.api.CardRedeemRequest
+import org.amnezia.awg.account.api.ConnectRequest
+import org.amnezia.awg.account.api.ConnectionDto
+import org.amnezia.awg.account.api.CoreSubscriptionDto
+import org.amnezia.awg.account.api.Credentials
 import org.amnezia.awg.account.api.DeleteAccountRequest
+import org.amnezia.awg.account.api.DeviceCreateRequest
 import org.amnezia.awg.account.api.DeviceDto
+import org.amnezia.awg.account.api.EmailCodeRequest
 import org.amnezia.awg.account.api.ErrorCodes
 import org.amnezia.awg.account.api.ForgotPasswordRequest
 import org.amnezia.awg.account.api.IdentifyRequest
 import org.amnezia.awg.account.api.IdentifyResponse
 import org.amnezia.awg.account.api.LocationDto
-import org.amnezia.awg.account.api.LoginRequest
-import org.amnezia.awg.account.api.LogoutRequest
-import org.amnezia.awg.account.api.MeDto
-import org.amnezia.awg.account.api.RedeemCardRequest
-import org.amnezia.awg.account.api.RegisterRequest
-import org.amnezia.awg.account.api.ResendOtpRequest
-import org.amnezia.awg.account.api.ResetPasswordRequest
+import org.amnezia.awg.account.api.ProfilePatch
+import org.amnezia.awg.account.api.ResendCodeRequest
+import org.amnezia.awg.account.api.ResetPasswordCodeRequest
 import org.amnezia.awg.account.api.RouteApi
+import org.amnezia.awg.account.api.ServerDto
 import org.amnezia.awg.account.api.SubscriptionDto
 import org.amnezia.awg.account.api.TokenPairDto
-import org.amnezia.awg.account.api.VerifyEmailRequest
 import org.amnezia.awg.account.api.VpnConfigDto
-import org.amnezia.awg.account.api.VpnConfigRequest
 import org.amnezia.awg.account.api.apiCall
+import org.amnezia.awg.account.api.apiResponse
 import org.amnezia.awg.account.api.map
+import org.amnezia.awg.account.api.then
 import org.amnezia.awg.account.session.AccountKind
 import org.amnezia.awg.account.session.AccountUser
 import org.amnezia.awg.account.session.SessionManager
 import org.amnezia.awg.account.session.SessionState
+import org.amnezia.awg.account.session.toAccountUser
+import java.util.Locale
 
-/** Device id and name sent with sign-in, as the API contract asks. */
-data class DeviceIdentity(val id: String, val name: String)
+/** How this phone registers itself: a name for the device list and the app version. */
+data class DeviceIdentity(val name: String, val appVersion: String? = null)
 
-/** Why a one-time code is sent (`POST /auth/resend-otp`). */
+/** Why a one-time code is sent (`POST /auth/resend-code`). */
 enum class OtpPurpose(val wire: String) {
-    VERIFY_EMAIL(ResendOtpRequest.PURPOSE_VERIFY_EMAIL),
-    RESET_PASSWORD(ResendOtpRequest.PURPOSE_RESET_PASSWORD),
+    VERIFY_EMAIL(ResendCodeRequest.PURPOSE_VERIFY_EMAIL),
+    RESET_PASSWORD(ResendCodeRequest.PURPOSE_RESET_PASSWORD),
 }
 
 /**
- * Sign-in, sign-out and account data. Plain Kotlin: no Android types, JVM-testable.
- * Callers run on any dispatcher; network calls suspend on OkHttp's threads.
+ * Sign-in, sign-out, account data and VPN configs, against the RouteVPN Core API
+ * (docs/api/core-api.md). Plain Kotlin: no Android types, JVM-testable. Callers run on any
+ * dispatcher; network calls suspend on OkHttp's threads.
+ *
+ * This phone is a device of the account (`POST /devices`), registered at the first connect (or
+ * by `POST /cards/activate` for a card sign-in) with a key pair made on the phone: the private
+ * key never leaves it. The Core's device id is kept in [devices]; a new sign-in forgets it.
  *
  * Signing out does not touch the tunnel: the caller brings the tunnel down first through
  * `TunnelManager` (vpn-lifecycle rules), then calls [signOut].
@@ -57,9 +72,20 @@ class AccountRepository(
     private val api: RouteApi,
     private val session: SessionManager,
     private val device: suspend () -> DeviceIdentity,
+    private val keys: DeviceKeys,
+    private val devices: CoreDeviceStore,
     private val json: Json,
+    private val pollIntervalMillis: Long = POLL_INTERVAL_MILLIS,
+    private val pollTimeoutMillis: Long = POLL_TIMEOUT_MILLIS,
 ) {
     val state: StateFlow<SessionState> = session.state
+
+    /** One device registration at a time (two connects must not register the phone twice). */
+    private val registration = Mutex()
+
+    /** The name typed at registration, set with `PATCH /profile` once the address is confirmed. */
+    @Volatile
+    private var pendingName: Pair<String, String>? = null
 
     /** Reads the stored session; call once at start-up. */
     suspend fun restore() = session.restore()
@@ -75,129 +101,310 @@ class AccountRepository(
 
     /** First login step for an email: does it have an account, and is it verified? */
     suspend fun identify(email: String): ApiResult<IdentifyResponse> =
-        apiCall(json) { api.identify(IdentifyRequest(normalizeEmail(email))) }
+        apiCall(json) { api.identify(IdentifyRequest(normalizeEmail(email))).data }
 
+    /**
+     * Signs in with e-mail and password. An account with two-factor authentication (staff,
+     * resellers) is refused with [ErrorCodes.TWO_FACTOR_ACCOUNT]: it uses the web dashboard.
+     */
     suspend fun signIn(email: String, password: String): ApiResult<AccountUser> {
-        val device = device()
-        return startSession { api.login(LoginRequest(normalizeEmail(email), password, device.id, device.name)) }
+        val address = normalizeEmail(email)
+        return apiCall(json) { api.login(Credentials(address, password)).data }.then { result ->
+            val tokens = result.tokens
+            when {
+                result.mfaRequired -> ApiResult.Failure(0, ErrorCodes.TWO_FACTOR_ACCOUNT, null)
+                tokens == null -> ApiResult.UnexpectedResponse(200, null)
+                else -> startSession(tokens, address)
+            }
+        }
     }
 
     /**
-     * Signs in with a prepaid card. [input] may contain spaces or dashes. A number that is not
-     * 16 digits or fails its check digit is refused here, without calling the server.
+     * Signs in with a prepaid card ([input] may contain spaces or dashes): creates the card
+     * account on first use, or signs the account in again on this phone. A number that is not
+     * 12 digits or fails its check digit is refused here, without calling the server.
+     *
+     * The phone is registered with a new key pair in the same request. A card account whose term
+     * has ended is signed in without a device; it renews with [redeemCard] and registers the phone
+     * at the next connect.
      */
     suspend fun signInWithCard(input: String): ApiResult<AccountUser> {
         val digits = CardNumber.normalize(input)
             ?: return ApiResult.Failure(0, ErrorCodes.INVALID_CARD_FORMAT, null)
-        val device = device()
-        return startSession { api.loginWithCard(CardLoginRequest(digits, device.id, device.name)) }
+        val identity = device()
+        val publicKey = keys.replace().publicKey.toBase64()
+        val body = CardActivateRequest(
+            digits,
+            CardDeviceRequest(identity.name, PLATFORM, identity.appVersion, publicKey),
+        )
+        return apiCall(json) { api.activateCard(body).data }.then { activation ->
+            when (val started = startSession(activation.tokens, null)) {
+                is ApiResult.Success -> {
+                    activation.device?.let { devices.set(CoreDevice(it.id, publicKey)) }
+                    started
+                }
+                else -> started
+            }
+        }
     }
 
-    /** Creates an unverified email account; the server emails a 6-digit code for [verifyEmail]. */
-    suspend fun register(email: String, password: String, name: String): ApiResult<Unit> =
-        apiCall(json) { api.register(RegisterRequest(normalizeEmail(email), password, name.trim())) }
-
-    /** Confirms the email with its 6-digit code and signs in. */
-    suspend fun verifyEmail(email: String, code: String): ApiResult<AccountUser> {
-        val device = device()
-        return startSession { api.verifyEmail(VerifyEmailRequest(normalizeEmail(email), code.trim(), device.id, device.name)) }
+    /**
+     * Creates an account waiting for e-mail confirmation; the server e-mails a 6-digit code for
+     * [verifyEmail]. It answers the same whether or not the address is registered. [name] is set
+     * on the profile after the first sign-in.
+     */
+    suspend fun register(email: String, password: String, name: String): ApiResult<Unit> {
+        val address = normalizeEmail(email)
+        val result = apiCall(json) { api.register(Credentials(address, password)) }
+        if (result is ApiResult.Success) pendingName = name.trim().takeIf { it.isNotEmpty() }?.let { address to it }
+        return result
     }
 
-    /** Sends a new code. The server always answers success, whether or not the email exists. */
+    /**
+     * Confirms the e-mail with its 6-digit code and signs in. Null when the address is confirmed
+     * but the account must sign in with its password (accounts with permissions).
+     */
+    suspend fun verifyEmail(email: String, code: String): ApiResult<AccountUser?> {
+        val address = normalizeEmail(email)
+        return apiResponse(json) { api.verifyEmailCode(EmailCodeRequest(address, code.trim())) }.then { response ->
+            val tokens = response.body()?.data
+            when {
+                response.code() == 204 -> ApiResult.Success(null)
+                tokens == null -> ApiResult.UnexpectedResponse(response.code(), null)
+                else -> startSession(tokens, address)
+            }
+        }
+    }
+
+    /** Sends a new code. The server answers the same whether or not the address exists. */
     suspend fun resendOtp(email: String, purpose: OtpPurpose): ApiResult<Unit> =
-        apiCall(json) { api.resendOtp(ResendOtpRequest(normalizeEmail(email), purpose.wire)) }
+        apiCall(json) { api.resendCode(ResendCodeRequest(normalizeEmail(email), purpose.wire)) }
 
-    /** Emails a reset code if the account exists; always answers success. */
+    /** E-mails a reset code if the account exists; answers the same either way. */
     suspend fun forgotPassword(email: String): ApiResult<Unit> =
         apiCall(json) { api.forgotPassword(ForgotPasswordRequest(normalizeEmail(email))) }
 
-    /** Sets a new password with the emailed code. The server signs out every device; sign in afterwards. */
+    /** Sets a new password with the e-mailed code. The server signs out every device; sign in afterwards. */
     suspend fun resetPassword(email: String, code: String, newPassword: String): ApiResult<Unit> =
-        apiCall(json) { api.resetPassword(ResetPasswordRequest(normalizeEmail(email), code.trim(), newPassword)) }
+        apiCall(json) { api.resetPassword(ResetPasswordCodeRequest(normalizeEmail(email), code.trim(), newPassword)) }
 
-    suspend fun me(): ApiResult<MeDto> = whenSignedIn { apiCall(json) { api.me() } }
+    /** Reads the profile again and keeps the stored account details in step. */
+    suspend fun refreshProfile(): ApiResult<AccountUser> = whenSignedIn {
+        apiCall(json) { api.profile().data.toAccountUser() }.also { result ->
+            if (result is ApiResult.Success) session.updateUser(result.value)
+        }
+    }
 
-    suspend fun subscription(): ApiResult<SubscriptionDto> = whenSignedIn { apiCall(json) { api.subscription() } }
+    /**
+     * The plan: the current subscription, or else the last one (ended), or none. Devices in use
+     * come with the current subscription.
+     */
+    suspend fun subscription(): ApiResult<SubscriptionDto> = whenSignedIn {
+        apiCall(json) { api.currentSubscription().data }.then { current ->
+            if (current != null) {
+                ApiResult.Success(current.toSubscription(current.status == STATUS_ACTIVE))
+            } else {
+                apiCall(json) { api.subscriptions(1).data.firstOrNull() }
+                    .map { last -> last?.toSubscription(active = false) ?: SubscriptionDto(active = false) }
+            }
+        }
+    }
 
     /** Adds a prepaid card's time to this account. The number is checked on the phone first, as for sign-in. */
     suspend fun redeemCard(input: String): ApiResult<SubscriptionDto> {
         val digits = CardNumber.normalize(input)
             ?: return ApiResult.Failure(0, ErrorCodes.INVALID_CARD_FORMAT, null)
-        return whenSignedIn { apiCall(json) { api.redeemCard(RedeemCardRequest(digits)) } }
+        return whenSignedIn {
+            apiCall(json) { api.redeemCard(CardRedeemRequest(digits)).data }.then { subscription() }
+        }
     }
 
     /**
-     * Deletes the account (Google Play requirement). [confirmation] is the password for email
-     * accounts and the card number the account was created with for card accounts. On success the
-     * session on this device is ended; the caller then removes the tunnel and other local data.
+     * Deletes the account (Google Play requirement). [confirmation] is the password for e-mail
+     * accounts and a card number the account redeemed for card accounts. On success the session
+     * on this device is ended; the caller then removes the tunnel and other local data.
      */
     suspend fun deleteAccount(confirmation: String): ApiResult<Unit> {
         val user = currentUser ?: return ApiResult.Failure(0, ErrorCodes.NOT_SIGNED_IN, null)
         val body = when (user.kind) {
             AccountKind.EMAIL -> DeleteAccountRequest(password = confirmation)
             AccountKind.CARD -> DeleteAccountRequest(
-                cardNumber = CardNumber.normalize(confirmation)
+                cardCode = CardNumber.normalize(confirmation)
                     ?: return ApiResult.Failure(0, ErrorCodes.INVALID_CARD_FORMAT, null),
             )
         }
         val result = apiCall(json) { api.deleteAccount(body) }
-        if (result is ApiResult.Success) withContext(NonCancellable) { session.end() }
+        if (result is ApiResult.Success) withContext(NonCancellable) { endLocally() }
         return result
     }
 
-    /** Countries with a working server, in the server's order. The app adds AUTO itself. */
-    suspend fun locations(): ApiResult<List<LocationDto>> =
-        whenSignedIn { apiCall(json) { api.locations() }.map { it.locations } }
-
-    /**
-     * Asks for a tunnel config for this device. [country] is [COUNTRY_AUTO] or an ISO alpha-2
-     * code; [publicKey] is the device's WireGuard public key (Base64). The returned config has no
-     * `PrivateKey`: the caller adds the device's own (see `org.amnezia.awg.vpn.RouteConfig`).
-     */
-    suspend fun vpnConfig(country: String, publicKey: String): ApiResult<VpnConfigDto> {
-        if (state.value !is SessionState.SignedIn) return ApiResult.Failure(0, ErrorCodes.NOT_SIGNED_IN, null)
-        val device = device()
-        val code = if (country.equals(COUNTRY_AUTO, ignoreCase = true)) COUNTRY_AUTO else country.uppercase()
-        return apiCall(json) { api.vpnConfig(VpnConfigRequest(code, publicKey, device.id, device.name)) }
+    /** Regions the plan includes, in the server's order. The app adds AUTO itself. */
+    suspend fun locations(): ApiResult<List<LocationDto>> = whenSignedIn {
+        apiCall(json) { api.servers().data }.map { servers ->
+            servers.filter { it.allowed }.map {
+                LocationDto(it.regionCode.lowercase(Locale.ROOT), it.countryCode.uppercase(Locale.ROOT), it.cities)
+            }
+        }
     }
 
-    suspend fun devices(): ApiResult<List<DeviceDto>> =
-        whenSignedIn { apiCall(json) { api.devices() }.map { it.devices } }
+    /**
+     * A tunnel config for this phone in [location] ([RegionCode.AUTO] or a region code).
+     * Registers the phone first if needed (with a new key pair), asks the Core for the connection
+     * and waits until the server has confirmed it. The config has no `PrivateKey`: the caller adds
+     * the one from [DeviceKeys.current] (see `org.amnezia.awg.vpn.RouteConfig`).
+     */
+    suspend fun vpnConfig(location: String): ApiResult<VpnConfigDto> = whenSignedIn {
+        val region = RegionCode.normalize(location).takeIf { it != RegionCode.AUTO }
+        var result = ensureDevice().then { connect(it, region) }
+        if (result.isLostDevice()) {
+            // The device was removed (from the devices list, the dashboard, or by a card sign-in
+            // elsewhere): register the phone again, once.
+            devices.clear()
+            result = ensureDevice().then { connect(it, region) }
+        }
+        result
+    }
 
-    /** Removes a device and its VPN peer, freeing a slot. [id] is [DeviceDto.id], not a device_id. */
-    suspend fun removeDevice(id: String): ApiResult<Unit> = whenSignedIn { apiCall(json) { api.removeDevice(id) } }
+    /** The account's devices; [DeviceDto.current] marks this phone. */
+    suspend fun devices(): ApiResult<List<DeviceDto>> = whenSignedIn {
+        val mine = devices.get()?.id
+        apiCall(json) { api.devices().data }.map { list ->
+            list.map { DeviceDto(it.id, it.name, it.lastSeenAt ?: it.createdAt, it.id == mine) }
+        }
+    }
+
+    /** Removes a device and its VPN peer, freeing a slot. */
+    suspend fun removeDevice(id: String): ApiResult<Unit> = whenSignedIn {
+        apiCall(json) { api.removeDevice(id) }.also {
+            if (it is ApiResult.Success && devices.get()?.id == id) devices.clear()
+        }
+    }
 
     /** Minimum and latest app version. Works signed out. */
-    suspend fun appConfig(): ApiResult<AppConfigDto> = apiCall(json) { api.appConfig() }
+    suspend fun appConfig(): ApiResult<AppConfigDto> = apiCall(json) { api.appConfig(PLATFORM).data }
 
     /**
-     * Ends the session: tells the server (best effort, so it revokes the token and removes this
-     * device's peer), then forgets everything stored on the device even if the server call failed.
+     * Ends the session: removes this phone from the account's devices and revokes the session on
+     * the server (both best effort), then forgets everything stored on the phone even if the
+     * server calls failed.
      */
     suspend fun signOut() {
-        val refreshToken = session.refreshToken()
         withContext(NonCancellable) {
-            if (refreshToken != null) apiCall(json) { api.logout(LogoutRequest(refreshToken)) }
+            if (state.value is SessionState.SignedIn) {
+                devices.get()?.let { mine -> apiCall(json) { api.removeDevice(mine.id) } }
+                apiCall(json) { api.logout() }
+            }
+            endLocally()
+        }
+    }
+
+    private suspend fun endLocally() {
+        try {
+            devices.clear()
+        } finally {
             session.end()
         }
     }
 
-    private suspend fun startSession(call: suspend () -> TokenPairDto): ApiResult<AccountUser> =
-        when (val result = apiCall(json, call)) {
-            is ApiResult.Success -> ApiResult.Success(session.start(result.value))
-            is ApiResult.Failure -> result
-            is ApiResult.NetworkError -> result
-            is ApiResult.UnexpectedResponse -> result
+    /**
+     * Reads the profile with the new access token, then stores the session. [email] is the
+     * address signed in with, for the name given at registration.
+     */
+    private suspend fun startSession(tokens: TokenPairDto, email: String?): ApiResult<AccountUser> {
+        val profile = apiCall(json) { api.profileWith(BEARER + tokens.accessToken).data }
+        if (profile !is ApiResult.Success) return profile.map { it.toAccountUser() }
+        devices.clear()
+        var user = session.start(tokens, profile.value.toAccountUser())
+        val name = pendingName
+        if (name != null && email != null && name.first == email) {
+            pendingName = null
+            if (user.name == null) {
+                val patched = apiCall(json) { api.updateProfile(ProfilePatch(name.second)).data.toAccountUser() }
+                if (patched is ApiResult.Success) {
+                    session.updateUser(patched.value)
+                    user = patched.value
+                }
+            }
         }
+        return ApiResult.Success(user)
+    }
+
+    /** This phone's device id, registering the phone with a new key pair if it has none. */
+    private suspend fun ensureDevice(): ApiResult<String> = registration.withLock {
+        val stored = devices.get()
+        val current = keys.current()?.publicKey?.toBase64()
+        if (stored != null && stored.publicKey == current) return@withLock ApiResult.Success(stored.id)
+        val identity = device()
+        val publicKey = keys.replace().publicKey.toBase64()
+        apiCall(json) {
+            api.registerDevice(DeviceCreateRequest(identity.name, PLATFORM, identity.appVersion, publicKey)).data
+        }.map { registered ->
+            devices.set(CoreDevice(registered.id, publicKey))
+            registered.id
+        }
+    }
+
+    private suspend fun connect(deviceId: String, region: String?): ApiResult<VpnConfigDto> {
+        val started = apiCall(json) { api.connect(ConnectRequest(deviceId, region)).data }
+        if (started is ApiResult.Failure && started.status == 403 && started.code == ErrorCodes.FORBIDDEN) {
+            return ApiResult.Failure(403, ErrorCodes.REGION_NOT_ALLOWED, started.message)
+        }
+        return started.then { awaitActive(it) }
+    }
+
+    /** Polls the connection until the server has confirmed it, for at most [pollTimeoutMillis]. */
+    private suspend fun awaitActive(first: ConnectionDto): ApiResult<VpnConfigDto> {
+        var connection = first
+        var waited = 0L
+        while (true) {
+            val config = connection.config
+            val server = connection.server
+            when (connection.status) {
+                STATUS_ACTIVE -> return if (config != null && server != null) {
+                    ApiResult.Success(VpnConfigDto(ServerDto(server.regionCode, server.countryCode, server.city), config.text))
+                } else {
+                    ApiResult.UnexpectedResponse(200, null)
+                }
+                STATUS_PROVISIONING -> Unit
+                else -> return ApiResult.Failure(0, ErrorCodes.CONNECTION_NOT_READY, null)
+            }
+            if (waited >= pollTimeoutMillis) return ApiResult.Failure(0, ErrorCodes.CONNECTION_NOT_READY, null)
+            delay(pollIntervalMillis)
+            waited += pollIntervalMillis
+            when (val next = apiCall(json) { api.connection(connection.id).data }) {
+                is ApiResult.Success -> connection = next.value
+                else -> return next.then { ApiResult.UnexpectedResponse(null, null) }
+            }
+        }
+    }
+
+    /** 404 (device gone) or 409 `conflict` (device revoked) from `POST /vpn/connect`. */
+    private fun ApiResult<*>.isLostDevice(): Boolean =
+        this is ApiResult.Failure && (status == 404 || (status == 409 && code == ErrorCodes.CONFLICT))
+
+    private fun CoreSubscriptionDto.toSubscription(active: Boolean) = SubscriptionDto(
+        active = active,
+        plan = plan?.name?.takeIf { it.isNotBlank() } ?: plan?.code,
+        expiresAt = endsAt,
+        deviceLimit = deviceLimit,
+        devicesUsed = devicesUsed ?: 0,
+    )
 
     private inline fun <T> whenSignedIn(block: () -> ApiResult<T>): ApiResult<T> =
         if (state.value is SessionState.SignedIn) block()
         else ApiResult.Failure(0, ErrorCodes.NOT_SIGNED_IN, null)
 
-    private fun normalizeEmail(email: String) = email.trim().lowercase()
+    private fun normalizeEmail(email: String) = email.trim().lowercase(Locale.ROOT)
 
     companion object {
-        /** `country` value of `POST /vpn/config` that lets the server choose. */
-        const val COUNTRY_AUTO = "auto"
+        /** `platform` of `POST /devices` and `GET /app/config`. */
+        const val PLATFORM = "android"
+
+        const val POLL_INTERVAL_MILLIS = 1_000L
+        const val POLL_TIMEOUT_MILLIS = 30_000L
+
+        private const val BEARER = "Bearer "
+        private const val STATUS_ACTIVE = "active"
+        private const val STATUS_PROVISIONING = "provisioning"
     }
 }

@@ -35,11 +35,12 @@ sealed interface Identifier {
 }
 
 /**
- * Input checks of the login, registration and reset screens (docs/api/backend-prompt.md:
- * passwords at least 8 characters, 6-digit codes, 12-digit card numbers with a Damm check digit). Plain Kotlin.
+ * Input checks of the login, registration and reset screens, the same rules as the RouteVPN Core
+ * (docs/api/core-api.md): new passwords at least 12 characters, 6-digit codes, 12-digit card
+ * numbers with a Damm check digit. Plain Kotlin.
  */
 object AuthValidator {
-    const val PASSWORD_MIN_LENGTH = 8
+    const val PASSWORD_MIN_LENGTH = 12
     const val CODE_LENGTH = 6
     const val NAME_MAX_LENGTH = 100
     private const val EMAIL_MAX_LENGTH = 254
@@ -81,7 +82,7 @@ object AuthValidator {
     /** A new password (registration, reset). Not trimmed: spaces are part of a password. */
     fun newPasswordProblem(password: String): InputProblem? = when {
         password.isEmpty() -> InputProblem.PASSWORD_EMPTY
-        password.length < PASSWORD_MIN_LENGTH -> InputProblem.PASSWORD_SHORT
+        password.codePointCount(0, password.length) < PASSWORD_MIN_LENGTH -> InputProblem.PASSWORD_SHORT
         else -> null
     }
 

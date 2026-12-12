@@ -30,8 +30,11 @@ interface VpnAccountSource {
 
     suspend fun locations(): ApiResult<List<LocationDto>>
 
-    /** [country] is AUTO or a two-letter code; [publicKey] is the device public key (Base64). */
-    suspend fun vpnConfig(country: String, publicKey: String): ApiResult<VpnConfigDto>
+    /**
+     * A config for [location] (AUTO or a region code), without the private key. The account layer
+     * registers the phone first if needed; afterwards [DeviceKeySource] holds the matching key.
+     */
+    suspend fun vpnConfig(location: String): ApiResult<VpnConfigDto>
 
     suspend fun appConfig(): ApiResult<AppConfigDto>
 }
@@ -47,7 +50,7 @@ class RepositoryVpnAccountSource(private val repository: AccountRepository) : Vp
 
     override suspend fun locations() = repository.locations()
 
-    override suspend fun vpnConfig(country: String, publicKey: String) = repository.vpnConfig(country, publicKey)
+    override suspend fun vpnConfig(location: String) = repository.vpnConfig(location)
 
     override suspend fun appConfig() = repository.appConfig()
 }
@@ -57,7 +60,7 @@ fun interface DeviceKeySource {
     suspend fun getOrCreate(): KeyPair
 }
 
-/** The remembered server location: AUTO or a two-letter country code. */
+/** The remembered server location: AUTO or a region code. */
 interface LocationPreference {
     suspend fun get(): String
 

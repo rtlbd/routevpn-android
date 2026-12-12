@@ -49,7 +49,7 @@ class AuthFlowMockBackendTest {
         flow.submitIdentifier("unverified@example.com")
         assertEquals(AuthScreen.VerifyEmail("unverified@example.com"), state.screen)
         flow.submitCode("000000")
-        assertEquals(ErrorCodes.INVALID_OTP, state.errorFor(AuthField.CODE).code())
+        assertEquals(ErrorCodes.INVALID_LOGIN_CODE, state.errorFor(AuthField.CODE).code())
         flow.submitCode(MockBackendInterceptor.OTP)
         assertTrue(state.signedIn)
     }
@@ -58,10 +58,18 @@ class AuthFlowMockBackendTest {
     fun newEmailRegistersVerifiesAndSignsIn() = runBlocking {
         flow.submitIdentifier("someone.new@example.com")
         assertEquals(AuthScreen.Register("someone.new@example.com"), state.screen)
-        flow.submitRegistration("Someone", "someone.new@example.com", "password123", "password123")
+        flow.submitRegistration("Someone", "someone.new@example.com", "password1234", "password1234")
         assertEquals(AuthScreen.VerifyEmail("someone.new@example.com"), state.screen)
         flow.submitCode(MockBackendInterceptor.OTP)
         assertTrue(state.signedIn)
+    }
+
+    @Test
+    fun twoFactorAccountIsRefused() = runBlocking {
+        flow.submitIdentifier("staff@example.com")
+        flow.submitPassword(MockBackendInterceptor.TEST_PASSWORD)
+        assertEquals(ErrorCodes.TWO_FACTOR_ACCOUNT, state.generalError.code())
+        assertEquals(null, signedInKind())
     }
 
     @Test
