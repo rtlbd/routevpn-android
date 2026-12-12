@@ -11,7 +11,7 @@ All workflows run on GitHub-hosted `ubuntu-latest` runners and use the composite
 | `prepare-release.yml` | manual (on `main`) | `contents: write`, `pull-requests: write`, `actions: write` (job level) | none | Bump version + changelog, open the `release/vX.Y.Z` pull request, start CI and CodeQL on it |
 | `tag-release.yml` | push to `main` that changes `gradle.properties`, manual | `contents: write`, `actions: write` (job level) | none | Tag a new, untagged version `vX.Y.Z` and start `release.yml` on the tag |
 | `release.yml` | push of a `v*` tag; manual (started by `tag-release.yml`, only on `v*` tags) | `contents: write`, `id-token: write`, `attestations: write` (job level) | signing keys, optional checksum key | Signed APKs + AAB, checksums, SBOM, provenance, `release.json`, draft release |
-| `build.yml` | manual | `contents: read` | none | Unsigned validation builds of any ref, optional lint |
+| `build.yml` | manual | `contents: read` | none | Unsigned validation builds of the branch or tag it is started on, optional lint |
 | `emulator.yml` | manual | `contents: read` | none | Instrumented smoke tests on emulators (API 21, 23, 24, 26, 29, 34) |
 | `play-publish.yml` | manual, only if `PLAY_PUBLISHING_ENABLED=true` | `contents: read` | Play service account | Upload a released AAB to Google Play (dry run by default) |
 
@@ -74,7 +74,16 @@ it creates. The job only runs when the ref is a `v*` tag, so a dispatch on a bra
 
 ## build.yml
 
-Inputs: `target` (`release_unsigned` or `debug_apk`), `ref`, `lint`. Release outputs are renamed
+Inputs: `target` (`release_unsigned` or `debug_apk`) and `lint`. It builds the branch or tag picked
+in **Use workflow from** (`gh workflow run build.yml --ref <branch>`); there is no separate `ref`
+input. A run's cache scope is the ref it was started on, and any step of a run can reach the cache
+token, so a run started on `main` that built another branch would let that branch's code write
+`main`'s caches, which `release.yml` restores before it signs (CodeQL
+`actions/cache-poisoning/poisonable-step`). Started on a branch, the run can only write that
+branch's caches. It also only reads the Gradle cache and turns setup-go's cache off
+(`go-cache: "false"`; setup-go has no read-only mode).
+
+Release outputs are renamed
 `routevpn-<version>-<abi>-UNSIGNED.apk` / `routevpn-<version>-release-UNSIGNED.aab` and kept for
 7 days. It previously produced a signed AAB from any ref; that path moved to `release.yml` so that
 signing secrets are used only for version tags.

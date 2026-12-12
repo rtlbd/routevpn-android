@@ -8,6 +8,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+- Manual build (`build.yml`) builds only the branch or tag it is started on ("Use workflow
+  from"); the `ref` input is gone. Building another ref from a run started on `main` could let
+  that code write `main`'s caches, which the signed release restores (CodeQL cache-poisoning
+  alerts). The manual build also no longer saves the Go cache.
+
 ## [1.0.7]
 
 ### Changed
