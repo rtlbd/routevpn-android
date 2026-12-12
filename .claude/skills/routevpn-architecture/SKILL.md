@@ -27,9 +27,15 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
   `routevpnApiBaseUrl` use `MockBackendInterceptor`, which implements every endpoint. Results are
   `ApiResult`; map them to text with `ui/ApiErrorMessages` (strings in `strings_errors.xml`).
 - RouteVPN screens: `launch/LaunchActivity` is the launcher (routes with `LaunchRouter`); login in
-  `auth/`, VPN home in `vpn/` (`RouteTunnel` = the single "RouteVPN" tunnel through
-  `TunnelManager`, `RouteConfig` adds the device private key to the server config,
-  `SignOutCleaner`), account and devices in `accountui/`. Screens extend `ui/RouteVpnActivity`
+  `auth/` (`AuthActivity` + one fragment per step, rules in `AuthFlow`/`AuthValidator`), VPN home
+  in `vpn/` (`VpnActivity` → `VpnViewModel` → `VpnController` through the ports in `VpnPorts`;
+  `RouteTunnel` = the single "RouteVPN" tunnel through `TunnelManager`, `RouteConfig` adds the
+  device private key to the server config), account and devices in `accountui/`
+  (`SignOutUseCase`/`DeleteAccountUseCase`, wired by `RouteSignOutSteps`). The pattern: logic in a
+  plain-Kotlin class behind small interfaces (JVM-tested with fakes and `MockBackendInterceptor`),
+  a thin ViewModel that wires it to `Application.getAccount()`, an Activity/Fragment that renders.
+  Each screen's ViewModel reacts to `SessionState.SignedOut` it did not cause by opening login
+  with `REASON_SESSION_EXPIRED` and leaves the tunnel alone. Screens extend `ui/RouteVpnActivity`
   (edge to edge, `applySystemBarInsets`), use `Theme.RouteVPN` and the `Widget.RouteVPN.*` /
   `TextAppearance.RouteVPN.*` styles, and open each other through `navigation/Navigation`.
   `MainActivity` (classic tunnel list) stays for Settings > Advanced and for builds without an API.

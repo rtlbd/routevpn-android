@@ -20,7 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A new launch screen opens the app: it restores the RouteVPN session and goes to the login screen
   or the VPN screen, on a navy splash without a white flash. The classic tunnel list, editor and QR
   import stay in the app (later under Settings > Advanced); builds without a RouteVPN API still
-  open them directly. The login, VPN, account and devices screens are placeholders for now.
+  open them directly.
 - Foundations for the RouteVPN screens: dark navy theme and widget styles from the approved
   designs, all API calls of the contract in the account layer (registration, email codes,
   password reset, devices, VPN config, account deletion and more), a WireGuard key pair created on
@@ -28,6 +28,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   "RouteVPN" tunnel helpers and messages for every API error, in English and Bengali.
 - The debug mock API answers every endpoint the app uses (test accounts in
   `MockBackendInterceptor`).
+- Login in two steps: one field takes an email or a 16-digit RouteVPN prepaid card number. A card
+  signs in directly; a known email asks for the password, a new one opens registration, and an
+  unverified one opens the 6-digit email code screen. Forgot password sends a code to reset it.
+  Errors show under the field they belong to. When the server ends the session, the app returns to
+  the login screen and leaves a running VPN alone.
+- VPN screen: a large Connect button (off, connecting, connected and plan-ended looks), the plan,
+  and a server location list with AUTO first; the choice is remembered and changing it while
+  connected reconnects. Connecting creates the phone's WireGuard key once (the private key never
+  leaves the phone), fetches a config for this device and keeps it, so Always-on VPN, start on boot
+  and the Quick Settings tile work offline. Clear messages for no internet (with Retry), an ended
+  or missing plan (Renew), too many devices (opens Devices), no server in a country (use AUTO) and
+  a broken server config. A plan that ended while connected disconnects with a notice, and a build
+  older than the server's minimum version asks to update.
 - Account screen: name and email (or "Card ••••1234" for prepaid card accounts), subscription
   status with a Renew link, Devices, Settings, Help & support, Log out and Delete account. Log out
   disconnects the VPN first, then ends the session and removes the tunnel, the device key and the
