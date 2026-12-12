@@ -25,10 +25,18 @@ GitHub Releases are the distribution channel today. Google Play support is prepa
 
 Release (details in [release-process.md](release-process.md)):
 
+1. Actions → **Prepare release** → Run workflow on `main` (`patch` / `minor` / `major` or an exact
+   version). It bumps `gradle.properties`, turns `[Unreleased]` in `CHANGELOG.md` into the new
+   section and opens a release pull request.
+2. Review and merge that pull request. **Tag release** tags the merge commit and starts **Release**.
+3. Review the draft release on GitHub, then publish it.
+
+Without the workflows (manual fallback):
+
 ```sh
 # 1. in a PR: bump amneziawgVersionName / amneziawgVersionCode in gradle.properties
 #    and add a "## [1.0.5]" section to CHANGELOG.md; merge it
-# 2. tag the merged commit
+# 2. tag the merged commit (tag-release.yml does this on merge; only if it did not run:)
 git tag v1.0.5 && git push origin v1.0.5
 # 3. review the draft release on GitHub, then publish it
 ```

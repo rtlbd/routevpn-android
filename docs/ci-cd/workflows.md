@@ -8,7 +8,9 @@ All workflows run on GitHub-hosted `ubuntu-latest` runners and use the composite
 |---|---|---|---|---|
 | `ci.yml` | pull request (including forks), push to `main`, manual | `contents: read` | none | Unit tests, debug APK, release tooling tests, SBOM dry run; Go static checks; workflow lint and security audit; dependency review (pull requests) |
 | `codeql.yml` | pull request, push to `main`, weekly (Tuesday 10:15 UTC), manual | `security-events: write`, `actions: read`, `contents: read` (job level) | none | CodeQL code scanning: GitHub Actions, C/C++, Go, Java/Kotlin, Python |
-| `release.yml` | push of a `v*` tag | `contents: write`, `id-token: write`, `attestations: write` (job level) | signing keys, optional checksum key | Signed APKs + AAB, checksums, SBOM, provenance, `release.json`, draft release |
+| `prepare-release.yml` | manual (on `main`) | `contents: write`, `pull-requests: write`, `actions: write` (job level) | none | Bump version + changelog, open the `release/vX.Y.Z` pull request, start CI and CodeQL on it |
+| `tag-release.yml` | push to `main` that changes `gradle.properties`, manual | `contents: write`, `actions: write` (job level) | none | Tag a new, untagged version `vX.Y.Z` and start `release.yml` on the tag |
+| `release.yml` | push of a `v*` tag; manual (started by `tag-release.yml`, only on `v*` tags) | `contents: write`, `id-token: write`, `attestations: write` (job level) | signing keys, optional checksum key | Signed APKs + AAB, checksums, SBOM, provenance, `release.json`, draft release |
 | `build.yml` | manual | `contents: read` | none | Unsigned validation builds of any ref, optional lint |
 | `emulator.yml` | manual | `contents: read` | none | Instrumented smoke tests on emulators (API 21, 23, 24, 26, 29, 34) |
 | `play-publish.yml` | manual, only if `PLAY_PUBLISHING_ENABLED=true` | `contents: read` | Play service account | Upload a released AAB to Google Play (dry run by default) |
@@ -44,6 +46,21 @@ CodeQL's `autobuild` does not work here: it checks out without submodules and th
 fails ("No SOURCES given to target: libwg-quick.so"). C/C++ is analysed without the upstream
 submodules (`build-mode: none`), Go with `autobuild`, Actions and Python without a build.
 
+## prepare-release.yml and tag-release.yml
+
+The automated release ([release-process.md](release-process.md#automated-release-recommended)).
+`prepare-release.yml` runs `release_tool.py prepare` (version bump, versionCode above every tag,
+`[Unreleased]` → `## [X.Y.Z]`, then the same `check-version` as `release.yml`), pushes
+`release/vX.Y.Z` and opens a pull request with the release notes. `tag-release.yml` runs
+`release_tool.py pending-release` on every push to `main` that touches `gradle.properties`; when the
+version has no tag yet it runs `check-version`, creates the tag on that commit through the API and
+starts `release.yml` with `workflow_dispatch` on the tag. Otherwise it does nothing.
+
+Both use `GITHUB_TOKEN`, so nothing they push or open starts a workflow by itself (GitHub's rule
+against recursive runs). They start CI and CodeQL (on the release branch) and `release.yml` (on the
+tag) with `workflow_dispatch`, which that rule allows. Neither workflow can read secrets; the
+signing keys stay in `release.yml`'s `github-release` environment.
+
 ## release.yml
 
 See [release-process.md](release-process.md) for the steps and [architecture.md](architecture.md)
@@ -51,6 +68,9 @@ for the reasoning. Fails without publishing when the tag, version, changelog, ou
 certificate fingerprints do not check out, or when signing secrets are missing. The build
 provenance step is allowed to fail (artifact attestations need a public repository or GitHub
 Enterprise Cloud); `release.json` and the release notes record whether it succeeded.
+
+Besides a pushed `v*` tag it accepts `workflow_dispatch`, which `tag-release.yml` uses on the tag
+it creates. The job only runs when the ref is a `v*` tag, so a dispatch on a branch does nothing.
 
 ## build.yml
 

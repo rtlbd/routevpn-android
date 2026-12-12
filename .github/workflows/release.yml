@@ -5,10 +5,13 @@ run-name: "Release • ${{ github.ref_name }}"
 # per-ABI + universal APKs, a signed AAB, checksums, an SBOM, release metadata and build provenance.
 # The tag must equal amneziawgVersionName in gradle.properties. Google Play publishing is a separate,
 # manual workflow (play-publish.yml) and never runs from a tag. See docs/ci-cd/release-process.md.
+# tag-release.yml starts it with workflow_dispatch on the tag it creates (a tag pushed with
+# GITHUB_TOKEN does not trigger push); a dispatch on anything but a v* tag does nothing.
 on:
   push:
     tags:
     - "v*"
+  workflow_dispatch:
 
 permissions: {}
 
@@ -19,6 +22,7 @@ concurrency:
 jobs:
   release:
     name: "Build, sign & publish ${{ github.ref_name }}"
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     # Lets the signing secrets be scoped to this environment (and to v* tags); see

@@ -28,6 +28,10 @@ when a tag such as `v1.0.5` is pushed. The tag must equal `amneziawgVersionName`
 `CHANGELOG.md` needs a section for the version. Assets: per-ABI and universal APKs, a signed AAB,
 `SHA256SUMS.txt`, an SPDX SBOM, `release.json` and the changelog section.
 
+The **Prepare release** workflow (Actions tab) does the version bump and changelog in a pull
+request; merging it tags the commit and starts the release. See
+[docs/ci-cd/release-process.md](docs/ci-cd/release-process.md).
+
 CI/CD documentation, including the release procedure, signing, download verification and the
 (disabled) Google Play integration: [docs/ci-cd/](docs/ci-cd/README.md).
 

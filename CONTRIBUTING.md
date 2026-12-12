@@ -166,7 +166,10 @@ How to merge:
   this repository, as the history shows). Use **squash and merge** for pull requests with fixup
   commits, with a Conventional Commits title as the squash message.
 - The author merges after approval, unless they asked the reviewer to. Delete the branch afterwards.
-- Releases are tagged only from `main`, after the release pull request is merged
-  ([docs/ci-cd/release-process.md](docs/ci-cd/release-process.md)).
+- Releases are tagged only from `main`, after the release pull request is merged. The **Prepare
+  release** workflow opens that pull request and **Tag release** tags the merge commit
+  ([docs/ci-cd/release-process.md](docs/ci-cd/release-process.md)). Add user-visible changes under
+  `## [Unreleased]` in `CHANGELOG.md` in every pull request: that is where the release notes come
+  from.
 - If a merged change breaks `main`, revert it with a pull request first (`git revert -m 1 <merge>`),
   then fix it in a new one.

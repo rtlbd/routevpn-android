@@ -40,9 +40,15 @@ before relying on them.
 
 * Settings → Actions → General → Workflow permissions: **Read repository contents** (workflows
   request more per job where needed).
+* Settings → Actions → General → Workflow permissions: **Allow GitHub Actions to create and approve
+  pull requests** on, so `prepare-release.yml` can open the release pull request. (The workflow
+  never approves anything; approval still needs a person.)
 * Fork pull request workflows: require approval for all outside collaborators.
 * Rules → Rulesets: a tag ruleset for `v*` restricting creation/deletion to maintainers, so only
-  they can trigger releases.
+  they can trigger releases. `tag-release.yml` creates tags with `GITHUB_TOKEN`; if such a ruleset
+  blocks it (the step fails with a rule violation), add the GitHub Actions app to the ruleset's
+  bypass list where GitHub offers it, or push the tag yourself after merging the release pull
+  request.
 * Branch protection on `main`: pull requests, required checks, one approval, no force pushes; see
   [branch-protection.md](branch-protection.md) for the exact settings.
 
@@ -53,9 +59,11 @@ before relying on them.
 | ci (all jobs) / build / emulator | `contents: read` |
 | codeql | `security-events: write` (upload results), `actions: read`, `contents: read` |
 | release | `contents: write` (release + assets), `id-token: write` + `attestations: write` (provenance) |
+| prepare-release | `contents: write` (push `release/vX.Y.Z`), `pull-requests: write` (open the pull request), `actions: write` (start CI and CodeQL on it) |
+| tag-release | `contents: write` (create the `vX.Y.Z` tag), `actions: write` (start `release.yml` on it) |
 | play-publish | `contents: read` |
 
-Workflow-level defaults are `{}` (release, play-publish, codeql) or `contents: read`. Checkouts use
+Workflow-level defaults are `{}` (release, prepare-release, tag-release, play-publish, codeql) or `contents: read`. Checkouts use
 `persist-credentials: false`. Secrets are passed only to the steps that need them, as environment
 variables, and never echoed. Signing passwords reach `apksigner`/`jarsigner` through `env:`
 indirection, not the command line.

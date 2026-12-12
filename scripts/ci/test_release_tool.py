@@ -215,5 +215,118 @@ class SbomAndMetadataTest(RepoTestCase):
         self.assertEqual(meta["artifacts"][0]["sha256"], rt.sha256_file(apk))
 
 
+UNRELEASED_CHANGELOG = """# Changelog
+
+Intro text.
+
+## [Unreleased]
+
+### Changed
+- New engine.
+
+### Security
+- Pinned actions.
+
+## [1.0.4]
+
+### Changed
+- Something.
+"""
+
+
+class PrepareBase(RepoTestCase):
+    def setUp(self):
+        super().setUp()
+        self.write("CHANGELOG.md", UNRELEASED_CHANGELOG)
+        self.write("gradle.properties", "# comment\n" + props("1.0.4", 16) + "org.gradle.jvmargs=-Xmx2g\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "1.0.4")
+        self.git("tag", "v1.0.4")
+
+    def prepare(self, bump=None, version=None):
+        return rt.prepare(bump, version, os.path.join(self.repo, "gradle.properties"),
+                          os.path.join(self.repo, "settings.gradle.kts"),
+                          os.path.join(self.repo, "CHANGELOG.md"), self.repo)
+
+    def read(self, name):
+        with open(os.path.join(self.repo, name), encoding="utf-8") as fh:
+            return fh.read()
+
+
+class PrepareTest(PrepareBase):
+    def test_patch_bump_updates_properties_and_changelog(self):
+        out = self.prepare(bump="patch")
+        self.assertEqual(out["tag"], "v1.0.5")
+        self.assertEqual(out["version_code"], 17)
+        self.assertEqual(out["previous_version"], "1.0.4")
+        self.assertEqual(out["prerelease"], "false")
+        self.assertEqual(self.read("gradle.properties"),
+                         "# comment\n" + props("1.0.5", 17) + "org.gradle.jvmargs=-Xmx2g\n")
+        changelog = self.read("CHANGELOG.md")
+        self.assertIn("## [Unreleased]\n\n## [1.0.5]\n\n### Changed\n- New engine.\n\n### Security\n"
+                      "- Pinned actions.\n\n## [1.0.4]\n", changelog)
+        self.assertTrue(changelog.startswith("# Changelog\n\nIntro text.\n"))
+        with self.assertRaisesRegex(rt.ReleaseError, "is empty"):
+            rt.changelog_section(os.path.join(self.repo, "CHANGELOG.md"), "Unreleased")
+
+    def test_minor_and_major_bumps(self):
+        self.assertEqual(rt.next_version("1.0.4", "minor"), "1.1.0")
+        self.assertEqual(rt.next_version("1.0.4", "major"), "2.0.0")
+        self.assertEqual(rt.next_version("1.1.0-rc.2", "patch"), "1.1.0")
+
+    def test_exact_prerelease_version(self):
+        out = self.prepare(version="1.1.0-rc.1")
+        self.assertEqual(out["tag"], "v1.1.0-rc.1")
+        self.assertEqual(out["prerelease"], "true")
+
+    def test_version_code_above_every_tag(self):
+        self.commit_tag("3.1.5", 40, "v3.1.5")  # e.g. an upstream tag with a high versionCode
+        self.write("gradle.properties", props("1.0.4", 16))
+        self.assertEqual(self.prepare(bump="patch")["version_code"], 41)
+
+    def test_empty_unreleased_is_rejected_and_nothing_written(self):
+        self.write("CHANGELOG.md", CHANGELOG)
+        before = self.read("gradle.properties")
+        with self.assertRaisesRegex(rt.ReleaseError, "has no entries"):
+            self.prepare(bump="patch")
+        self.assertEqual(self.read("gradle.properties"), before)
+
+    def test_existing_tag_is_rejected(self):
+        self.git("tag", "v1.0.5")
+        with self.assertRaisesRegex(rt.ReleaseError, "tag v1.0.5 already exists"):
+            self.prepare(bump="patch")
+
+    def test_version_must_increase(self):
+        with self.assertRaisesRegex(rt.ReleaseError, "must be higher"):
+            self.prepare(version="1.0.4")
+        with self.assertRaisesRegex(rt.ReleaseError, "must be higher"):
+            self.prepare(version="1.0.3")
+
+    def test_bad_version_rejected(self):
+        with self.assertRaisesRegex(rt.ReleaseError, "is not MAJOR.MINOR.PATCH"):
+            self.prepare(version="1.1")
+
+    def test_cli_prints_outputs(self):
+        cwd = os.getcwd()
+        os.chdir(self.repo)
+        try:
+            self.assertEqual(rt.main(["prepare", "--bump", "minor"]), 0)
+            self.assertEqual(rt.main(["prepare", "--bump", "minor"]), 1)  # [Unreleased] is now empty
+        finally:
+            os.chdir(cwd)
+
+
+class PendingReleaseTest(PrepareBase):
+    def pending(self):
+        return rt.pending_release(os.path.join(self.repo, "gradle.properties"), self.repo)
+
+    def test_already_tagged(self):
+        self.assertEqual(self.pending(), {"tag": "v1.0.4", "version": "1.0.4", "release": "false"})
+
+    def test_new_version_needs_release(self):
+        self.prepare(bump="patch")
+        self.assertEqual(self.pending(), {"tag": "v1.0.5", "version": "1.0.5", "release": "true"})
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

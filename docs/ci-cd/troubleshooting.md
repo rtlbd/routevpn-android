@@ -6,6 +6,13 @@
 | `amneziawgVersionCode=N must be greater than every released versionCode; vX already uses M` | `versionCode` not increased | Set `amneziawgVersionCode` above `M` |
 | `CHANGELOG.md has no '## [X]' section` / `is empty` | Missing release notes | Add the section, merge, re-tag |
 | `tag 'X' is not a release tag` | Tag format | Use `v1.2.3` or `v1.2.3-rc.1` |
+| Prepare release: `the '## [Unreleased]' section of CHANGELOG.md has no entries` | No release notes yet | Add entries under `## [Unreleased]` on `main`, run again |
+| Prepare release: `tag vX already exists` | Version taken, e.g. by an upstream amneziawg-android tag (`v1.1.0` … `v3.1.x`) | Run again with a free `version` |
+| Prepare release: `branch release/vX already exists` | An earlier run's branch is still there | Merge or close its pull request, delete the branch, run again |
+| Prepare release: `Could not open the pull request` | "Allow GitHub Actions to create and approve pull requests" is off | Turn it on (Settings → Actions → General) or open the pull request from the printed link |
+| Release pull request shows no checks | CI was not started on the branch | Run CI and CodeQL manually on `release/vX` (Actions → workflow → Run workflow) |
+| Tag release: `vX already exists; nothing to release` | The version was already tagged | Expected for changes that do not bump the version |
+| Tag release: `Reference already exists` | Someone pushed the tag at the same time | Check which commit the tag is on; move it if wrong ([release-process.md](release-process.md#if-something-fails)) |
 | `Runner container ... is limited to N MiB` | Runner memory too small (only on a self-hosted runner) | Raise the limit ([self-hosted-runner.md](self-hosted-runner.md)) or re-run on another runner |
 | `Gradle build daemon disappeared unexpectedly` | OOM kill; check `oom_kill` in "Container resources (after build)" | Same as above |
 | `go.mod requires go >= X (running go Y; GOTOOLCHAIN=local)` | `go.mod` was raised above `GO_VERSION` in `tunnel/tools/libwg-go/Makefile` and something set `GOTOOLCHAIN=local` after the shared setup; also bump `GO_VERSION` and its hashes | The `android-env` action sets `GOTOOLCHAIN=auto`; do not override it |
