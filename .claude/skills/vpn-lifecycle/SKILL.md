@@ -21,6 +21,7 @@ do not restructure it.
 | Boot restore | `BootShutdownReceiver` | Only acts for `AwgQuickBackend`; for `GoBackend`, boot connect is delegated to Android's Always-on VPN. `restoreState(false)` respects `UserKnobs.restoreOnBoot`. |
 | Network change | `util/NetworkState.kt` → `Application.onNetworkChange()` | On Wi-Fi ↔ cellular switch, toggles every UP tunnel DOWN → 500 ms → UP. Ignores `NONE` (waits for the next network). |
 | Quick tile | `QuickTileService` | Toggles `lastUsedTunnel`; falls back to `TunnelToggleActivity` for consent. |
+| RouteVPN tunnel | `vpn/RouteTunnel`, `vpn/SignOutCleaner` | One tunnel named `RouteVPN`, saved through `TunnelManager.create`/`setTunnelConfig` so Always-on, boot restore and the tile reuse the last config offline. Logout: tunnel DOWN first, then server logout and local cleanup. |
 | Remote control | `TunnelManager.IntentReceiver` | `REFRESH_TUNNEL_STATES` always; `SET_TUNNEL_UP/DOWN` (extra `tunnel`) only if `UserKnobs.allowRemoteControlIntents` and the caller holds `${applicationId}.permission.CONTROL_TUNNELS`. Action strings are `org.amnezia.awg.action.*`; keep them stable (third-party automation depends on them). |
 
 ## Kill switch

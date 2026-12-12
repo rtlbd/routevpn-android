@@ -17,6 +17,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A network security config refuses cleartext HTTP app-wide and trusts only system CAs outside
   debug builds (`network_security_config.xml`); the VPN tunnel is not affected.
 - CI runs the app's JVM unit tests (`:ui:testDebugUnitTest`).
+- A new launch screen opens the app: it restores the RouteVPN session and goes to the login screen
+  or the VPN screen, on a navy splash without a white flash. The classic tunnel list, editor and QR
+  import stay in the app (later under Settings > Advanced); builds without a RouteVPN API still
+  open them directly. The login, VPN, account and devices screens are placeholders for now.
+- Foundations for the RouteVPN screens: dark navy theme and widget styles from the approved
+  designs, all API calls of the contract in the account layer (registration, email codes,
+  password reset, devices, VPN config, account deletion and more), a WireGuard key pair created on
+  the phone with its private key sealed like the session, the chosen server location, the
+  "RouteVPN" tunnel helpers and messages for every API error, in English and Bengali.
+- The debug mock API answers every endpoint the app uses (test accounts in
+  `MockBackendInterceptor`).
+- Build properties `routevpnRenewUrl` and `routevpnSupportUrl` for the "Renew plan" and
+  "Help & support" links (hidden when empty). New dependency: `androidx.lifecycle:lifecycle-viewmodel-ktx`
+  2.9.4, the same version as the lifecycle runtime already in the app, for the screens' ViewModels.
 
 ### Changed
 - Releases are automated: the **Prepare release** workflow bumps the version and versionCode,

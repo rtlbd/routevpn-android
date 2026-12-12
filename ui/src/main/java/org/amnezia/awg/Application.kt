@@ -17,6 +17,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.google.android.material.color.DynamicColors
+import org.amnezia.awg.account.AccountContainer
 import org.amnezia.awg.backend.Backend
 import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.backend.AwgQuickBackend
@@ -206,6 +207,9 @@ class Application : android.app.Application() {
         fun getCoroutineScope() = get().coroutineScope
 
         fun getNetworkState() = get().networkState
+
+        /** RouteVPN account layer, created on first use (nothing is read or started before that). */
+        fun getAccount(): AccountContainer = AccountContainer.get(get())
     }
 
     init {

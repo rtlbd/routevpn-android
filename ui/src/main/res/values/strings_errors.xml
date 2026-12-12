@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Messages for RouteVPN API errors (ApiErrorMessages). One per error code of
+     docs/api/backend-prompt.md, plus the ones the app produces itself. -->
+<resources>
+    <string name="api_error_validation">Please check what you entered and try again.</string>
+    <string name="api_error_invalid_credentials">Email or password is incorrect.</string>
+    <string name="api_error_email_not_verified">Please verify your email first. We sent you a code.</string>
+    <string name="api_error_session_expired">Your session has ended. Please log in again.</string>
+    <string name="api_error_email_taken">This email already has an account. Log in instead.</string>
+    <string name="api_error_invalid_otp">That code is not correct.</string>
+    <string name="api_error_otp_expired">This code has expired. Ask for a new one.</string>
+    <string name="api_error_rate_limited">Too many attempts. Please wait a minute and try again.</string>
+    <string name="api_error_invalid_card">This card number is not valid.</string>
+    <string name="api_error_card_expired">This card has expired.</string>
+    <string name="api_error_card_already_used">This card has already been used.</string>
+    <string name="api_error_subscription_expired">Your subscription has ended. Renew your plan to connect again.</string>
+    <string name="api_error_no_subscription">You don\'t have a plan yet. Get one to connect.</string>
+    <string name="api_error_device_limit">You have reached your device limit. Remove a device you no longer use.</string>
+    <string name="api_error_no_server">No server is available in this location right now. Try AUTO.</string>
+    <string name="api_error_country_not_available">This location is not available any more. Choose another one or AUTO.</string>
+    <string name="api_error_invalid_card_format">Check the card number: it has 16 digits.</string>
+    <string name="api_error_network">No internet connection. Check your connection and try again.</string>
+    <string name="api_error_unexpected">Something went wrong. Please try again.</string>
+    <string name="api_error_bad_server_config">The server sent a configuration the app cannot use. Try another location.</string>
+</resources>

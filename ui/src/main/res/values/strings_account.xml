@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Account menu and devices (org.amnezia.awg.accountui). -->
+<resources>
+    <string name="account_title">Account</string>
+    <string name="devices_title">Devices</string>
+</resources>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="api_error_validation">আপনার দেওয়া তথ্য দেখে আবার চেষ্টা করুন।</string>
+    <string name="api_error_invalid_credentials">ইমেইল বা পাসওয়ার্ড ভুল।</string>
+    <string name="api_error_email_not_verified">আগে আপনার ইমেইল যাচাই করুন। আমরা আপনাকে একটি কোড পাঠিয়েছি।</string>
+    <string name="api_error_session_expired">আপনার সেশন শেষ হয়েছে। আবার লগ ইন করুন।</string>
+    <string name="api_error_email_taken">এই ইমেইলে আগে থেকেই একটি অ্যাকাউন্ট আছে। লগ ইন করুন।</string>
+    <string name="api_error_invalid_otp">কোডটি সঠিক নয়।</string>
+    <string name="api_error_otp_expired">এই কোডের মেয়াদ শেষ। নতুন কোড চেয়ে নিন।</string>
+    <string name="api_error_rate_limited">অনেকবার চেষ্টা করা হয়েছে। এক মিনিট অপেক্ষা করে আবার চেষ্টা করুন।</string>
+    <string name="api_error_invalid_card">এই কার্ড নম্বরটি সঠিক নয়।</string>
+    <string name="api_error_card_expired">এই কার্ডের মেয়াদ শেষ হয়ে গেছে।</string>
+    <string name="api_error_card_already_used">এই কার্ডটি আগেই ব্যবহার করা হয়েছে।</string>
+    <string name="api_error_subscription_expired">আপনার সাবস্ক্রিপশন শেষ হয়েছে। আবার কানেক্ট করতে প্ল্যান রিনিউ করুন।</string>
+    <string name="api_error_no_subscription">আপনার এখনো কোনো প্ল্যান নেই। কানেক্ট করতে একটি প্ল্যান নিন।</string>
+    <string name="api_error_device_limit">আপনার ডিভাইসের সীমা পূর্ণ হয়েছে। যে ডিভাইস আর ব্যবহার করেন না সেটি সরিয়ে দিন।</string>
+    <string name="api_error_no_server">এই লোকেশনে এখন কোনো সার্ভার নেই। AUTO চেষ্টা করুন।</string>
+    <string name="api_error_country_not_available">এই লোকেশনটি আর পাওয়া যাচ্ছে না। অন্য লোকেশন বা AUTO বেছে নিন।</string>
+    <string name="api_error_invalid_card_format">কার্ড নম্বরটি দেখে নিন: এতে ১৬টি অঙ্ক থাকে।</string>
+    <string name="api_error_network">ইন্টারনেট সংযোগ নেই। সংযোগ দেখে আবার চেষ্টা করুন।</string>
+    <string name="api_error_unexpected">কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন।</string>
+    <string name="api_error_bad_server_config">সার্ভার এমন কনফিগারেশন পাঠিয়েছে যা অ্যাপ ব্যবহার করতে পারে না। অন্য লোকেশন চেষ্টা করুন।</string>
+</resources>

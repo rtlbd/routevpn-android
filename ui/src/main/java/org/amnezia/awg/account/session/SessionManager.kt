@@ -14,6 +14,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.Route
 import org.amnezia.awg.account.api.TokenPairDto
+import java.io.IOException
 
 /** Result of one refresh attempt. */
 sealed interface RefreshResult {
@@ -118,6 +119,9 @@ class SessionManager(
     override fun authenticate(route: Route?, response: Response): Request? {
         val request = response.request
         if (isAuthRequest(request) || priorResponses(response) >= MAX_ATTEMPTS) return null
+        // A 401 that refuses a confirmation (wrong password or card on DELETE /account) is not
+        // about the token: refreshing would not help.
+        if (isConfirmationError(response)) return null
         val sent = request.header(AUTHORIZATION)?.removePrefix(BEARER)
         val token = refreshIfStill(sent) ?: return null
         return request.withToken(token)
@@ -168,6 +172,12 @@ class SessionManager(
 
     private fun isAuthRequest(request: Request) = request.url.encodedPath.contains("/auth/")
 
+    private fun isConfirmationError(response: Response): Boolean = try {
+        CONFIRMATION_ERROR.containsMatchIn(response.peekBody(ERROR_PEEK_BYTES).string())
+    } catch (e: IOException) {
+        false
+    }
+
     private fun Request.withToken(token: String) = newBuilder().header(AUTHORIZATION, BEARER + token).build()
 
     private fun priorResponses(response: Response): Int {
@@ -184,5 +194,7 @@ class SessionManager(
         const val AUTHORIZATION = "Authorization"
         const val BEARER = "Bearer "
         const val MAX_ATTEMPTS = 2
+        const val ERROR_PEEK_BYTES = 4096L
+        val CONFIRMATION_ERROR = Regex("\"code\"\\s*:\\s*\"(INVALID_CREDENTIALS|INVALID_CARD)\"")
     }
 }

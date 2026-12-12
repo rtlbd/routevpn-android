@@ -20,15 +20,17 @@ import org.amnezia.awg.account.api.ApiTokenRefresher
 import org.amnezia.awg.account.mock.MockBackendInterceptor
 import org.amnezia.awg.account.session.SessionManager
 import org.amnezia.awg.account.store.DataStoreTokenStore
+import org.amnezia.awg.account.store.DeviceKeyStore
 import org.amnezia.awg.account.store.KeystoreSecretBox
 import org.amnezia.awg.account.store.SecretBox
+import org.amnezia.awg.account.store.SelectedLocationStore
 import org.amnezia.awg.account.store.UnencryptedSecretBox
 import java.util.Locale
 import java.util.UUID
 
 /**
  * Builds the account layer (manual DI, see routevpn-architecture). One instance per process:
- * use [get]. Nothing in the app uses it yet; the launch screen (plan step 1) will.
+ * use [get] or `Application.getAccount()`.
  *
  * The API address comes from the Gradle properties `routevpnApiBaseUrl` and `routevpnApiPins`
  * (BuildConfig). A debug build without an address talks to [MockBackendInterceptor]; a release
@@ -44,6 +46,14 @@ class AccountContainer private constructor(context: Context) {
 
     val isAvailable: Boolean = useMock || BuildConfig.API_BASE_URL.isNotEmpty()
 
+    private val box: SecretBox by lazy { secretBox() }
+
+    /** This device's WireGuard key pair for RouteVPN (private key sealed in the account DataStore). */
+    val deviceKeys: DeviceKeyStore by lazy { DeviceKeyStore(dataStore, box, log = ::warn) }
+
+    /** The server location chosen on the VPN screen (AUTO by default). */
+    val selectedLocation: SelectedLocationStore by lazy { SelectedLocationStore(dataStore) }
+
     val repository: AccountRepository by lazy {
         check(isAvailable) { "this build has no RouteVPN API address" }
         val config = ApiConfig(
@@ -53,7 +63,7 @@ class AccountContainer private constructor(context: Context) {
             testInterceptor = if (useMock) MockBackendInterceptor() else null,
         )
         val base = ApiClientFactory.baseClient(config)
-        val store = DataStoreTokenStore(dataStore, secretBox(), ApiClientFactory.json, log = ::warn)
+        val store = DataStoreTokenStore(dataStore, box, ApiClientFactory.json, log = ::warn)
         val session = SessionManager(store, ApiTokenRefresher(ApiClientFactory.refreshApi(config, base)), ::warn)
         AccountRepository(ApiClientFactory.routeApi(config, session, base), session, ::deviceIdentity, ApiClientFactory.json)
     }

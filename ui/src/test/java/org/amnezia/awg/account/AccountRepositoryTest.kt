@@ -233,6 +233,190 @@ class AccountRepositoryTest {
         assertEquals(0, server.requestCount)
     }
 
+    private suspend fun signedIn(store: MemoryTokenStore = MemoryTokenStore(), kind: String = "email"): TestAccount {
+        val account = account(store)
+        if (kind == "card") {
+            server.enqueue(json(200, tokenPairJson("a1", "r1", kind = "card", last4 = "0002")))
+            account.repository.signInWithCard("4000 0000 0000 0002")
+        } else {
+            server.enqueue(json(200, tokenPairJson("a1", "r1")))
+            account.repository.signIn("rahim@example.com", "password123")
+        }
+        server.takeRequest()
+        return account
+    }
+
+    @Test
+    fun registerSendsTheFormAndDoesNotSignIn() = runBlocking {
+        server.enqueue(json(201, "{}"))
+        val account = account()
+        val result = account.repository.register(" New@Example.com ", "password123", " Nadia ")
+        assertTrue(result is ApiResult.Success)
+        val request = server.takeRequest()
+        assertEquals("/v1/auth/register", request.path)
+        assertEquals("""{"email":"new@example.com","password":"password123","name":"Nadia"}""", request.body.readUtf8())
+        assertEquals(SessionState.Unknown, account.repository.state.value)
+    }
+
+    @Test
+    fun verifyEmailSignsIn() = runBlocking {
+        server.enqueue(json(200, tokenPairJson("a1", "r1")))
+        val account = account()
+        assertTrue(account.repository.verifyEmail("new@example.com", " 123456 ") is ApiResult.Success)
+        assertTrue(account.repository.state.value is SessionState.SignedIn)
+        val request = server.takeRequest()
+        assertEquals("/v1/auth/verify-email", request.path)
+        assertEquals(
+            """{"email":"new@example.com","code":"123456","device_id":"device-1","device_name":"Pixel 8"}""",
+            request.body.readUtf8(),
+        )
+    }
+
+    @Test
+    fun otpAndPasswordResetCalls() = runBlocking {
+        val repository = account().repository
+        repeat(3) { server.enqueue(json(200, "{}")) }
+        assertTrue(repository.resendOtp("a@example.com", OtpPurpose.RESET_PASSWORD) is ApiResult.Success)
+        assertTrue(repository.forgotPassword("A@example.com") is ApiResult.Success)
+        assertTrue(repository.resetPassword("a@example.com", "123456", "new-password") is ApiResult.Success)
+        server.takeRequest().let {
+            assertEquals("/v1/auth/resend-otp", it.path)
+            assertEquals("""{"email":"a@example.com","purpose":"reset_password"}""", it.body.readUtf8())
+        }
+        server.takeRequest().let {
+            assertEquals("/v1/auth/forgot-password", it.path)
+            assertEquals("""{"email":"a@example.com"}""", it.body.readUtf8())
+        }
+        server.takeRequest().let {
+            assertEquals("/v1/auth/reset-password", it.path)
+            assertEquals("""{"email":"a@example.com","code":"123456","new_password":"new-password"}""", it.body.readUtf8())
+        }
+    }
+
+    @Test
+    fun meLocationsDevicesAndRemoveDevice() = runBlocking {
+        val repository = signedIn().repository
+        server.enqueue(json(200, """{"id":"u1","kind":"email","email":"rahim@example.com","name":"Rahim","email_verified":true}"""))
+        server.enqueue(json(200, """{"locations":[{"country_code":"SG","country_name":"Singapore","server_count":2}]}"""))
+        server.enqueue(json(200, """{"devices":[{"id":"d1","device_name":"Pixel 8","country_code":"SG","last_config_at":null,"current":true}]}"""))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        assertEquals("Rahim", (repository.me() as ApiResult.Success).value.name)
+        assertEquals("SG", (repository.locations() as ApiResult.Success).value.single().countryCode)
+        assertTrue((repository.devices() as ApiResult.Success).value.single().current)
+        assertTrue(repository.removeDevice("d1") is ApiResult.Success)
+
+        assertEquals("/v1/me", server.takeRequest().path)
+        assertEquals("/v1/locations", server.takeRequest().path)
+        assertEquals("/v1/devices", server.takeRequest().path)
+        server.takeRequest().let {
+            assertEquals("DELETE", it.method)
+            assertEquals("/v1/devices/d1", it.path)
+            assertEquals("Bearer a1", it.getHeader("Authorization"))
+        }
+    }
+
+    @Test
+    fun vpnConfigSendsCountryKeyAndDevice() = runBlocking {
+        val repository = signedIn().repository
+        server.enqueue(json(200, """{"server":{"id":"s1","country_code":"SG","city":"Singapore"},"config":"[Interface]\n"}"""))
+        server.enqueue(json(200, """{"server":{"id":"s1","country_code":"DE"},"config":"[Interface]\n"}"""))
+        assertEquals("s1", (repository.vpnConfig("AUTO", TEST_PUBLIC_KEY) as ApiResult.Success).value.server.id)
+        assertTrue(repository.vpnConfig("de", TEST_PUBLIC_KEY) is ApiResult.Success)
+        assertEquals(
+            """{"country":"auto","public_key":"$TEST_PUBLIC_KEY","device_id":"device-1","device_name":"Pixel 8"}""",
+            server.takeRequest().body.readUtf8(),
+        )
+        assertTrue(server.takeRequest().body.readUtf8().startsWith("""{"country":"DE","""))
+    }
+
+    @Test
+    fun vpnConfigErrorsKeepTheirCode() = runBlocking {
+        val repository = signedIn().repository
+        server.enqueue(error(403, ErrorCodes.DEVICE_LIMIT_REACHED))
+        server.enqueue(error(402, ErrorCodes.SUBSCRIPTION_EXPIRED))
+        assertEquals(ErrorCodes.DEVICE_LIMIT_REACHED, (repository.vpnConfig("auto", TEST_PUBLIC_KEY) as ApiResult.Failure).code)
+        assertEquals(ErrorCodes.SUBSCRIPTION_EXPIRED, (repository.vpnConfig("auto", TEST_PUBLIC_KEY) as ApiResult.Failure).code)
+    }
+
+    @Test
+    fun redeemCardChecksTheNumberFirst() = runBlocking {
+        val repository = signedIn().repository
+        assertEquals(ErrorCodes.INVALID_CARD_FORMAT, (repository.redeemCard("1234") as ApiResult.Failure).code)
+        assertEquals(1, server.requestCount)
+        server.enqueue(json(200, SUBSCRIPTION_JSON))
+        assertTrue((repository.redeemCard("4000-0000-0000-0002") as ApiResult.Success).value.active)
+        server.takeRequest().let {
+            assertEquals("/v1/account/redeem-card", it.path)
+            assertEquals("""{"card_number":"4000000000000002"}""", it.body.readUtf8())
+        }
+    }
+
+    @Test
+    fun deleteEmailAccountSendsThePasswordAndEndsTheSession() = runBlocking {
+        val store = MemoryTokenStore()
+        val repository = signedIn(store).repository
+        server.enqueue(error(401, ErrorCodes.INVALID_CREDENTIALS))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        assertEquals(ErrorCodes.INVALID_CREDENTIALS, (repository.deleteAccount("wrong") as ApiResult.Failure).code)
+        assertTrue("a refused deletion keeps the session", repository.state.value is SessionState.SignedIn)
+        assertEquals("a wrong password does not trigger a token refresh", 2, server.requestCount)
+        assertTrue(repository.deleteAccount("password123") is ApiResult.Success)
+        assertEquals(SessionState.SignedOut, repository.state.value)
+        assertNull(store.stored)
+
+        server.takeRequest()
+        server.takeRequest().let {
+            assertEquals("DELETE", it.method)
+            assertEquals("/v1/account", it.path)
+            assertEquals("""{"password":"password123"}""", it.body.readUtf8())
+        }
+    }
+
+    @Test
+    fun deleteCardAccountSendsTheCardNumber() = runBlocking {
+        val repository = signedIn(kind = "card").repository
+        assertEquals(ErrorCodes.INVALID_CARD_FORMAT, (repository.deleteAccount("12") as ApiResult.Failure).code)
+        server.enqueue(MockResponse().setResponseCode(204))
+        assertTrue(repository.deleteAccount("4000 0000 0000 0002") is ApiResult.Success)
+        assertEquals("""{"card_number":"4000000000000002"}""", server.takeRequest().body.readUtf8())
+    }
+
+    @Test
+    fun appConfigWorksSignedOut() = runBlocking {
+        val account = account()
+        account.repository.restore()
+        server.enqueue(json(200, """{"min_version_code":17,"latest_version_code":18,"update_url":"https://example.com/app"}"""))
+        assertEquals(17, (account.repository.appConfig() as ApiResult.Success).value.minVersionCode)
+        server.takeRequest().let {
+            assertEquals("/v1/app/config", it.path)
+            assertNull(it.getHeader("Authorization"))
+        }
+    }
+
+    @Test
+    fun accountCallsNeedASession() = runBlocking {
+        val repository = account().repository
+        repository.restore()
+        assertEquals(ErrorCodes.NOT_SIGNED_IN, (repository.vpnConfig("auto", TEST_PUBLIC_KEY) as ApiResult.Failure).code)
+        assertEquals(ErrorCodes.NOT_SIGNED_IN, (repository.deleteAccount("x") as ApiResult.Failure).code)
+        assertEquals(ErrorCodes.NOT_SIGNED_IN, (repository.locations() as ApiResult.Failure).code)
+        assertEquals(ErrorCodes.NOT_SIGNED_IN, (repository.devices() as ApiResult.Failure).code)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun restoreIfNeededReadsTheStoreOnce() = runBlocking {
+        val store = MemoryTokenStore(StoredSession("r1", AccountUser("u1", AccountKind.EMAIL, "rahim@example.com")))
+        val repository = account(store).repository
+        repository.restoreIfNeeded()
+        assertEquals("rahim@example.com", repository.currentUser?.email)
+        store.stored = null
+        repository.restoreIfNeeded()
+        assertTrue("already known: not read again", repository.state.value is SessionState.SignedIn)
+    }
+
     @Test
     fun nonContractErrorBodyIsAnUnexpectedResponse() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(500).setBody("<html>oops</html>"))

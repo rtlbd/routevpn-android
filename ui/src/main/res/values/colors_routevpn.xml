@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- RouteVPN palette, from the approved screen designs and docs/brand/README.md. Used by
+     Theme.RouteVPN (dark only); the classic screens keep AppTheme. -->
+<resources>
+    <!-- Backgrounds and surfaces -->
+    <color name="routevpn_background">#15212F</color>
+    <color name="routevpn_surface">#1C2B3B</color>
+    <color name="routevpn_surface_raised">#1F3042</color>
+    <color name="routevpn_surface_selected">#26405E</color>
+    <color name="routevpn_surface_border">#2C3E52</color>
+    <color name="routevpn_field_border">#34475C</color>
+    <color name="routevpn_chip">#233A57</color>
+    <color name="routevpn_on_chip">#CFE0FB</color>
+
+    <!-- Text -->
+    <color name="routevpn_text_primary">#E9EAF0</color>
+    <color name="routevpn_text_label">#C9D0DA</color>
+    <color name="routevpn_text_secondary">#A3AEBC</color>
+    <color name="routevpn_text_hint">#7F8C9C</color>
+    <color name="routevpn_text_version">#8A96A5</color>
+
+    <!-- Brand and actions -->
+    <color name="routevpn_primary">#2563EB</color>
+    <color name="routevpn_on_primary">#FFFFFF</color>
+    <color name="routevpn_accent">#3B82F0</color>
+    <color name="routevpn_link">#7DB0F7</color>
+    <color name="routevpn_link_pressed">#A9CBFA</color>
+
+    <!-- Status -->
+    <color name="routevpn_error">#FF9B9B</color>
+    <color name="routevpn_danger">#D64E58</color>
+    <color name="routevpn_danger_text">#F08A91</color>
+    <color name="routevpn_danger_border">#5A2D35</color>
+    <color name="routevpn_danger_surface">#2A1E27</color>
+    <color name="routevpn_danger_title">#F4A3A9</color>
+    <color name="routevpn_danger_body">#D9C3C6</color>
+    <color name="routevpn_success">#4CAF7D</color>
+    <color name="routevpn_success_text">#6FD19C</color>
+    <color name="routevpn_success_badge">#1E3B30</color>
+    <color name="routevpn_on_success_badge">#7FD8A8</color>
+    <color name="routevpn_connecting">#F5B54A</color>
+    <color name="routevpn_disabled">#3A4A5C</color>
+
+    <!-- Connect button halo behind the ring (state colours at low alpha) -->
+    <color name="routevpn_halo_off">#1F3B82F0</color>
+    <color name="routevpn_halo_connecting">#1FF5B54A</color>
+    <color name="routevpn_halo_on">#294CAF7D</color>
+    <color name="routevpn_halo_expired">#403A4A5C</color>
+</resources>

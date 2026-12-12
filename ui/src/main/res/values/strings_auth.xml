@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Login, registration, email code and password reset (org.amnezia.awg.auth). -->
+<resources>
+    <string name="auth_title">Log in</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Outline of RouteVPN text fields: blue when focused, grey otherwise. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/routevpn_accent" android:state_focused="true" />
+    <item android:color="@color/routevpn_accent" android:state_hovered="true" />
+    <item android:color="@color/routevpn_surface_border" android:state_enabled="false" />
+    <item android:color="@color/routevpn_field_border" />
+</selector>

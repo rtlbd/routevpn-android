@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- VPN home screen (org.amnezia.awg.vpn). -->
+<resources>
+    <string name="vpn_title">VPN</string>
+</resources>

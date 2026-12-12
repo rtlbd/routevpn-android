@@ -17,6 +17,7 @@ and to this codebase.
 | AWG obfuscation values (`H1`–`H4`, `I1`–`I5`, `S*`, `J*`) | Same config files | Lets a censor fingerprint the server |
 | Server endpoints | Same | Server blocking |
 | Account access/refresh tokens, prepaid card numbers | `account/session/SessionManager` keeps the access token in memory only; the refresh token and user are sealed by `account/store/KeystoreSecretBox` (AES-GCM, API 23+; `UnencryptedSecretBox` on API 21–22) in the DataStore `account`. Card numbers are sent once at sign-in and never stored | Account takeover, subscription abuse |
+| RouteVPN device WireGuard key pair | `account/store/DeviceKeyStore`: created on the phone, private key sealed by the same `SecretBox` in the DataStore `account`; only the public key is sent (`POST /vpn/config`). The "RouteVPN" tunnel config (with that private key) is stored by `FileConfigStore` like any tunnel | Impersonate the device on the VPN server |
 | Settings (`UserKnobs`) | DataStore `settings` (`preferencesDataStoreFile("settings")`) | Low; never put secrets here |
 
 ## Rules

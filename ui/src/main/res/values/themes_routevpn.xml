@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Theme of the RouteVPN screens (launch, login, VPN, account, devices): dark navy, from the
+     approved designs. Always dark: it does not follow the system or the "dark theme" setting.
+     The classic screens (tunnel list, editor, settings, log viewer) keep AppTheme. -->
+<resources>
+
+    <style name="Base.Theme.RouteVPN" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/routevpn_primary</item>
+        <item name="colorOnPrimary">@color/routevpn_on_primary</item>
+        <item name="colorPrimaryContainer">@color/routevpn_chip</item>
+        <item name="colorOnPrimaryContainer">@color/routevpn_on_chip</item>
+        <item name="colorSecondary">@color/routevpn_link</item>
+        <item name="colorOnSecondary">@color/routevpn_background</item>
+        <item name="colorSecondaryContainer">@color/routevpn_chip</item>
+        <item name="colorOnSecondaryContainer">@color/routevpn_on_chip</item>
+        <item name="colorTertiary">@color/routevpn_success_text</item>
+        <item name="colorOnTertiary">@color/routevpn_background</item>
+        <item name="colorError">@color/routevpn_error</item>
+        <item name="colorOnError">@color/routevpn_background</item>
+        <item name="colorErrorContainer">@color/routevpn_danger_surface</item>
+        <item name="colorOnErrorContainer">@color/routevpn_danger_title</item>
+        <item name="android:colorBackground">@color/routevpn_background</item>
+        <item name="colorOnBackground">@color/routevpn_text_primary</item>
+        <item name="colorSurface">@color/routevpn_background</item>
+        <item name="colorOnSurface">@color/routevpn_text_primary</item>
+        <item name="colorSurfaceVariant">@color/routevpn_surface</item>
+        <item name="colorOnSurfaceVariant">@color/routevpn_text_secondary</item>
+        <item name="colorSurfaceContainerLowest">@color/routevpn_background</item>
+        <item name="colorSurfaceContainerLow">@color/routevpn_surface</item>
+        <item name="colorSurfaceContainer">@color/routevpn_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/routevpn_surface_raised</item>
+        <item name="colorSurfaceContainerHighest">@color/routevpn_surface_raised</item>
+        <item name="colorOutline">@color/routevpn_field_border</item>
+        <item name="colorOutlineVariant">@color/routevpn_surface_border</item>
+        <item name="android:textColorPrimary">@color/routevpn_text_primary</item>
+        <item name="android:textColorSecondary">@color/routevpn_text_secondary</item>
+        <item name="android:textColorHint">@color/routevpn_text_hint</item>
+        <item name="android:textColorLink">@color/routevpn_link</item>
+        <item name="android:windowBackground">@color/routevpn_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- No wallpaper colours (Application applies DynamicColors to every activity): the
+             RouteVPN screens keep the brand palette. -->
+        <item name="dynamicColorThemeOverlay">@null</item>
+        <item name="materialButtonStyle">@style/Widget.RouteVPN.Button</item>
+        <item name="textInputStyle">@style/Widget.RouteVPN.TextInputLayout</item>
+        <item name="materialCardViewStyle">@style/Widget.RouteVPN.Card</item>
+        <item name="toolbarStyle">@style/Widget.RouteVPN.Toolbar</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.RouteVPN.Dialog</item>
+        <item name="circularProgressIndicatorStyle">@style/Widget.RouteVPN.Progress</item>
+    </style>
+
+    <!-- Login, VPN, account and devices screens (manifest android:theme). -->
+    <style name="Theme.RouteVPN" parent="Base.Theme.RouteVPN" />
+
+    <!-- LaunchActivity: navy with the mark as the window background, so nothing white flashes
+         while the session is restored. values-v31 adds the Android 12+ system splash colours. -->
+    <style name="Base.Theme.RouteVPN.Launch" parent="Theme.RouteVPN">
+        <item name="android:windowBackground">@drawable/routevpn_launch_background</item>
+    </style>
+
+    <style name="Theme.RouteVPN.Launch" parent="Base.Theme.RouteVPN.Launch" />
+
+    <style name="ThemeOverlay.RouteVPN.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">@color/routevpn_surface_raised</item>
+        <item name="colorSurfaceContainerHigh">@color/routevpn_surface_raised</item>
+        <item name="colorPrimary">@color/routevpn_link</item>
+        <item name="colorOnSurface">@color/routevpn_text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/routevpn_text_secondary</item>
+    </style>
+</resources>

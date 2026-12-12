@@ -57,16 +57,19 @@ SDK 36. Native libraries are aligned to 16 KB pages (`zipalign -P 16`, NDK linke
 one; `python3 scripts/ci/release_tool.py check-version --tag v<version>` prints it as
 `highest_previous_version_code` and fails if the new code is not higher.
 
-## RouteVPN API address
+## RouteVPN API address and links
 
-The account layer (`ui/.../account/`) reads its server from two optional Gradle properties, passed
-with `-P` or set in `~/.gradle/gradle.properties` (not committed):
+The account layer (`ui/.../account/`) reads its server, and the app its Renew and Help links, from
+optional Gradle properties, passed with `-P` or set in `~/.gradle/gradle.properties` (not committed):
 
 | Property | Meaning |
 |---|---|
 | `routevpnApiBaseUrl` | API origin, e.g. `https://api.example.com/` (`/v1/` is appended). HTTPS only |
 | `routevpnApiPins` | Comma-separated SPKI pins `sha256/…` for that host: none, or at least two (primary and backup) |
+| `routevpnRenewUrl` | https page for "Renew plan" (`BuildConfig.RENEW_URL`). Empty: the app hides the link |
+| `routevpnSupportUrl` | https page for "Help & support" (`BuildConfig.SUPPORT_URL`). Empty: the app hides the link |
 
-Neither is a secret (both end up in the APK). Without `routevpnApiBaseUrl`, debug builds use the
+None of them is a secret (all end up in the APK). Without `routevpnApiBaseUrl`, debug builds use the
 in-app mock API (`account/mock/MockBackendInterceptor`, test accounts in its KDoc) and release
-builds have no account features. The API contract is `docs/api/backend-prompt.md`.
+builds have no account features: the launcher then opens the classic tunnel list. The API
+contract is `docs/api/backend-prompt.md`.

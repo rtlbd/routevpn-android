@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Horizontal padding of RouteVPN screens (the designs use 20 to 28 px; 24 dp fits all). -->
+    <dimen name="routevpn_screen_padding">24dp</dimen>
+    <dimen name="routevpn_field_height">52dp</dimen>
+    <dimen name="routevpn_button_height">52dp</dimen>
+    <dimen name="routevpn_corner_field">12dp</dimen>
+    <dimen name="routevpn_corner_card">16dp</dimen>
+    <dimen name="routevpn_gap_small">8dp</dimen>
+    <dimen name="routevpn_gap">16dp</dimen>
+    <dimen name="routevpn_gap_large">24dp</dimen>
+    <dimen name="routevpn_logo_large">84dp</dimen>
+    <dimen name="routevpn_logo_small">30dp</dimen>
+    <dimen name="routevpn_launch_logo">96dp</dimen>
+</resources>

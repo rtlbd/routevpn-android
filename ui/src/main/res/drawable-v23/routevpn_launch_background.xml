@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launch window background: navy with the RouteVPN mark in the middle. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/routevpn_background" />
+    <item
+        android:width="@dimen/routevpn_launch_logo"
+        android:height="@dimen/routevpn_launch_logo"
+        android:drawable="@drawable/ic_icon"
+        android:gravity="center" />
+</layer-list>

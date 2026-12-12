@@ -19,11 +19,20 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
 - Coroutines: `applicationScope` (`ui/.../util/Extensions.kt`) for work that outlives a screen.
 - Persistence: `FileConfigStore` (configs), DataStore `settings` via `UserKnobs`; managed config via
   `AdminKnobs`.
-- Account layer (`org.amnezia.awg.account`, plan step 0, not wired into any screen yet):
-  `AccountContainer` (manual DI, one per process) → `AccountRepository` (plain Kotlin) →
-  Retrofit `RouteApi` + `SessionManager` (token interceptor/authenticator) + `DataStoreTokenStore`.
-  The API contract is `docs/api/backend-prompt.md`; debug builds without `routevpnApiBaseUrl` use
-  `MockBackendInterceptor`. Results are `ApiResult`; map `Failure.code` to messages in the UI layer.
+- Account layer (`org.amnezia.awg.account`): `AccountContainer` (manual DI, one per process,
+  `Application.getAccount()`) → `AccountRepository` (plain Kotlin, every call of the contract) →
+  Retrofit `RouteApi` + `SessionManager` (token interceptor/authenticator) + `DataStoreTokenStore`;
+  plus `DeviceKeyStore` (the device's WireGuard key pair, private key sealed) and
+  `SelectedLocationStore`. The API contract is `docs/api/backend-prompt.md`; debug builds without
+  `routevpnApiBaseUrl` use `MockBackendInterceptor`, which implements every endpoint. Results are
+  `ApiResult`; map them to text with `ui/ApiErrorMessages` (strings in `strings_errors.xml`).
+- RouteVPN screens: `launch/LaunchActivity` is the launcher (routes with `LaunchRouter`); login in
+  `auth/`, VPN home in `vpn/` (`RouteTunnel` = the single "RouteVPN" tunnel through
+  `TunnelManager`, `RouteConfig` adds the device private key to the server config,
+  `SignOutCleaner`), account and devices in `accountui/`. Screens extend `ui/RouteVpnActivity`
+  (edge to edge, `applySystemBarInsets`), use `Theme.RouteVPN` and the `Widget.RouteVPN.*` /
+  `TextAppearance.RouteVPN.*` styles, and open each other through `navigation/Navigation`.
+  `MainActivity` (classic tunnel list) stays for Settings > Advanced and for builds without an API.
 - Dependencies: `gradle/libs.versions.toml` only. kapt is used for data binding;
   kotlinx.serialization, OkHttp and Retrofit for the RouteVPN API.
 
@@ -53,8 +62,9 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
 5. **Server selection / AUTO:** model servers as data (id, country, endpoint, load/latency); AUTO
    is a client-side strategy (lowest latency / server recommendation from the API) that yields a
    `Config` for `TunnelManager`. Keep the strategy pure and testable.
-6. **Strings:** all user text in `res/values/strings.xml` (translations exist upstream); no
-   hard-coded UI strings.
+6. **Strings:** all user text in resources, no hard-coded UI strings. Upstream screens use
+   `res/values/strings.xml`; RouteVPN features use their own `values/strings_<feature>.xml` with a
+   Bengali `values-bn/strings_<feature>.xml` next to it.
 7. **Lifecycle-aware collection:** `repeatOnLifecycle(STARTED)` in Views,
    `collectAsStateWithLifecycle()` in Compose.
 

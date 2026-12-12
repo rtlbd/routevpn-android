@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Small blue badge: country code tiles, "This device", account initials (set a size). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/routevpn_chip" />
+    <corners android:radius="10dp" />
+</shape>

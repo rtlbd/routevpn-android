@@ -32,6 +32,9 @@ android {
         // release builds have no account features. Not secrets: both end up in the APK anyway.
         buildConfigField("String", "API_BASE_URL", quoted(providers.gradleProperty("routevpnApiBaseUrl").orElse("").get()))
         buildConfigField("String", "API_PINS", quoted(providers.gradleProperty("routevpnApiPins").orElse("").get()))
+        // Links shown in the app ("Renew plan", "Help & support"). Empty: the app hides that link.
+        buildConfigField("String", "RENEW_URL", quoted(providers.gradleProperty("routevpnRenewUrl").orElse("").get()))
+        buildConfigField("String", "SUPPORT_URL", quoted(providers.gradleProperty("routevpnSupportUrl").orElse("").get()))
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
@@ -93,6 +96,7 @@ dependencies {
     implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.preference.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.google.material)
     implementation(libs.zxing.android.embedded)

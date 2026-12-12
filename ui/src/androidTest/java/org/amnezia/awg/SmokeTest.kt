@@ -10,6 +10,7 @@ import org.amnezia.awg.activity.MainActivity
 import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.config.BadConfigException
 import org.amnezia.awg.config.Config
+import org.amnezia.awg.launch.LaunchActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -58,6 +59,12 @@ class SmokeTest {
         } catch (e: BadConfigException) {
             assertEquals(BadConfigException.Reason.INVALID_NUMBER, e.reason)
         }
+    }
+
+    @Test
+    fun launcherOpensTheLaunchScreen() {
+        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        assertEquals(LaunchActivity::class.java.name, intent?.component?.className)
     }
 
     @Test
