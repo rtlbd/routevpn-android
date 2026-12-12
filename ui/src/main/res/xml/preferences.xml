@@ -41,4 +41,10 @@
         android:summaryOff="@string/allow_remote_control_intents_summary_off"
         android:summaryOn="@string/allow_remote_control_intents_summary_on"
         android:title="@string/allow_remote_control_intents_title" />
+    <!-- RouteVPN: Settings > Advanced opens the classic tunnel list (MainActivity). -->
+    <Preference
+        android:key="advanced_tunnels"
+        android:singleLineTitle="false"
+        android:summary="@string/account_advanced_summary"
+        android:title="@string/account_advanced_title" />
 </androidx.preference.PreferenceScreen>

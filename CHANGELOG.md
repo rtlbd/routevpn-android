@@ -28,6 +28,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   "RouteVPN" tunnel helpers and messages for every API error, in English and Bengali.
 - The debug mock API answers every endpoint the app uses (test accounts in
   `MockBackendInterceptor`).
+- Account screen: name and email (or "Card ••••1234" for prepaid card accounts), subscription
+  status with a Renew link, Devices, Settings, Help & support, Log out and Delete account. Log out
+  disconnects the VPN first, then ends the session and removes the tunnel, the device key and the
+  chosen location from the phone. Deleting the account asks for the password (or the card number).
+- Devices screen: the account's devices with "x of N devices used", this phone marked, Remove with
+  confirmation, and loading, empty and error states with Retry.
+- Settings > Advanced: manual tunnels opens the classic tunnel list, editor and QR import. The
+  Quick Settings tile opens the start screen when there is no tunnel yet.
 - Build properties `routevpnRenewUrl` and `routevpnSupportUrl` for the "Renew plan" and
   "Help & support" links (hidden when empty). New dependency: `androidx.lifecycle:lifecycle-viewmodel-ktx`
   2.9.4, the same version as the lifecycle runtime already in the app, for the screens' ViewModels.
