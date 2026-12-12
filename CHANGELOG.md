@@ -28,6 +28,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   "RouteVPN" tunnel helpers and messages for every API error, in English and Bengali.
 - The debug mock API answers every endpoint the app uses (test accounts in
   `MockBackendInterceptor`).
+- The app talks to the RouteVPN API at `https://api.rtlbd.com/v1/` (`routevpnApiBaseUrl` in
+  `gradle.properties`). Debug builds use the mock API when built with `-ProutevpnApiBaseUrl=`;
+  the emulator tests do this.
 - Login in two steps: one field takes an email or a 16-digit RouteVPN prepaid card number. A card
   signs in directly; a known email asks for the password, a new one opens registration, and an
   unverified one opens the 6-digit email code screen. Forgot password sends a code to reset it.

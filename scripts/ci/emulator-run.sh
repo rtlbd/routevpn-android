@@ -17,7 +17,9 @@ LAUNCH_ACTIVITY="org.amnezia.awg.launch.LaunchActivity"
 ADVANCED_ACTIVITY="org.amnezia.awg.activity.MainActivity"
 OUT="${SHOT_DIR:-build/screenshots}"
 API="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
-GRADLE_FLAGS=(--no-daemon --stacktrace --max-workers=2 -Dorg.gradle.parallel=false)
+# -ProutevpnApiBaseUrl= (empty) builds the app against the in-app mock API, so the tests and
+# screenshots do not depend on the real RouteVPN API being up.
+GRADLE_FLAGS=(--no-daemon --stacktrace --max-workers=2 -Dorg.gradle.parallel=false -ProutevpnApiBaseUrl=)
 
 run_tests() {
   ./gradlew "${GRADLE_FLAGS[@]}" :ui:connectedDebugAndroidTest

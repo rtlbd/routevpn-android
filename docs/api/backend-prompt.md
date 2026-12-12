@@ -66,7 +66,8 @@ implement the API contract below **exactly**, so the client can be built against
   assigned_ip_v4, assigned_ip_v6, preshared_key, created_at, last_config_at
 
 ## API contract
-Base path `/v1`. JSON in and out. After sign-in, every request uses
+Host: `https://api.rtlbd.com` (HTTPS only). Base path `/v1`, so every path below is under
+`https://api.rtlbd.com/v1/`. JSON in and out. After sign-in, every request uses
 `Authorization: Bearer <access_token>`.
 
 **Every error uses this shape:**
