@@ -1,5 +1,87 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Login, registration, email code and password reset (org.amnezia.awg.auth). -->
+<!-- Login, registration, email code and password reset (org.amnezia.awg.auth). Bengali in
+     values-bn/strings_auth.xml. -->
 <resources>
     <string name="auth_title">Log in</string>
+
+    <!-- Wordmark under the logo: "Route" + "VPN" in the accent colour. Brand, not translated. -->
+    <string name="auth_wordmark_route" translatable="false">Route</string>
+    <string name="auth_wordmark_vpn" translatable="false">VPN</string>
+
+    <!-- Shared -->
+    <string name="auth_back">Back</string>
+    <string name="auth_log_in">Log in</string>
+    <string name="auth_email_label">Email</string>
+    <string name="auth_email_hint" translatable="false">you@example.com</string>
+    <string name="auth_password_label">Password</string>
+    <string name="auth_password_rule">At least 8 characters</string>
+    <string name="auth_confirm_hint">Type it again</string>
+    <string name="auth_resend_code">Resend code</string>
+    <!-- Argument: time left, e.g. "0:42". -->
+    <string name="auth_resend_in">Resend code in %1$s</string>
+
+    <!-- Step 1 (email or card number) -->
+    <string name="auth_identifier_hint">Enter email or card number</string>
+    <string name="auth_next">Next</string>
+
+    <!-- Step 2 (password) -->
+    <string name="auth_password_title">Enter your password</string>
+    <string name="auth_password_subtitle">Welcome back.</string>
+    <string name="auth_change">Change</string>
+    <string name="auth_password_hint">Your password</string>
+    <string name="auth_forgot_password">Forgot password?</string>
+
+    <!-- Registration -->
+    <string name="auth_register_title">Create account</string>
+    <string name="auth_register_subtitle">No account uses this email yet. Create one now, and we will email you a code to confirm it.</string>
+    <string name="auth_name_label">Full name</string>
+    <string name="auth_name_hint">Your name</string>
+    <string name="auth_register_password_hint">Create a password</string>
+    <string name="auth_confirm_password_label">Confirm password</string>
+    <string name="auth_register_action">Create account</string>
+    <string name="auth_have_account">Already have an account?</string>
+
+    <!-- Email code -->
+    <string name="auth_otp_title">Check your email</string>
+    <!-- Argument: the email address (shown in bold). -->
+    <string name="auth_otp_message">Enter the 6-digit code we sent to %1$s</string>
+    <string name="auth_otp_code_description">6-digit code</string>
+    <string name="auth_otp_didnt_get">Didn\'t get it?</string>
+    <string name="auth_otp_expiry_note">The code expires in 10 minutes. Check your spam folder too.</string>
+    <string name="auth_verify">Verify</string>
+    <string name="auth_wrong_email">Wrong email?</string>
+    <string name="auth_change_it">Change it</string>
+
+    <!-- Forgot password -->
+    <string name="auth_forgot_title">Forgot your password?</string>
+    <string name="auth_forgot_subtitle">Enter the email you signed up with. If it has an account, we will send a code to reset your password.</string>
+    <string name="auth_send_code">Send code</string>
+    <string name="auth_remembered">Remembered it?</string>
+
+    <!-- New password -->
+    <string name="auth_reset_title">Set a new password</string>
+    <!-- Argument: the email address (shown in bold). -->
+    <string name="auth_reset_message">We sent a 6-digit code to %1$s</string>
+    <string name="auth_code_label">Code from email</string>
+    <string name="auth_code_hint">6-digit code</string>
+    <string name="auth_new_password_label">New password</string>
+    <string name="auth_confirm_new_password_label">Confirm new password</string>
+    <string name="auth_save_password">Save password</string>
+    <string name="auth_reset_note">After you save, other devices are logged out and you log in again with the new password.</string>
+
+    <!-- Checks done on the phone -->
+    <string name="auth_error_identifier_empty">Enter your email or card number.</string>
+    <string name="auth_error_identifier_invalid">Enter a valid email address or a 16-digit card number.</string>
+    <string name="auth_error_email_invalid">Enter a valid email address.</string>
+    <string name="auth_error_name_empty">Enter your name.</string>
+    <string name="auth_error_name_too_long">This name is too long.</string>
+    <string name="auth_error_password_empty">Enter your password.</string>
+    <string name="auth_error_password_short">Use at least 8 characters.</string>
+    <string name="auth_error_password_mismatch">The passwords do not match.</string>
+    <string name="auth_error_code_invalid">Enter the 6-digit code.</string>
+
+    <!-- Notices -->
+    <string name="auth_notice_account_deleted">Your account has been deleted.</string>
+    <string name="auth_notice_code_sent">We sent you a new code.</string>
+    <string name="auth_notice_password_changed">Your password has been changed. Log in with the new password.</string>
 </resources>

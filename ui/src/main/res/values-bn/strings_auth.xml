@@ -1,4 +1,68 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="auth_title">লগ ইন</string>
+
+    <string name="auth_back">পেছনে</string>
+    <string name="auth_log_in">লগ ইন</string>
+    <string name="auth_email_label">ইমেইল</string>
+    <string name="auth_password_label">পাসওয়ার্ড</string>
+    <string name="auth_password_rule">কমপক্ষে ৮টি অক্ষর</string>
+    <string name="auth_confirm_hint">আবার লিখুন</string>
+    <string name="auth_resend_code">আবার কোড পাঠান</string>
+    <string name="auth_resend_in">%1$s পরে আবার কোড পাঠানো যাবে</string>
+
+    <string name="auth_identifier_hint">ইমেইল বা কার্ড নম্বর লিখুন</string>
+    <string name="auth_next">পরবর্তী</string>
+
+    <string name="auth_password_title">আপনার পাসওয়ার্ড দিন</string>
+    <string name="auth_password_subtitle">আবার স্বাগতম।</string>
+    <string name="auth_change">পরিবর্তন</string>
+    <string name="auth_password_hint">আপনার পাসওয়ার্ড</string>
+    <string name="auth_forgot_password">পাসওয়ার্ড ভুলে গেছেন?</string>
+
+    <string name="auth_register_title">অ্যাকাউন্ট তৈরি করুন</string>
+    <string name="auth_register_subtitle">এই ইমেইলে এখনো কোনো অ্যাকাউন্ট নেই। এখনই একটি তৈরি করুন, নিশ্চিত করতে আমরা আপনাকে ইমেইলে একটি কোড পাঠাব।</string>
+    <string name="auth_name_label">পুরো নাম</string>
+    <string name="auth_name_hint">আপনার নাম</string>
+    <string name="auth_register_password_hint">একটি পাসওয়ার্ড দিন</string>
+    <string name="auth_confirm_password_label">পাসওয়ার্ড নিশ্চিত করুন</string>
+    <string name="auth_register_action">অ্যাকাউন্ট তৈরি করুন</string>
+    <string name="auth_have_account">আগে থেকেই অ্যাকাউন্ট আছে?</string>
+
+    <string name="auth_otp_title">আপনার ইমেইল দেখুন</string>
+    <string name="auth_otp_message">%1$s ঠিকানায় পাঠানো ৬ অঙ্কের কোডটি লিখুন</string>
+    <string name="auth_otp_code_description">৬ অঙ্কের কোড</string>
+    <string name="auth_otp_didnt_get">কোড পাননি?</string>
+    <string name="auth_otp_expiry_note">কোডটির মেয়াদ ১০ মিনিট। স্প্যাম ফোল্ডারও দেখুন।</string>
+    <string name="auth_verify">যাচাই করুন</string>
+    <string name="auth_wrong_email">ইমেইল ভুল?</string>
+    <string name="auth_change_it">পরিবর্তন করুন</string>
+
+    <string name="auth_forgot_title">পাসওয়ার্ড ভুলে গেছেন?</string>
+    <string name="auth_forgot_subtitle">যে ইমেইল দিয়ে সাইন আপ করেছিলেন সেটি লিখুন। অ্যাকাউন্ট থাকলে পাসওয়ার্ড রিসেট করার জন্য আমরা একটি কোড পাঠাব।</string>
+    <string name="auth_send_code">কোড পাঠান</string>
+    <string name="auth_remembered">মনে পড়েছে?</string>
+
+    <string name="auth_reset_title">নতুন পাসওয়ার্ড দিন</string>
+    <string name="auth_reset_message">%1$s ঠিকানায় আমরা ৬ অঙ্কের একটি কোড পাঠিয়েছি</string>
+    <string name="auth_code_label">ইমেইলের কোড</string>
+    <string name="auth_code_hint">৬ অঙ্কের কোড</string>
+    <string name="auth_new_password_label">নতুন পাসওয়ার্ড</string>
+    <string name="auth_confirm_new_password_label">নতুন পাসওয়ার্ড নিশ্চিত করুন</string>
+    <string name="auth_save_password">পাসওয়ার্ড সংরক্ষণ করুন</string>
+    <string name="auth_reset_note">সংরক্ষণ করার পর অন্য সব ডিভাইস থেকে লগ আউট হবে, আর নতুন পাসওয়ার্ড দিয়ে আবার লগ ইন করতে হবে।</string>
+
+    <string name="auth_error_identifier_empty">আপনার ইমেইল বা কার্ড নম্বর লিখুন।</string>
+    <string name="auth_error_identifier_invalid">সঠিক ইমেইল ঠিকানা বা ১৬ অঙ্কের কার্ড নম্বর লিখুন।</string>
+    <string name="auth_error_email_invalid">সঠিক ইমেইল ঠিকানা লিখুন।</string>
+    <string name="auth_error_name_empty">আপনার নাম লিখুন।</string>
+    <string name="auth_error_name_too_long">নামটি অনেক লম্বা।</string>
+    <string name="auth_error_password_empty">আপনার পাসওয়ার্ড লিখুন।</string>
+    <string name="auth_error_password_short">কমপক্ষে ৮টি অক্ষর ব্যবহার করুন।</string>
+    <string name="auth_error_password_mismatch">দুটি পাসওয়ার্ড মেলেনি।</string>
+    <string name="auth_error_code_invalid">৬ অঙ্কের কোডটি লিখুন।</string>
+
+    <string name="auth_notice_account_deleted">আপনার অ্যাকাউন্ট মুছে ফেলা হয়েছে।</string>
+    <string name="auth_notice_code_sent">আমরা আপনাকে নতুন কোড পাঠিয়েছি।</string>
+    <string name="auth_notice_password_changed">আপনার পাসওয়ার্ড পরিবর্তন হয়েছে। নতুন পাসওয়ার্ড দিয়ে লগ ইন করুন।</string>
 </resources>
