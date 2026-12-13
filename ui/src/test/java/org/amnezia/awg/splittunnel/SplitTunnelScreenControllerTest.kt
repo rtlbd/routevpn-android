@@ -26,15 +26,32 @@ import java.util.Locale
 /** The split-tunnelling screen's logic (SplitTunnelScreenController) with fake store, applier and catalog. */
 class SplitTunnelScreenControllerTest {
     private class FakeStore(initial: SplitTunnelSetting) : SplitTunnelSettingStore {
+        /** What the screen sees; behind [stored] while [lagging]. */
         val flow = MutableStateFlow(initial)
         var failure: Exception? = null
         var writes = 0
+
+        /** While true, writes are stored but [flow] does not show them yet (a write not yet committed). */
+        var lagging = false
+
+        /** What is stored; equals [flow] unless [lagging]. */
+        var stored = initial
+            private set
         override val setting: Flow<SplitTunnelSetting> = flow
 
         override suspend fun update(transform: (SplitTunnelSetting) -> SplitTunnelSetting): SplitTunnelSetting {
             failure?.let { throw it }
             writes++
-            return transform(flow.value).also { flow.value = it }
+            return transform(stored).also {
+                stored = it
+                if (!lagging) flow.value = it
+            }
+        }
+
+        /** The writes held back while [lagging] are committed and shown. */
+        fun catchUp() {
+            lagging = false
+            flow.value = stored
         }
     }
 
@@ -177,12 +194,42 @@ class SplitTunnelScreenControllerTest {
         settle()
         assertEquals(SplitTunnelMode.INCLUDE, state.mode)
         assertTrue(state.includeEmptyWarning)
-        val writes = store.writes
-        // Picking the mode that is already on changes nothing.
+        val before = store.stored
+        // Picking the mode that is already on stores the same setting (the apply then finds
+        // nothing to change).
         controller.setMode(SplitTunnelMode.INCLUDE)
         settle()
-        assertEquals(writes, store.writes)
-        assertEquals(2, applies.schedules)
+        assertEquals(before, store.stored)
+        assertEquals(SplitTunnelMode.INCLUDE, state.mode)
+    }
+
+    @Test
+    fun aQuickTapBackToTheOldModeIsNotLost() = screenTest {
+        // The stored setting has not caught up with the first tap yet when the second one comes.
+        store.lagging = true
+        controller.setMode(SplitTunnelMode.INCLUDE)
+        settle()
+        assertEquals(SplitTunnelMode.EXCLUDE, state.mode)
+        controller.setMode(SplitTunnelMode.EXCLUDE)
+        settle()
+        store.catchUp()
+        settle()
+        // The last tap wins.
+        assertEquals(SplitTunnelMode.EXCLUDE, store.stored.mode)
+        assertEquals(SplitTunnelMode.EXCLUDE, state.mode)
+    }
+
+    @Test
+    fun anAppTappedRightAfterAModeTapGoesToTheNewModesList() = screenTest {
+        store.lagging = true
+        controller.setMode(SplitTunnelMode.INCLUDE)
+        controller.toggleApp(browser.packageName)
+        settle()
+        store.catchUp()
+        settle()
+        assertEquals(setOf(browser.packageName), store.stored.included)
+        assertTrue(store.stored.excluded.isEmpty())
+        assertEquals(listOf(browser.packageName), selected())
     }
 
     @Test

@@ -121,17 +121,25 @@ class SplitTunnelScreenController(
 
     fun toggleEnabled() = change { it.copy(enabled = !it.enabled) }
 
+    /**
+     * Not checked against [setting]: that follows the store, which lags the radio on screen until
+     * a write is stored. Writes run in tap order and storing the mode that is already on changes
+     * nothing, so a quick tap back to the old mode is never lost.
+     */
     fun setMode(mode: SplitTunnelMode) {
-        if (setting.value?.mode == mode) return
-        change { it.copy(mode = mode) }
+        change { if (it.mode == mode) it else it.copy(mode = mode) }
     }
 
-    /** Adds the app to, or removes it from, the list of the mode on screen. */
+    /**
+     * Adds the app to, or removes it from, the list of the mode on screen: the stored mode when
+     * the write runs, after any mode tap before it (writes run in tap order), not the mode
+     * [setting] showed at the tap, which may not have caught up with that mode tap yet.
+     */
     fun toggleApp(packageName: String) {
-        val mode = setting.value?.mode ?: return
+        if (setting.value == null) return
         change { current ->
-            val list = current.packagesFor(mode)
-            current.withPackages(mode, if (packageName in list) list - packageName else list + packageName)
+            val list = current.packagesFor(current.mode)
+            current.withPackages(current.mode, if (packageName in list) list - packageName else list + packageName)
         }
     }
 

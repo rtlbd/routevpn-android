@@ -122,9 +122,15 @@ every build). Screen: Settings → "Split tunnelling" (`SplitTunnelActivity`).
   - `PackageRemovedReceiver` in the manifest (`PACKAGE_FULLY_REMOVED`, `exported="false"`, also while
     RouteVPN is not running): drops the app from both lists and from the saved config.
   - The same class registered at run time (`RECEIVER_NOT_EXPORTED`, once per process from the
-    start-up cleanup, `SplitTunnelContainer.watchRemovedApps`) for `PACKAGE_REMOVED`: archived apps
-    (Android 15) and `uninstall -k` send no `PACKAGE_FULLY_REMOVED` and cannot be received from the
-    manifest on API 26+. Only the saved config changes; the lists keep the app for when it is back.
+    start-up cleanup, `SplitTunnelContainer.watchRemovedApps`) for `PACKAGE_REMOVED` and
+    `EXTERNAL_APPLICATIONS_UNAVAILABLE`: archived apps (Android 15, `EXTRA_REPLACING` +
+    `EXTRA_ARCHIVAL`) and `uninstall -k` send no `PACKAGE_FULLY_REMOVED` and cannot be received from
+    the manifest on API 26+. Only the saved config changes; the lists keep the app for when it is back.
+  - The same runtime receiver gets `PACKAGE_ADDED` (with or without `EXTRA_REPLACING`: unarchiving
+    and reinstalling a kept-data app are "replacing") and `EXTERNAL_APPLICATIONS_AVAILABLE`: if the
+    setting uses the app, `SplitTunnelMaintenance.onPackagesAvailable` schedules one apply, which
+    puts it back into the saved config (a reconnect only if it had been left out). Without this, an
+    included app would bypass the VPN after it came back until the next change.
   - Both use `RouteTunnel.dropMissingApps`: re-reads the saved config through
     `InstalledAppsConfigStore` (cache and file), **no engine call**; a running tunnel keeps its old
     rules (a removed app cannot send traffic).

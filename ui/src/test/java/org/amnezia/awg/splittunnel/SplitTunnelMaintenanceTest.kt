@@ -73,11 +73,16 @@ class SplitTunnelMaintenanceTest {
 
     private val store = SplitTunnelStore(PreferenceDataStoreFactory.create(scope = scope) { folder.root.resolve("settings.preferences_pb") })
 
-    private fun maintenance(apps: FakeApps, tunnel: FakeTunnel): SplitTunnelMaintenance {
+    private fun applier(apps: FakeApps, tunnel: FakeTunnel): SplitTunnelApplier {
         val source = StoreSplitTunnelSource(store, apps, own, Dispatchers.Unconfined)
-        val applier = SplitTunnelApplier(scope = scope, store = store, source = source, target = tunnel.target)
-        return SplitTunnelMaintenance(store, apps, tunnel.savedApps, applier, Dispatchers.Unconfined)
+        return SplitTunnelApplier(scope = scope, store = store, source = source, target = tunnel.target)
     }
+
+    private fun maintenance(
+        apps: FakeApps,
+        tunnel: FakeTunnel,
+        applier: SplitTunnelApplier = applier(apps, tunnel),
+    ): SplitTunnelMaintenance = SplitTunnelMaintenance(store, apps, tunnel.savedApps, applier, Dispatchers.Unconfined)
 
     @Test
     fun aFullyRemovedAppLeavesBothListsAndTheSavedConfigWithoutAReconnect() = runBlocking {
@@ -105,6 +110,53 @@ class SplitTunnelMaintenanceTest {
         // The only included app is gone: every app uses the VPN, as for an empty choice.
         assertEquals(TunnelApps.All, tunnel.saved)
         assertTrue(tunnel.applied.isEmpty())
+    }
+
+    @Test
+    fun aChosenAppThatComesBackIsPutBackIntoTheSavedConfig() = runBlocking {
+        // Include mode: archived (or uninstalled with its data kept) while the VPN runs, then back.
+        val apps = FakeApps(mutableSetOf("com.example.browser"), kept = setOf("com.example.bank"))
+        store.update {
+            SplitTunnelSetting(true, SplitTunnelMode.INCLUDE, included = setOf("com.example.bank", "com.example.browser"))
+        }
+        val tunnel = FakeTunnel(TunnelApps.Included(listOf("com.example.bank", "com.example.browser")), up = true)
+        val applier = applier(apps, tunnel)
+        val maintenance = maintenance(apps, tunnel, applier)
+        assertTrue(maintenance.onPackageUnavailable())
+        assertEquals(TunnelApps.Included(listOf("com.example.browser")), tunnel.saved)
+
+        apps.installed += "com.example.bank"
+        assertTrue(maintenance.onPackagesAvailable(listOf("com.example.bank")))
+        // Scheduled after the applier's delay; the flush runs it now.
+        assertEquals(SplitTunnelApplyOutcome.Reconnected, applier.flush()?.await())
+        assertEquals(TunnelApps.Included(listOf("com.example.bank", "com.example.browser")), tunnel.saved)
+    }
+
+    @Test
+    fun anAppThatTheSettingDoesNotUseChangesNothingWhenItIsBack() = runBlocking {
+        val apps = FakeApps(mutableSetOf("com.example.bank", "com.example.game", "com.example.other"))
+        // The other mode's list and a switched-off setting do not reach the config.
+        store.update {
+            SplitTunnelSetting(true, SplitTunnelMode.EXCLUDE, excluded = setOf("com.example.bank"), included = setOf("com.example.game"))
+        }
+        val tunnel = FakeTunnel(TunnelApps.Excluded(listOf("com.example.bank")))
+        val applier = applier(apps, tunnel)
+        val maintenance = maintenance(apps, tunnel, applier)
+        assertFalse(maintenance.onPackagesAvailable(listOf("com.example.game", "com.example.other")))
+        store.setEnabled(false)
+        assertFalse(maintenance.onPackagesAvailable(listOf("com.example.bank")))
+        assertEquals(null, applier.flush())
+        assertTrue(tunnel.applied.isEmpty())
+    }
+
+    @Test
+    fun anUpdatedAppThatTheConfigStillNamesReconnectsNothing() = runBlocking {
+        val apps = FakeApps(mutableSetOf("com.example.bank"))
+        store.update { SplitTunnelSetting(true, SplitTunnelMode.EXCLUDE, excluded = setOf("com.example.bank")) }
+        val tunnel = FakeTunnel(TunnelApps.Excluded(listOf("com.example.bank")), up = true)
+        val applier = applier(apps, tunnel)
+        assertTrue(maintenance(apps, tunnel, applier).onPackagesAvailable(listOf("com.example.bank")))
+        assertEquals(SplitTunnelApplyOutcome.Unchanged, applier.flush()?.await())
     }
 
     @Test

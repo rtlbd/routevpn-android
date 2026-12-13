@@ -17,7 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the next connect. Apps that are uninstalled leave the list by themselves, and apps that are
   uninstalled, archived or removed with their data kept leave the saved connection without a
   reconnect, so the Quick Settings tile, Always-on VPN and the reconnect after a network change
-  keep working. RouteVPN itself is not offered (it keeps using the VPN when other apps bypass it).
+  keep working; such an app is put back into the connection when it returns. RouteVPN itself is not offered (it keeps using the VPN when other apps bypass it).
   With "Only selected apps use VPN" and no app picked, every app uses the VPN. Search ignores
   Latin accents and finds Bengali letters however they are typed; search and "Show system apps" stay
   above the list. The Settings row shows the state ("Off", "2 apps bypass VPN", …). In English

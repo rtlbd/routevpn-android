@@ -65,7 +65,9 @@ and to this codebase.
    to unexported receivers, so no other app can reach it; it only removes the package from the
    split-tunnelling lists and from the saved RouteVPN config, without an engine call, so it never
    starts, stops or reconnects the tunnel). The same class is also registered at run time for
-   `PACKAGE_REMOVED` (archived and keep-data removals) with `ContextCompat.registerReceiver(...,
+   `PACKAGE_REMOVED`, `PACKAGE_ADDED` and `EXTERNAL_APPLICATIONS_(UN)AVAILABLE` (archived and
+   keep-data removals, apps that come back; all protected broadcasts; an app that is back is
+   re-applied, which can reconnect the tunnel once) with `ContextCompat.registerReceiver(...,
    RECEIVER_NOT_EXPORTED)`; below API 33 that is guarded by the app's signature-level
    `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (merged from androidx.core), and the system, which
    sends the broadcast, still reaches it. Runtime receivers count as components here too: register

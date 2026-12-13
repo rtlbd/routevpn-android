@@ -22,8 +22,9 @@ import org.amnezia.awg.configStore.ConfigStore
  * Writing the filtered config back (best effort) keeps the file in step with what the engine got:
  * otherwise a removed app that is installed again later would come back into the tunnel with the
  * old line at the next restore, although the setting no longer names it. An app that is only
- * briefly invisible is restored from the setting at the next apply (the setting keeps it until it
- * is gone for good). Configs without per-app entries cost no PackageManager call and no write.
+ * briefly invisible (archived, uninstalled with its data kept, on storage not mounted yet) is put
+ * back from the setting when it returns (`PackageRemovedReceiver` on `PACKAGE_ADDED`, or the
+ * start-up cleanup's apply); the setting keeps it until it is gone for good. Configs without per-app entries cost no PackageManager call and no write.
  *
  * Runs where `TunnelManager` calls the store: on Dispatchers.IO. Never logs names or configs; if
  * the check itself fails, the config is returned as stored.

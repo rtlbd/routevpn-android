@@ -32,16 +32,21 @@ fun interface SavedTunnelApps {
  * - [onPackageUnavailable]: from the [PackageRemovedReceiver] registered while RouteVPN runs
  *   (`PACKAGE_REMOVED`: also archived apps and apps uninstalled with their data kept). Only the saved
  *   config changes; the lists keep the app, so it is used again once it is back.
+ * - [onPackagesAvailable]: from the same runtime receiver (`PACKAGE_ADDED`, apps back on mounted
+ *   storage): an app the setting uses is back (unarchived, reinstalled after its data was kept), so
+ *   the setting is applied again and the saved config names it again.
  * - [cleanUp]: once per process start, after the old tunnels are gone (`LegacyTunnelCleanup`),
  *   for apps removed while RouteVPN could not listen (force-stopped).
  *
  * A removal never reconnects the tunnel: the saved config loses the app through [savedApps]
  * without an engine call (a removed app cannot send traffic, so the running tunnel is fine as it
- * is). Only [cleanUp] then lets [applier] bring the saved config in line with the setting; that
- * reconnects an up tunnel only for a change the user made that never reached it (an apply that
- * failed or was cut off), never for a removal, because the removed apps are already gone from both
- * sides. None of these throws (except cancellation); they log counts and exception class names
- * only, never package names.
+ * is). Only [cleanUp] and [onPackagesAvailable] let [applier] bring the saved config in line with
+ * the setting; that reconnects an up tunnel only when the saved config really differs from the
+ * setting: a change the user made that never reached it (an apply that failed or was cut off), or
+ * a chosen app that came back after a removal left it out. Without the second, an app the user
+ * chose to use the VPN would bypass it after it came back (and one chosen to bypass it would use
+ * it) until the next change. None of these throws (except cancellation); they log counts and
+ * exception class names only, never package names.
  */
 class SplitTunnelMaintenance(
     private val store: SplitTunnelStore,
@@ -69,6 +74,31 @@ class SplitTunnelMaintenance(
      * naming it if it did. Returns true if the saved config changed.
      */
     suspend fun onPackageUnavailable(): Boolean = dropMissingApps()
+
+    /**
+     * [packageNames] are installed again or were updated (unarchived, reinstalled after an
+     * uninstall that kept their data, back on mounted storage). If the setting uses one of them,
+     * it is applied again after the applier's delay ([SplitTunnelApplier.schedule], so a burst of
+     * apps reconnects once): a removal may have left the app out of the saved config. The apply
+     * changes nothing when the saved config already names it (an ordinary update). Returns true
+     * if an apply was scheduled.
+     */
+    suspend fun onPackagesAvailable(packageNames: Collection<String>): Boolean {
+        val used = try {
+            val setting = store.get()
+            setting.enabled && packageNames.any { it in setting.selected }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Could not read the split tunnelling setting", e)
+            false
+        }
+        if (used) {
+            log("A split tunnelling app is available again; applying the setting", null)
+            applier.schedule()
+        }
+        return used
+    }
 
     /** Drops apps that are gone for good from both lists, then brings the saved config in line. */
     suspend fun cleanUp(): SplitTunnelApplyOutcome? {
