@@ -30,13 +30,19 @@ import org.amnezia.awg.databinding.AccountDialogDeleteBinding
 import org.amnezia.awg.databinding.ActivityAccountBinding
 import org.amnezia.awg.navigation.Navigation
 import org.amnezia.awg.ui.ApiErrorMessages
+import org.amnezia.awg.ui.MenuRowEnd
+import org.amnezia.awg.ui.MenuRows
 import org.amnezia.awg.ui.RouteVpnActivity
+import org.amnezia.awg.ui.setUp
 import java.text.DateFormat
 import java.util.Date
 
 /**
- * Account menu (Account design): who is signed in, the subscription, Devices, Settings, Help &
- * support, Log out, Delete account and the app version. The state lives in [AccountViewModel].
+ * The menu, opened from the VPN screen's hamburger button: who is signed in and the plan (with
+ * Renew), ACCOUNT (Devices, Settings), HELP (FAQ, Support), ABOUT (Privacy Policy, Terms of
+ * Service, About RouteVPN), Log out, Delete account and the app version. Link entries come from
+ * the server (`AppInfo`) and are hidden while their link is null ([MenuLinks]). The state lives
+ * in [AccountViewModel].
  */
 class AccountActivity : RouteVpnActivity() {
     private lateinit var binding: ActivityAccountBinding
@@ -66,14 +72,33 @@ class AccountActivity : RouteVpnActivity() {
         binding.accountToolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
         binding.accountVersion.text = getString(R.string.routevpn_version_format, BuildConfig.VERSION_NAME)
         binding.accountSubscriptionRetry.setOnClickListener { viewModel.loadSubscription() }
-        binding.accountRenew.setOnClickListener { openLink(Navigation.openRenew(this)) }
-        binding.accountDevicesRow.setOnClickListener { startActivity(Navigation.devices(this)) }
-        binding.accountSettingsRow.setOnClickListener { startActivity(Navigation.settings(this)) }
-        binding.accountHelpRow.isVisible = Navigation.hasSupportUrl
-        binding.accountHelpDivider.isVisible = Navigation.hasSupportUrl
-        binding.accountHelpRow.setOnClickListener { openLink(Navigation.openSupport(this)) }
-        binding.accountLogOut.setOnClickListener { confirmSignOut() }
-        binding.accountDelete.setOnClickListener { showDeleteDialog() }
+        binding.accountRenew.setOnClickListener { openLink(Navigation.openRenew(this, appInfo().renewUrl)) }
+        binding.accountDevicesRow.setUp(R.drawable.account_ic_devices, R.string.account_devices, MenuRowEnd.CHEVRON) {
+            startActivity(Navigation.devices(this))
+        }
+        binding.accountSettingsRow.setUp(R.drawable.account_ic_settings, R.string.account_settings, MenuRowEnd.CHEVRON) {
+            startActivity(Navigation.settings(this))
+        }
+        binding.accountFaqRow.setUp(R.drawable.account_ic_help, R.string.account_faq, MenuRowEnd.BROWSER) {
+            openLink(Navigation.openUrl(this, appInfo().faqUrl))
+        }
+        binding.accountSupportRow.setUp(R.drawable.account_ic_support, R.string.account_support, MenuRowEnd.BROWSER) {
+            openLink(Navigation.openSupport(this, appInfo().supportUrl))
+        }
+        binding.accountPrivacyRow.setUp(R.drawable.account_ic_privacy, R.string.account_privacy, MenuRowEnd.BROWSER) {
+            openLink(Navigation.openUrl(this, appInfo().privacyUrl))
+        }
+        binding.accountTermsRow.setUp(R.drawable.account_ic_terms, R.string.account_terms, MenuRowEnd.BROWSER) {
+            openLink(Navigation.openUrl(this, appInfo().termsUrl))
+        }
+        binding.accountAboutRow.setUp(R.drawable.account_ic_info, R.string.about_title, MenuRowEnd.CHEVRON) {
+            startActivity(Navigation.about(this))
+        }
+        binding.accountLogOutRow.setUp(R.drawable.account_ic_logout, R.string.account_log_out, end = null) { confirmSignOut() }
+        // Only the irreversible action is red.
+        binding.accountDeleteRow.setUp(R.drawable.account_ic_delete, R.string.account_delete, end = null, danger = true) {
+            showDeleteDialog()
+        }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -90,9 +115,13 @@ class AccountActivity : RouteVpnActivity() {
         super.onDestroy()
     }
 
+    private fun appInfo() = viewModel.state.value.appInfo
+
     private fun render(state: AccountViewModel.UiState) {
+        val links = MenuLinks.of(state.appInfo)
         renderHeader(state.header)
-        renderSubscription(state.subscription)
+        renderSubscription(state.subscription, links.renew)
+        renderLinks(links)
 
         val busy = state.busy != AccountViewModel.Busy.NONE
         blockBack.isEnabled = busy
@@ -106,6 +135,20 @@ class AccountActivity : RouteVpnActivity() {
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.isEnabled = !deleting
             deleteBinding?.accountDeleteField?.isEnabled = !deleting
         }
+    }
+
+    /** Link rows without a link are hidden, and so is HELP without FAQ and Support. */
+    private fun renderLinks(links: MenuLinks) {
+        binding.accountHelpSection.isVisible = links.helpSection
+        binding.accountFaqRow.root.isVisible = links.faq
+        binding.accountSupportRow.root.isVisible = links.support
+        binding.accountSupportDivider.isVisible = MenuRows.dividersAbove(listOf(links.faq, links.support))[1]
+
+        val about = MenuRows.dividersAbove(listOf(links.privacy, links.terms, true))
+        binding.accountPrivacyRow.root.isVisible = links.privacy
+        binding.accountTermsRow.root.isVisible = links.terms
+        binding.accountTermsDivider.isVisible = about[1]
+        binding.accountAboutDivider.isVisible = about[2]
     }
 
     private fun renderHeader(header: AccountHeader?) {
@@ -134,7 +177,7 @@ class AccountActivity : RouteVpnActivity() {
         }
     }
 
-    private fun renderSubscription(subscription: AccountViewModel.SubscriptionState) {
+    private fun renderSubscription(subscription: AccountViewModel.SubscriptionState, hasRenewUrl: Boolean) {
         val loaded = subscription as? AccountViewModel.SubscriptionState.Loaded
         val failed = subscription as? AccountViewModel.SubscriptionState.Failed
         binding.accountSubscriptionProgress.isVisible = subscription is AccountViewModel.SubscriptionState.Loading
@@ -146,8 +189,8 @@ class AccountActivity : RouteVpnActivity() {
         binding.accountStatusBadge.isVisible = summary != null
         binding.accountPlan.isVisible = summary != null
         binding.accountExpiry.isVisible = summary != null
-        binding.accountRenew.isVisible = summary != null && Navigation.hasRenewUrl
-        binding.accountDevicesUsage.isVisible = summary?.usage?.hasLimit == true
+        binding.accountRenew.isVisible = summary != null && hasRenewUrl
+        binding.accountDevicesRow.menuRowValue.isVisible = summary?.usage?.hasLimit == true
         if (summary == null) return
 
         val active = summary.status == SubscriptionSummary.Status.ACTIVE
@@ -175,7 +218,7 @@ class AccountActivity : RouteVpnActivity() {
         binding.accountExpiry.isVisible = binding.accountExpiry.text.isNotEmpty()
         binding.accountRenew.setText(if (summary.status == SubscriptionSummary.Status.NONE) R.string.account_get_plan else R.string.account_renew)
         if (summary.usage.hasLimit) {
-            binding.accountDevicesUsage.text = getString(R.string.account_devices_usage, summary.usage.used, summary.usage.limit)
+            binding.accountDevicesRow.menuRowValue.text = getString(R.string.account_devices_usage, summary.usage.used, summary.usage.limit)
         }
     }
 

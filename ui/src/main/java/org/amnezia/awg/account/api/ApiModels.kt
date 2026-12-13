@@ -5,6 +5,7 @@ package org.amnezia.awg.account.api
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 // Request and response bodies of the RouteVPN Core API (`/api/v1`, see docs/api/core-api.md and
 // the Core's api/openapi/openapi.yaml). Only the fields the app uses are declared: the JSON
@@ -233,13 +234,25 @@ data class CardRedeemRequest(val code: String) {
 @Serializable
 data class CardRedemptionDto(val subscription: CoreSubscriptionDto? = null)
 
-/** `GET /app/config?platform=android`. Version codes are Android `versionCode`s; 0 means not set. */
+/**
+ * `GET /app/config?platform=android`. Version codes are Android `versionCode`s; 0 means not set.
+ *
+ * [links] and [about] are the app's public links and "about" texts (`org.amnezia.awg.appinfo`).
+ * They stay raw JSON here and are checked field by field by `AppInfoParser`, so a malformed block
+ * can never make the whole response fail (which would also skip the forced-update check). Null
+ * means the Core did not send the block (a Core older than these keys).
+ */
 @Serializable
 data class AppConfigDto(
     @SerialName("min_version_code") val minVersionCode: Int = 0,
     @SerialName("latest_version_code") val latestVersionCode: Int = 0,
     @SerialName("update_url") val updateUrl: String? = null,
-)
+    val links: JsonElement? = null,
+    val about: JsonElement? = null,
+) {
+    // Links and texts are public, but full responses are never logged (secure-config-storage).
+    override fun toString() = "AppConfigDto(min_version_code=$minVersionCode, latest_version_code=$latestVersionCode)"
+}
 
 @Serializable
 data class ErrorEnvelope(val error: ErrorBody)

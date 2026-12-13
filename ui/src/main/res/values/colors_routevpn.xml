@@ -34,6 +34,8 @@
     <color name="routevpn_danger_surface">#2A1E27</color>
     <color name="routevpn_danger_title">#F4A3A9</color>
     <color name="routevpn_danger_body">#D9C3C6</color>
+    <!-- Icon tile of the Log out / Delete account rows: danger at 25 % over the card. -->
+    <color name="routevpn_danger_tile">#40D64E58</color>
     <color name="routevpn_success">#4CAF7D</color>
     <color name="routevpn_success_text">#6FD19C</color>
     <color name="routevpn_success_badge">#1E3B30</color>

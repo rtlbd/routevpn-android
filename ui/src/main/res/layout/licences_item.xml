@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One paragraph of the licences file (LicencesActivity). -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingBottom="12dp"
+    android:textAppearance="@style/TextAppearance.RouteVPN.Caption"
+    android:textColor="@color/routevpn_text_label"
+    android:textSize="13sp"
+    tools:text="Apache License 2.0" />

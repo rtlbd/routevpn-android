@@ -7,7 +7,8 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import org.amnezia.awg.BuildConfig
+import org.amnezia.awg.about.AboutActivity
+import org.amnezia.awg.about.LicencesActivity
 import org.amnezia.awg.accountui.AccountActivity
 import org.amnezia.awg.accountui.DevicesActivity
 import org.amnezia.awg.activity.LogViewerActivity
@@ -58,36 +59,37 @@ object Navigation {
     /** VPN home, as the only screen of a new task. */
     fun vpn(context: Context): Intent = Intent(context, VpnActivity::class.java).addFlags(NEW_ROOT)
 
-    /** Account menu, on top of the VPN screen. */
+    /** The menu (account, help and about links), on top of the VPN screen. */
     fun account(context: Context): Intent = Intent(context, AccountActivity::class.java)
 
     /** Devices list, on top of the current screen. */
     fun devices(context: Context, deviceLimitReached: Boolean = false): Intent =
         Intent(context, DevicesActivity::class.java).putExtra(EXTRA_DEVICE_LIMIT, deviceLimitReached)
 
-    /** RouteVPN settings (Quick Settings tile, logs, version), on top. */
+    /** RouteVPN settings (Quick Settings tile, logs), on top. */
     fun settings(context: Context): Intent = Intent(context, RouteSettingsActivity::class.java)
+
+    /** About RouteVPN (tagline, website, licences), on top of the menu. */
+    fun about(context: Context): Intent = Intent(context, AboutActivity::class.java)
+
+    /** The open-source licences, on top of About. */
+    fun licences(context: Context): Intent = Intent(context, LicencesActivity::class.java)
 
     /** The log viewer, on top of the settings screen. */
     fun logs(context: Context): Intent = Intent(context, LogViewerActivity::class.java)
 
-    /** True if this build has a "Renew plan" link (`routevpnRenewUrl`). */
-    val hasRenewUrl: Boolean
-        get() = BuildConfig.RENEW_URL.isNotEmpty()
+    /**
+     * Opens the renewal page ([url]: `AppInfo.renewUrl` from `/app/config` `links.renew`) in the
+     * browser. False if there is none or no app can open it; screens hide the button when it is null.
+     */
+    fun openRenew(context: Context, url: String?): Boolean = openUrl(context, url)
 
-    /** True if this build has a "Help & support" link (`routevpnSupportUrl`). */
-    val hasSupportUrl: Boolean
-        get() = BuildConfig.SUPPORT_URL.isNotEmpty()
-
-    /** Opens the renewal page in the browser. False if there is none or no app can open it. */
-    fun openRenew(context: Context): Boolean = openUrl(context, BuildConfig.RENEW_URL)
-
-    /** Opens the help page in the browser. False if there is none or no app can open it. */
-    fun openSupport(context: Context): Boolean = openUrl(context, BuildConfig.SUPPORT_URL)
+    /** Opens the support page ([url]: `AppInfo.supportUrl`, `links.support`). False if nothing was opened. */
+    fun openSupport(context: Context, url: String?): Boolean = openUrl(context, url)
 
     /**
-     * Opens an https link (from BuildConfig or `/app/config` `update_url`) in another app.
-     * Anything that is not https is refused. Returns false if nothing was opened.
+     * Opens an https link (`/app/config` `links`: FAQ, privacy, terms, website; or `update_url`) in
+     * another app. Anything that is not https is refused. Returns false if nothing was opened.
      */
     fun openUrl(context: Context, url: String?): Boolean {
         if (url.isNullOrBlank()) return false

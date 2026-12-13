@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- About RouteVPN (AboutActivity): logo and wordmark, the server's tagline, Website and
+     Open-source licences, "© <year> <company>" at the bottom. No version on this screen. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/about_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:paddingStart="20dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="20dp"
+    android:paddingBottom="@dimen/routevpn_gap_large">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/about_toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_marginStart="-12dp"
+        app:contentInsetStartWithNavigation="0dp"
+        app:navigationContentDescription="@string/account_back"
+        app:navigationIcon="@drawable/account_ic_back"
+        app:title="@string/about_title" />
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <ImageView
+                android:layout_width="@dimen/routevpn_logo_large"
+                android:layout_height="@dimen/routevpn_logo_large"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="@dimen/routevpn_gap_large"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_icon" />
+
+            <LinearLayout
+                android:id="@+id/about_wordmark"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="14dp"
+                android:contentDescription="@string/app_name"
+                android:focusable="true"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:importantForAccessibility="no"
+                    android:text="@string/auth_wordmark_route"
+                    android:textAppearance="@style/TextAppearance.RouteVPN.Wordmark"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:importantForAccessibility="no"
+                    android:text="@string/auth_wordmark_vpn"
+                    android:textAppearance="@style/TextAppearance.RouteVPN.Wordmark"
+                    android:textColor="@color/routevpn_accent"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/about_tagline"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center"
+                android:paddingStart="@dimen/routevpn_gap"
+                android:paddingEnd="@dimen/routevpn_gap"
+                android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+                android:visibility="gone"
+                tools:text="Fast, private internet wherever you are"
+                tools:visibility="visible" />
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="32dp"
+                app:contentPadding="0dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <include
+                        android:id="@+id/about_website_row"
+                        layout="@layout/menu_row" />
+
+                    <View
+                        android:id="@+id/about_licences_divider"
+                        style="@style/Widget.RouteVPN.MenuDivider" />
+
+                    <include
+                        android:id="@+id/about_licences_row"
+                        layout="@layout/menu_row" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <Space
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:minHeight="@dimen/routevpn_gap_large" />
+
+            <TextView
+                android:id="@+id/about_copyright"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textAppearance="@style/TextAppearance.RouteVPN.Version"
+                tools:text="© 2026 Route Technologies" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</LinearLayout>

@@ -16,8 +16,8 @@ import retrofit2.http.Query
 
 /**
  * The RouteVPN Core API (docs/api/core-api.md). Paths are relative to the `/api/v1/` base URL.
- * Requests under `auth/` (except `auth/logout`) are sent without the access token; every other
- * request gets it from [org.amnezia.awg.account.session.SessionManager].
+ * Requests under `auth/` (except `auth/logout`) and `app/config` are sent without the access
+ * token; every other request gets it from [org.amnezia.awg.account.session.SessionManager].
  */
 interface RouteApi {
     @POST("auth/identify")
@@ -90,6 +90,7 @@ interface RouteApi {
     @GET("vpn/connections/{id}")
     suspend fun connection(@Path("id") id: String): Envelope<ConnectionDto>
 
+    /** Public. Call it only through `org.amnezia.awg.appinfo.AppInfoRepository` (TTL, single flight). */
     @GET("app/config")
     suspend fun appConfig(@Query("platform") platform: String): Envelope<AppConfigDto>
 }

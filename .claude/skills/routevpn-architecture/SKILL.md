@@ -9,8 +9,8 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
 
 - Modules: `:tunnel` (Android library, Java, engine — see `amneziawg-engine`) and `:ui` (app,
   Kotlin). `settings.gradle.kts` sets `compileSdk 36`, `minSdk 21`, NDK `26.1.10909125`.
-- Users only see the RouteVPN screens (launch, login, VPN home, account, devices, settings, log
-  viewer). The inherited WireGuard/AmneziaWG tunnel UI (`MainActivity`, tunnel list/detail/editor
+- Users only see the RouteVPN screens (launch, login, VPN home, menu, devices, settings, log
+  viewer, about, open-source licences). The inherited WireGuard/AmneziaWG tunnel UI (`MainActivity`, tunnel list/detail/editor
   fragments, `AddTunnelsSheet`, the `viewmodel/` editor proxies, the old preference-based
   `SettingsActivity`, `TunnelImporter`, QR scanner, zip export, `AdminKnobs`, other languages) was
   **removed by product decision**. Do not reintroduce it from upstream merges; new tunnel features
@@ -36,7 +36,9 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
   Retrofit `RouteApi` + `SessionManager` (token interceptor/authenticator) + `DataStoreTokenStore`;
   plus `DeviceKeyStore` (the device's WireGuard key pair, private key sealed),
   `DataStoreCoreDeviceStore` (this phone's Core device id, registered at the first connect) and
-  `SelectedLocationStore`. The API is the RouteVPN Core API (`docs/api/core-api.md`; its OpenAPI document in `rtlbd/routevpn-core` is the contract); `gradle.properties` sets
+  `SelectedLocationStore`; plus `org.amnezia.awg.appinfo` (`AppInfoRepository`, the only caller
+  of the public `GET /app/config`: version check, and the admin-set links and "about" texts kept
+  in their own DataStore `app_info` as `AppInfo`; a null link means "hide that entry"). The API is the RouteVPN Core API (`docs/api/core-api.md`; its OpenAPI document in `rtlbd/routevpn-core` is the contract); `gradle.properties` sets
   `routevpnApiBaseUrl=https://api.rtlbd.com`; debug builds with it empty
   (`-ProutevpnApiBaseUrl=`, as `scripts/ci/emulator-run.sh` does) use `MockBackendInterceptor`, which implements every endpoint. Results are
   `ApiResult`; map them to text with `ui/ApiErrorMessages` (strings in `strings_errors.xml`).
@@ -52,12 +54,25 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
   with `REASON_SESSION_EXPIRED` and leaves the tunnel alone. Screens extend `ui/RouteVpnActivity`
   (edge to edge, `applySystemBarInsets`), use `Theme.RouteVPN` and the `Widget.RouteVPN.*` /
   `TextAppearance.RouteVPN.*` styles, and open each other through `navigation/Navigation`.
-  `settings/RouteSettingsActivity` (opened from the account menu) holds "add Quick Settings tile"
-  (API 33+), the log viewer and the app/engine version. It has no restore-on-boot switch: with
+  The menu (`accountui/AccountActivity`, behind the VPN screen's hamburger) is built from
+  `layout/menu_row` rows filled by `ui/MenuRow` (icon tile, title, optional subtitle, chevron,
+  "opens in browser" or no end icon; only Delete account is a red `danger` row), grouped in cards under section labels (`Widget.RouteVPN.SectionLabel`); `ui/MenuRows`
+  decides the dividers and `accountui/MenuLinks` which link rows show. `about/AboutActivity`
+  (tagline, website, "© year company") and `about/LicencesActivity` (`res/raw/third_party_licences.txt`)
+  hang off it (`about/LicenceText` re-wraps the hard-wrapped licence prose for the screen and keeps
+  lists, URLs and copyright lines as they are). Users never see the engine name: no string resource names AmneziaWG
+  (`NoEngineNameInUiTextTest`; the licences file is the one exception) and the log viewer shows
+  `AmneziaWG/` tags as `RouteVPN/` (`util/LogTags`); code log tags stay `AmneziaWG/<Class>`.
+  `settings/RouteSettingsActivity` (opened from the menu, `menu_row` rows) holds "add Quick
+  Settings tile" (API 33+, no end icon: it opens a system prompt) and the log viewer; no version (the menu shows the app version) and no engine
+  version. It has no restore-on-boot switch: with
   GoBackend `UserKnobs.restoreOnBoot` has no effect (see `vpn-lifecycle`). A build without an API has no screens: `LaunchRouter`
   returns `UNAVAILABLE` and the launch screen shows an error and closes.
 - Dependencies: `gradle/libs.versions.toml` only. kapt is used for data binding;
-  kotlinx.serialization, OkHttp and Retrofit for the RouteVPN API.
+  kotlinx.serialization, OkHttp and Retrofit for the RouteVPN API. Every runtime library and Go
+  module the app ships is credited in `ui/src/main/res/raw/third_party_licences.txt` (grouped by
+  licence, copyright lines taken from the component's own licence files, each licence text
+  once); `ThirdPartyLicencesTest` fails when a catalog library or `go.mod` module is missing.
 
 ## Rules for new work
 

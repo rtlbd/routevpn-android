@@ -7,10 +7,10 @@ project, which itself builds on the WireGuard Android GUI. See [COPYING](COPYING
 ## The app
 
 The launcher restores the RouteVPN account session and opens the login screen (email or prepaid
-card number) or the VPN home screen (connect button, plan, server location with AUTO). The account
-menu has devices, sign-out, account deletion and a Settings screen (add the Quick Settings
-tile, view logs, app and engine version). The Quick Settings tile
-toggles the RouteVPN tunnel; a long press opens the app. The app is in English and Bengali.
+card number) or the VPN home screen (connect button, plan, server location with AUTO). The Menu
+has the plan, devices, a Settings screen (add the Quick Settings tile, view logs), help and
+policy links, an About screen with the open-source licences, sign-out and account deletion.
+The Quick Settings tile toggles the RouteVPN tunnel; a long press opens the app. The app is in English and Bengali.
 
 Tunnels come only from the RouteVPN account: the app manages a single "RouteVPN" tunnel and has no
 tunnel list, editor, QR code or file import, or configuration export (those inherited screens were

@@ -5,6 +5,7 @@ package org.amnezia.awg.account
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -13,6 +14,7 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import org.amnezia.awg.BuildConfig
 import org.amnezia.awg.account.api.ApiClientFactory
 import org.amnezia.awg.account.api.ApiConfig
+import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.ApiTokenRefresher
 import org.amnezia.awg.account.mock.MockBackendInterceptor
 import org.amnezia.awg.account.session.SessionManager
@@ -24,6 +26,8 @@ import org.amnezia.awg.account.store.SecretBox
 import org.amnezia.awg.account.store.SelectedLocationStore
 import org.amnezia.awg.account.store.TunnelOwnershipStore
 import org.amnezia.awg.account.store.UnencryptedSecretBox
+import org.amnezia.awg.appinfo.AppInfoRepository
+import org.amnezia.awg.appinfo.AppInfoStore
 import java.util.Locale
 
 /**
@@ -40,6 +44,15 @@ class AccountContainer private constructor(context: Context) {
     private val dataStore: DataStore<Preferences> =
         PreferenceDataStoreFactory.create { appContext.preferencesDataStoreFile(DATASTORE_NAME) }
 
+    /**
+     * Its own file: sign-out clears the account DataStore's values but must keep the app links. A
+     * damaged file is replaced (public values only), so later answers can still be stored.
+     */
+    private val appInfoDataStore: DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(corruptionHandler = AppInfoStore.corruptionHandler(log = ::warn)) {
+            appContext.preferencesDataStoreFile(AppInfoStore.DATASTORE_NAME)
+        }
+
     private val useMock = BuildConfig.DEBUG && BuildConfig.API_BASE_URL.isEmpty()
 
     val isAvailable: Boolean = useMock || BuildConfig.API_BASE_URL.isNotEmpty()
@@ -54,6 +67,22 @@ class AccountContainer private constructor(context: Context) {
 
     /** Whether the "RouteVPN" tunnel in the tunnel list was created by the RouteVPN screens. */
     val tunnelOwnership: TunnelOwnershipStore by lazy { TunnelOwnershipStore(dataStore) }
+
+    /** The last links and about texts from `GET /app/config` (kept across sign-out). */
+    val appInfoStore: AppInfoStore by lazy { AppInfoStore(appInfoDataStore, log = ::warn) }
+
+    /**
+     * The only path to `GET /app/config`: version checks and links (see [AppInfoRepository]).
+     * Usable in every build; without an API address its calls fail and the stored copy stays.
+     */
+    val appInfoRepository: AppInfoRepository by lazy {
+        AppInfoRepository(
+            fetch = { if (isAvailable) repository.appConfig() else ApiResult.UnexpectedResponse(null, null) },
+            store = appInfoStore,
+            clock = SystemClock::elapsedRealtime,
+            log = ::warn,
+        )
+    }
 
     val repository: AccountRepository by lazy {
         check(isAvailable) { "this build has no RouteVPN API address" }

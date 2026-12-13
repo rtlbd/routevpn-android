@@ -2,7 +2,7 @@
 <resources>
     <string name="vpn_title">ভিপিএন</string>
 
-    <string name="vpn_menu_description">অ্যাকাউন্ট ও সেটিংস</string>
+    <string name="vpn_menu_description">মেনু</string>
 
     <string name="vpn_plan_active_until">%1$s প্ল্যান · %2$s পর্যন্ত চালু</string>
     <string name="vpn_plan_active_named">%1$s প্ল্যান · চালু</string>

@@ -19,6 +19,7 @@ and to this codebase.
 | Account access/refresh tokens, prepaid card numbers | `account/session/SessionManager` keeps the access token in memory only; the refresh token and user are sealed by `account/store/KeystoreSecretBox` (AES-GCM, API 23+; `UnencryptedSecretBox` on API 21–22) in the DataStore `account`. Card numbers are sent once at sign-in and never stored | Account takeover, subscription abuse |
 | RouteVPN device WireGuard key pair | `account/store/DeviceKeyStore`: created on the phone, private key sealed by the same `SecretBox` in the DataStore `account`; only the public key is sent (`POST /vpn/config`). The "RouteVPN" tunnel config (with that private key) is stored by `FileConfigStore` like any tunnel | Impersonate the device on the VPN server |
 | Settings (`UserKnobs`) | DataStore `settings` (`preferencesDataStoreFile("settings")`) | Low; never put secrets here |
+| App links and "about" texts (`appinfo/AppInfo`: renew, support, FAQ, privacy, terms, website, taglines, company) | DataStore `app_info` (own file, kept after sign-out), from the public `GET /app/config` | Public values, but treated as untrusted input: re-validated on every read, never logged (`AppInfo.toString` names fields only) |
 
 ## Rules
 
@@ -31,7 +32,9 @@ and to this codebase.
    log viewer (`LogViewerActivity`, opened from Settings) exports logcat through a FileProvider, so
    anything logged can end up in a user's bug report. Release builds must not enable HTTP body
    logging. There is no config export (the zip exporter, QR/clipboard copy and the "reveal
-   private key" editor were removed); do not add one without a security review.
+   private key" editor were removed); do not add one without a security review. The viewer
+   shows and exports the app's `AmneziaWG/` tags as `RouteVPN/` (`util/LogTags`); that is
+   presentation only and redacts nothing.
 3. **Backups stay off.** `android:allowBackup="false"` is set in `ui/src/main/AndroidManifest.xml`;
    keep it. If you ever enable backup, add `dataExtractionRules`/`fullBackupContent` that exclude
    `files/*.conf`, DataStore, and token storage.
@@ -54,7 +57,8 @@ and to this codebase.
      GoBackend it does nothing beyond starting the process at boot (its restore/save paths act
      only for `AwgQuickBackend`, which the app never selects).
    - `GoBackend$VpnService` (from `:tunnel`): guarded by `BIND_VPN_SERVICE`.
-   Everything else is `exported="false"`: the RouteVPN screens, `RouteSettingsActivity`,
+   Everything else is `exported="false"`: the RouteVPN screens (including the menu
+   `AccountActivity`, `about/AboutActivity` and `about/LicencesActivity`), `RouteSettingsActivity`,
    `TunnelToggleActivity`, `LogViewerActivity` and its FileProvider (grant-uri only). There is
    **no** remote-control receiver (`TunnelManager$IntentReceiver`, `SET_TUNNEL_UP/DOWN`) and no
    `CONTROL_TUNNELS` permission any more. New components default to `exported="false"`; a new
@@ -97,6 +101,14 @@ KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").app
 - Server-supplied configs are untrusted input: parse with `Config.parse()` and surface
   `BadConfigException` through `ErrorMessages`; never execute or eval anything from the payload.
 - With Always-on lockdown, API calls only work while the tunnel is up (see `vpn-lifecycle`).
+- `GET /app/config` is public: `SessionManager.isPublicRequest` sends it without a token and a
+  401 there never refreshes or signs out. Only `appinfo/AppInfoRepository` calls it. Links from it
+  are server-supplied input: `AppInfoParser` applies the Core's own rules (`LinkRule`: `https://`
+  URLs in printable ASCII with a host and no user info, ≤ 2048 bytes; one-line texts without
+  control characters, ZWJ/ZWNJ allowed), so the app and the Core accept the same values;
+  `Navigation.openUrl` refuses anything that is not https and hands links to the browser
+  (`ACTION_VIEW` in the `BROWSABLE` category), never to a WebView. Never log link values,
+  taglines or full responses.
 - Do not send device identifiers beyond what the backend contract requires; `Application.USER_AGENT`
   already includes model and build fingerprint, so review it before sending it to the RouteVPN API.
 

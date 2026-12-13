@@ -4,22 +4,13 @@
     <string name="settings_title">Settings</string>
     <string name="settings_back">Back</string>
 
-
     <string name="settings_tile_title">Add to Quick Settings</string>
-    <string name="settings_tile_summary">A tile in the notification panel to connect and disconnect</string>
+    <string name="settings_tile_summary">Connect and disconnect from the notification panel</string>
     <!-- Argument: error code from the system (StatusBarManager). -->
     <string name="settings_tile_failure">Could not add the tile (error %1$d)</string>
 
     <string name="settings_logs_title">View logs</string>
     <string name="settings_logs_summary">For troubleshooting with support</string>
-
-    <string name="settings_version_label">Version</string>
-    <!-- Argument: app version, e.g. "3.1.5". -->
-    <string name="settings_app_version">RouteVPN %1$s</string>
-    <!-- Argument: AmneziaWG engine version, e.g. "0.2.12". -->
-    <string name="settings_engine_version">AmneziaWG engine %1$s</string>
-    <string name="settings_engine_version_checking">AmneziaWG engine: checking…</string>
-    <string name="settings_engine_version_unknown">AmneziaWG engine: version unknown</string>
 
     <!-- Title of the log viewer screen. -->
     <string name="settings_log_viewer_title">Logs</string>

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Account menu and devices (org.amnezia.awg.accountui). -->
+<!-- Menu (account, help and about links) and devices (org.amnezia.awg.accountui). -->
 <resources>
-    <string name="account_title">Account</string>
+    <!-- Title of the menu screen opened from the VPN screen's hamburger button. -->
+    <string name="account_menu_title">Menu</string>
     <string name="devices_title">Devices</string>
     <string name="account_back">Back</string>
 
@@ -11,7 +12,6 @@
     <string name="account_card_subtitle">Prepaid card account</string>
 
     <!-- Subscription block -->
-    <string name="account_subscription_label">Subscription</string>
     <string name="account_status_active">Active</string>
     <string name="account_status_expired">Expired</string>
     <string name="account_status_none">No plan</string>
@@ -27,13 +27,22 @@
     <string name="account_renew">Renew or change plan</string>
     <string name="account_get_plan">Get a plan</string>
 
-    <!-- Menu -->
+    <!-- Menu sections (shown in capitals) -->
+    <string name="account_section_account">Account</string>
+    <string name="account_section_help">Help</string>
+    <string name="account_section_about">About</string>
+
+    <!-- Menu rows -->
     <string name="account_devices">Devices</string>
     <!-- Devices used of the plan's limit, e.g. "2 of 3". -->
     <string name="account_devices_usage">%1$d of %2$d</string>
     <string name="account_settings">Settings</string>
-    <string name="account_settings_summary">Logs, version</string>
-    <string name="account_help">Help &amp; support</string>
+    <string name="account_faq">FAQ</string>
+    <string name="account_support">Support</string>
+    <string name="account_privacy">Privacy Policy</string>
+    <string name="account_terms">Terms of Service</string>
+    <!-- Read by screen readers for the icon at the end of a row that opens a web page. -->
+    <string name="account_opens_in_browser">Opens in browser</string>
 
     <!-- Log out and delete account -->
     <string name="account_log_out">Log out</string>

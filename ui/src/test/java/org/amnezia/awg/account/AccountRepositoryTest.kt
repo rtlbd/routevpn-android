@@ -620,6 +620,50 @@ class AccountRepositoryTest {
     }
 
     @Test
+    fun appConfigIsPublicEvenWithAStoredSession() = runBlocking {
+        // After a restart: a session is stored, no access token in memory yet. Other calls would
+        // refresh first; app/config must not (it is public and has to work with a dead session).
+        val store = MemoryTokenStore(StoredSession("r1", AccountUser("u1", AccountKind.EMAIL, "rahim@example.com")))
+        val account = account(store)
+        account.repository.restore()
+        server.enqueue(json(200, data("""{"platform":"android","min_version_code":3,"latest_version_code":4,"update_url":null}""")))
+        assertEquals(3, (account.repository.appConfig() as ApiResult.Success).value.minVersionCode)
+        server.takeRequest().let {
+            assertEquals("/api/v1/app/config?platform=android", it.path)
+            assertNull(it.getHeader("Authorization"))
+        }
+        assertEquals("no refresh", 1, server.requestCount)
+        assertEquals(0, store.saves)
+        assertTrue(account.repository.state.value is SessionState.SignedIn)
+    }
+
+    @Test
+    fun a401OnAppConfigNeverRefreshesOrSignsOut() = runBlocking {
+        val store = MemoryTokenStore()
+        val account = signedIn(store)
+        server.enqueue(error(401, ErrorCodes.UNAUTHENTICATED))
+        assertEquals(401, (account.repository.appConfig() as ApiResult.Failure).status)
+        assertNull("no token even when one is in memory", server.takeRequest().getHeader("Authorization"))
+        assertEquals("login, profile, app/config: no refresh", 3, server.requestCount)
+        assertTrue(account.repository.state.value is SessionState.SignedIn)
+        assertEquals("r1", store.stored?.refreshToken)
+
+        // Other calls still carry the token.
+        server.enqueue(json(200, SUBSCRIPTION_JSON))
+        assertTrue(account.repository.subscription() is ApiResult.Success)
+        assertEquals("Bearer a1", server.takeRequest().getHeader("Authorization"))
+    }
+
+    @Test
+    fun appConfigToleratesMalformedLinkBlocks() = runBlocking {
+        // A broken links/about block must never fail the response (and skip a forced update).
+        server.enqueue(json(200, data("""{"min_version_code":9,"latest_version_code":9,"update_url":null,"links":"oops","about":[1]}""")))
+        val config = (account().repository.appConfig() as ApiResult.Success).value
+        assertEquals(9, config.minVersionCode)
+        assertFalse(config.toString().contains("oops"))
+    }
+
+    @Test
     fun accountCallsNeedASession() = runBlocking {
         val repository = account().repository
         repository.restore()

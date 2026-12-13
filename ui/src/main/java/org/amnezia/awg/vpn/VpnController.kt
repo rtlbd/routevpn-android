@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -23,6 +25,7 @@ import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.ServerDto
 import org.amnezia.awg.account.api.SubscriptionDto
 import org.amnezia.awg.account.session.SessionState
+import org.amnezia.awg.appinfo.AppInfo
 import org.amnezia.awg.config.BadConfigException
 import org.amnezia.awg.config.Config
 import org.amnezia.awg.crypto.Key
@@ -60,6 +63,8 @@ class VpnSessionMemory {
  * layer move blocking work off it themselves.
  *
  * @param now monotonic clock for [VpnUiState.connectedSince] (SystemClock.elapsedRealtime on Android).
+ * @param appInfo the stored links and texts (`AppInfoRepository.appInfo`), shown as
+ *   [VpnUiState.appInfo] (the Renew link). The version check refreshes them.
  */
 class VpnController(
     private val account: VpnAccountSource,
@@ -71,6 +76,7 @@ class VpnController(
     private val memory: VpnSessionMemory = VpnSessionMemory(),
     private val now: () -> Long = System::currentTimeMillis,
     private val buildConfig: (String, Key) -> Config = RouteConfig::build,
+    private val appInfo: Flow<AppInfo> = emptyFlow(),
 ) {
     private val _state = MutableStateFlow(
         VpnUiState(server = memory.server, connectedSince = memory.connectedSince),
@@ -102,6 +108,10 @@ class VpnController(
         if (!started) {
             started = true
             scope.launch { tunnel.status.filterNotNull().collect(::onTunnelStatus) }
+            scope.launch {
+                // The store reports its own read errors as EMPTY; anything else only loses the links.
+                appInfo.catch { }.collect { info -> _state.update { it.copy(appInfo = info) } }
+            }
             scope.launch { firstStart() }
             return
         }

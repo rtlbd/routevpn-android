@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Account menu (Account design): user, subscription, Devices / Settings / Help, Log out, Delete
-     account, version. AccountActivity fills in the texts. -->
+<!-- Menu (opened from the VPN screen's hamburger button): profile and plan card, ACCOUNT
+     (Devices, Settings), HELP (FAQ, Support), ABOUT (Privacy Policy, Terms of Service, About
+     RouteVPN), Log out / Delete account, version. Link rows and sections without a link from the
+     server are hidden. AccountActivity fills in the texts and icons of the rows (menu_row). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -26,7 +28,7 @@
             app:contentInsetStartWithNavigation="0dp"
             app:navigationContentDescription="@string/account_back"
             app:navigationIcon="@drawable/account_ic_back"
-            app:title="@string/account_title" />
+            app:title="@string/account_menu_title" />
 
         <androidx.core.widget.NestedScrollView
             android:layout_width="match_parent"
@@ -39,78 +41,12 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <!-- Who is signed in -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="4dp"
-                    android:paddingEnd="4dp">
-
-                    <FrameLayout
-                        android:layout_width="52dp"
-                        android:layout_height="52dp"
-                        android:background="@drawable/account_bg_avatar"
-                        android:importantForAccessibility="noHideDescendants">
-
-                        <TextView
-                            android:id="@+id/account_initials"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_gravity="center"
-                            android:textColor="@color/routevpn_on_chip"
-                            android:textSize="18sp"
-                            android:textStyle="bold"
-                            tools:text="YN" />
-
-                        <ImageView
-                            android:id="@+id/account_card_icon"
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@null"
-                            android:visibility="gone"
-                            app:srcCompat="@drawable/account_ic_card" />
-                    </FrameLayout>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:id="@+id/account_name"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:textAppearance="@style/TextAppearance.RouteVPN.Title"
-                            android:textStyle="bold"
-                            tools:text="Your Name" />
-
-                        <TextView
-                            android:id="@+id/account_email"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="3dp"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
-                            android:textSize="14sp"
-                            tools:text="you@example.com" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <!-- Subscription -->
+                <!-- 1. Who is signed in, the plan and Renew -->
                 <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/account_subscription_card"
+                    android:id="@+id/account_profile_card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="20dp">
+                    android:layout_marginTop="8dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -121,22 +57,96 @@
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:baselineAligned="false"
                             android:gravity="center_vertical"
-                            android:minHeight="24dp"
+                            android:orientation="horizontal">
+
+                            <FrameLayout
+                                android:layout_width="52dp"
+                                android:layout_height="52dp"
+                                android:background="@drawable/account_bg_avatar"
+                                android:importantForAccessibility="noHideDescendants">
+
+                                <TextView
+                                    android:id="@+id/account_initials"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_gravity="center"
+                                    android:textColor="@color/routevpn_on_chip"
+                                    android:textSize="18sp"
+                                    android:textStyle="bold"
+                                    tools:text="YN" />
+
+                                <ImageView
+                                    android:id="@+id/account_card_icon"
+                                    android:layout_width="24dp"
+                                    android:layout_height="24dp"
+                                    android:layout_gravity="center"
+                                    android:contentDescription="@null"
+                                    android:visibility="gone"
+                                    app:srcCompat="@drawable/account_ic_card" />
+                            </FrameLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="14dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/account_name"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
+                                    android:textAppearance="@style/TextAppearance.RouteVPN.Title"
+                                    android:textStyle="bold"
+                                    tools:text="Your Name" />
+
+                                <TextView
+                                    android:id="@+id/account_email"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="3dp"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
+                                    android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+                                    android:textSize="14sp"
+                                    tools:text="you@example.com" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="@dimen/routevpn_gap"
+                            android:layout_marginBottom="14dp"
+                            android:background="@color/routevpn_surface_border" />
+
+                        <!-- Plan name and status badge -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
                             android:orientation="horizontal">
 
                             <TextView
+                                android:id="@+id/account_plan"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="@string/account_subscription_label"
-                                android:textAppearance="@style/TextAppearance.RouteVPN.Label"
-                                android:textColor="@color/routevpn_text_secondary" />
+                                android:textAppearance="@style/TextAppearance.RouteVPN.Title"
+                                android:textStyle="bold"
+                                android:visibility="gone"
+                                tools:text="Monthly plan"
+                                tools:visibility="visible" />
 
                             <TextView
                                 android:id="@+id/account_status_badge"
                                 android:layout_width="wrap_content"
                                 android:layout_height="24dp"
+                                android:layout_marginStart="@dimen/routevpn_gap_small"
                                 android:background="@drawable/account_bg_status_active"
                                 android:gravity="center"
                                 android:paddingStart="10dp"
@@ -154,23 +164,11 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_gravity="center_horizontal"
-                            android:layout_marginTop="12dp"
+                            android:layout_marginTop="4dp"
                             android:layout_marginBottom="4dp"
                             android:contentDescription="@string/routevpn_loading"
                             android:indeterminate="true"
                             app:indicatorSize="28dp" />
-
-                        <TextView
-                            android:id="@+id/account_plan"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:textAppearance="@style/TextAppearance.RouteVPN.Title"
-                            android:textSize="18sp"
-                            android:textStyle="bold"
-                            android:visibility="gone"
-                            tools:text="Monthly plan"
-                            tools:visibility="visible" />
 
                         <TextView
                             android:id="@+id/account_expiry"
@@ -188,7 +186,6 @@
                             android:id="@+id/account_subscription_error"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
                             android:textAppearance="@style/TextAppearance.RouteVPN.Error"
                             android:visibility="gone"
                             tools:text="No internet connection." />
@@ -199,27 +196,30 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="-12dp"
+                            android:layout_marginBottom="-8dp"
                             android:text="@string/routevpn_retry"
                             android:visibility="gone" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/account_renew"
-                            style="@style/Widget.RouteVPN.Button.Text"
-                            android:layout_width="wrap_content"
+                            style="@style/Widget.RouteVPN.Button.Tonal"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="-12dp"
-                            android:layout_marginBottom="-8dp"
+                            android:layout_marginTop="14dp"
                             android:text="@string/account_renew"
                             android:visibility="gone"
                             tools:visibility="visible" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- Devices, Settings, Help & support -->
+                <!-- 2. ACCOUNT: Devices, Settings -->
+                <TextView
+                    style="@style/Widget.RouteVPN.SectionLabel"
+                    android:text="@string/account_section_account" />
+
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/routevpn_gap"
                     app:contentPadding="0dp">
 
                     <LinearLayout
@@ -227,147 +227,114 @@
                         android:layout_height="wrap_content"
                         android:orientation="vertical">
 
-                        <LinearLayout
+                        <include
                             android:id="@+id/account_devices_row"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:background="?attr/selectableItemBackground"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center_vertical"
-                            android:minHeight="56dp"
-                            android:orientation="horizontal"
-                            android:paddingStart="@dimen/routevpn_gap"
-                            android:paddingEnd="@dimen/routevpn_gap">
+                            layout="@layout/menu_row" />
 
-                            <ImageView
-                                android:layout_width="20dp"
-                                android:layout_height="20dp"
-                                android:contentDescription="@null"
-                                app:srcCompat="@drawable/account_ic_devices" />
+                        <View style="@style/Widget.RouteVPN.MenuDivider" />
 
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="14dp"
-                                android:layout_weight="1"
-                                android:text="@string/account_devices"
-                                android:textAppearance="@style/TextAppearance.RouteVPN.Body" />
-
-                            <TextView
-                                android:id="@+id/account_devices_usage"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="@dimen/routevpn_gap_small"
-                                android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
-                                android:textSize="14sp"
-                                android:visibility="gone"
-                                tools:text="2 of 3"
-                                tools:visibility="visible" />
-
-                            <ImageView
-                                android:layout_width="18dp"
-                                android:layout_height="18dp"
-                                android:layout_marginStart="14dp"
-                                android:contentDescription="@null"
-                                app:srcCompat="@drawable/account_ic_chevron" />
-                        </LinearLayout>
-
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:background="@color/routevpn_surface_border" />
-
-                        <LinearLayout
+                        <include
                             android:id="@+id/account_settings_row"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:background="?attr/selectableItemBackground"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center_vertical"
-                            android:minHeight="56dp"
-                            android:orientation="horizontal"
-                            android:paddingStart="@dimen/routevpn_gap"
-                            android:paddingTop="@dimen/routevpn_gap_small"
-                            android:paddingEnd="@dimen/routevpn_gap"
-                            android:paddingBottom="@dimen/routevpn_gap_small">
+                            layout="@layout/menu_row" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
-                            <ImageView
-                                android:layout_width="20dp"
-                                android:layout_height="20dp"
-                                android:contentDescription="@null"
-                                app:srcCompat="@drawable/account_ic_settings" />
+                <!-- 3. HELP: FAQ, Support (each only with a link; the section only with one of them) -->
+                <LinearLayout
+                    android:id="@+id/account_help_section"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone"
+                    tools:visibility="visible">
 
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="14dp"
-                                android:layout_weight="1"
-                                android:orientation="vertical">
+                    <TextView
+                        style="@style/Widget.RouteVPN.SectionLabel"
+                        android:text="@string/account_section_help" />
 
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="@string/account_settings"
-                                    android:textAppearance="@style/TextAppearance.RouteVPN.Body" />
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:text="@string/account_settings_summary"
-                                    android:textAppearance="@style/TextAppearance.RouteVPN.Caption" />
-                            </LinearLayout>
-
-                            <ImageView
-                                android:layout_width="18dp"
-                                android:layout_height="18dp"
-                                android:layout_marginStart="14dp"
-                                android:contentDescription="@null"
-                                app:srcCompat="@drawable/account_ic_chevron" />
-                        </LinearLayout>
-
-                        <View
-                            android:id="@+id/account_help_divider"
-                            android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:background="@color/routevpn_surface_border" />
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        app:contentPadding="0dp">
 
                         <LinearLayout
-                            android:id="@+id/account_help_row"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:background="?attr/selectableItemBackground"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center_vertical"
-                            android:minHeight="56dp"
-                            android:orientation="horizontal"
-                            android:paddingStart="@dimen/routevpn_gap"
-                            android:paddingEnd="@dimen/routevpn_gap">
+                            android:orientation="vertical">
 
-                            <ImageView
-                                android:layout_width="20dp"
-                                android:layout_height="20dp"
-                                android:contentDescription="@null"
-                                app:srcCompat="@drawable/account_ic_help" />
+                            <include
+                                android:id="@+id/account_faq_row"
+                                layout="@layout/menu_row" />
 
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="14dp"
-                                android:layout_weight="1"
-                                android:text="@string/account_help"
-                                android:textAppearance="@style/TextAppearance.RouteVPN.Body" />
+                            <View
+                                android:id="@+id/account_support_divider"
+                                style="@style/Widget.RouteVPN.MenuDivider" />
 
-                            <ImageView
-                                android:layout_width="18dp"
-                                android:layout_height="18dp"
-                                android:layout_marginStart="14dp"
-                                android:contentDescription="@null"
-                                app:srcCompat="@drawable/account_ic_chevron" />
+                            <include
+                                android:id="@+id/account_support_row"
+                                layout="@layout/menu_row" />
                         </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+
+                <!-- 4. ABOUT: Privacy Policy, Terms of Service (each only with a link), About RouteVPN -->
+                <TextView
+                    style="@style/Widget.RouteVPN.SectionLabel"
+                    android:text="@string/account_section_about" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:contentPadding="0dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <include
+                            android:id="@+id/account_privacy_row"
+                            layout="@layout/menu_row" />
+
+                        <View
+                            android:id="@+id/account_terms_divider"
+                            style="@style/Widget.RouteVPN.MenuDivider" />
+
+                        <include
+                            android:id="@+id/account_terms_row"
+                            layout="@layout/menu_row" />
+
+                        <View
+                            android:id="@+id/account_about_divider"
+                            style="@style/Widget.RouteVPN.MenuDivider" />
+
+                        <include
+                            android:id="@+id/account_about_row"
+                            layout="@layout/menu_row" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- 5. Log out, Delete account (only Delete account is red) -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/routevpn_gap_large"
+                    app:contentPadding="0dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <include
+                            android:id="@+id/account_log_out_row"
+                            layout="@layout/menu_row" />
+
+                        <View style="@style/Widget.RouteVPN.MenuDivider" />
+
+                        <include
+                            android:id="@+id/account_delete_row"
+                            layout="@layout/menu_row" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -377,37 +344,11 @@
                     android:layout_weight="1"
                     android:minHeight="@dimen/routevpn_gap_large" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/account_log_out"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minHeight="@dimen/routevpn_button_height"
-                    android:text="@string/account_log_out"
-                    android:textAppearance="@style/TextAppearance.RouteVPN.Button"
-                    android:textColor="@color/routevpn_text_primary"
-                    app:cornerRadius="@dimen/routevpn_corner_field"
-                    app:icon="@drawable/account_ic_logout"
-                    app:iconGravity="textStart"
-                    app:iconPadding="10dp"
-                    app:iconTint="@color/routevpn_text_primary"
-                    app:strokeColor="@color/routevpn_field_border" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/account_delete"
-                    style="@style/Widget.RouteVPN.Button.TextDanger"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="@string/account_delete" />
-
+                <!-- 6. Version -->
                 <TextView
                     android:id="@+id/account_version"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
                     android:gravity="center"
                     android:textAppearance="@style/TextAppearance.RouteVPN.Version"
                     tools:text="Version 1.1.0" />

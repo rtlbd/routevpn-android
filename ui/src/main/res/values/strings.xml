@@ -28,9 +28,9 @@
     <string name="generic_error">Unknown “%s” error</string>
     <string name="key_contents_error">Bad characters in key</string>
     <string name="key_length_error">Incorrect key length</string>
-    <string name="key_length_explanation_base64">: AmneziaWG base64 keys must be 44 characters (32 bytes)</string>
-    <string name="key_length_explanation_binary">: AmneziaWG keys must be 32 bytes</string>
-    <string name="key_length_explanation_hex">: AmneziaWG hex keys must be 64 characters (32 bytes)</string>
+    <string name="key_length_explanation_base64">: Base64 keys must be 44 characters (32 bytes)</string>
+    <string name="key_length_explanation_binary">: Keys must be 32 bytes</string>
+    <string name="key_length_explanation_hex">: Hex keys must be 64 characters (32 bytes)</string>
     <string name="log_export_error">Unable to export log: %s</string>
     <string name="log_export_subject">RouteVPN Android Log File</string>
     <string name="log_export_success">Saved to “%s”</string>

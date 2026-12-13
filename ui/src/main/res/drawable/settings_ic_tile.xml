@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings: Add to Quick Settings (three tiles and a plus). Line icon, 24 x 24 grid, 2 px stroke; tinted by the row. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M6,4H9A2,2 0,0 1,11 6V9A2,2 0,0 1,9 11H6A2,2 0,0 1,4 9V6A2,2 0,0 1,6 4Z"
+        android:fillColor="#00000000"
+        android:strokeColor="@color/routevpn_accent"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M15,4H18A2,2 0,0 1,20 6V9A2,2 0,0 1,18 11H15A2,2 0,0 1,13 9V6A2,2 0,0 1,15 4Z"
+        android:fillColor="#00000000"
+        android:strokeColor="@color/routevpn_accent"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M6,13H9A2,2 0,0 1,11 15V18A2,2 0,0 1,9 20H6A2,2 0,0 1,4 18V15A2,2 0,0 1,6 13Z"
+        android:fillColor="#00000000"
+        android:strokeColor="@color/routevpn_accent"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M16.5,14V19"
+        android:fillColor="#00000000"
+        android:strokeColor="@color/routevpn_accent"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M14,16.5H19"
+        android:fillColor="#00000000"
+        android:strokeColor="@color/routevpn_accent"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

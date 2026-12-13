@@ -41,9 +41,10 @@ fun interface TokenRefresher {
  * cause one refresh, and the others retry with its result. Refresh tokens rotate: the new one
  * is stored before any request uses the new access token.
  *
- * Requests under `/auth/` never get the access token and never trigger a refresh: a 401 there
- * means wrong credentials, not an expired token. `/auth/logout` is the exception: it revokes the
- * session of the access token it carries.
+ * Public requests never get the access token and never trigger a refresh or a sign-out:
+ * requests under `/auth/` (a 401 there means wrong credentials, not an expired token), except
+ * `/auth/logout`, which revokes the session of the access token it carries; and `/app/config`
+ * (version check, links), which must work the same signed in, signed out or with a dead session.
  */
 class SessionManager(
     private val store: TokenStore,
@@ -120,7 +121,7 @@ class SessionManager(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        if (isAuthRequest(request) || request.header(AUTHORIZATION) != null) return chain.proceed(request)
+        if (isPublicRequest(request) || request.header(AUTHORIZATION) != null) return chain.proceed(request)
         // No access token yet (e.g. after a restart) but a session exists: refresh first instead of
         // sending a request that can only fail with 401.
         val token = accessToken ?: if (session != null) refreshIfStill(null) else null
@@ -130,7 +131,7 @@ class SessionManager(
 
     override fun authenticate(route: Route?, response: Response): Request? {
         val request = response.request
-        if (isAuthRequest(request) || priorResponses(response) >= MAX_ATTEMPTS) return null
+        if (isPublicRequest(request) || priorResponses(response) >= MAX_ATTEMPTS) return null
         // A 401 that refuses a confirmation (wrong password on POST /profile/delete) is not
         // about the token: refreshing would not help.
         if (isConfirmationError(response)) return null
@@ -183,9 +184,10 @@ class SessionManager(
         }
     }
 
-    private fun isAuthRequest(request: Request): Boolean {
+    /** Requests sent without the access token, whose 401 is never answered with a refresh. */
+    private fun isPublicRequest(request: Request): Boolean {
         val path = request.url.encodedPath
-        return path.contains("/auth/") && !path.endsWith("/auth/logout")
+        return (path.contains("/auth/") && !path.endsWith("/auth/logout")) || path.endsWith(APP_CONFIG_PATH)
     }
 
     private fun isConfirmationError(response: Response): Boolean = try {
@@ -209,6 +211,7 @@ class SessionManager(
     private companion object {
         const val AUTHORIZATION = "Authorization"
         const val BEARER = "Bearer "
+        const val APP_CONFIG_PATH = "/app/config"
         const val MAX_ATTEMPTS = 2
         const val ERROR_PEEK_BYTES = 4096L
         val CONFIRMATION_ERROR = Regex("\"code\"\\s*:\\s*\"(invalid_credentials|invalid_mfa_code)\"")

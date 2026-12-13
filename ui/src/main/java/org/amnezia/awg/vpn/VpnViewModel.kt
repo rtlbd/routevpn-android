@@ -23,7 +23,7 @@ class VpnViewModel : ViewModel() {
     private val gateway = RouteTunnelGateway(Application.getTunnelManager())
 
     private val controller = VpnController(
-        account = RepositoryVpnAccountSource(account.repository),
+        account = RepositoryVpnAccountSource(account.repository, account.appInfoRepository::appConfig),
         keys = DeviceKeySource { account.deviceKeys.getOrCreate() },
         tunnel = gateway,
         locationPreference = StoreLocationPreference(account.selectedLocation),
@@ -31,6 +31,7 @@ class VpnViewModel : ViewModel() {
         versionCode = BuildConfig.VERSION_CODE,
         memory = VpnSessionMemory.process,
         now = SystemClock::elapsedRealtime,
+        appInfo = account.appInfoRepository.appInfo,
     )
 
     val state: StateFlow<VpnUiState> = controller.state

@@ -9,6 +9,7 @@ import org.amnezia.awg.account.api.AppConfigDto
 import org.amnezia.awg.account.api.LocationDto
 import org.amnezia.awg.account.api.ServerDto
 import org.amnezia.awg.account.api.SubscriptionDto
+import org.amnezia.awg.appinfo.AppInfo
 import java.util.Locale
 
 /** What the subscription allows (`AccountRepository.subscription`). */
@@ -115,7 +116,13 @@ data class VpnUiState(
     val server: ServerDto? = null,
     /** When the tunnel connected (the controller's clock), if this process saw it happen. */
     val connectedSince: Long? = null,
+    /** Links and texts from `GET /app/config` (stored copy); [AppInfo.EMPTY] until known. */
+    val appInfo: AppInfo = AppInfo.EMPTY,
 ) {
+    /** Where "Renew" / "Get a plan" leads; null hides the button and the snackbar action. */
+    val renewUrl: String?
+        get() = appInfo.renewUrl
+
     val look: VpnLook
         get() = when {
             working || tunnel == TunnelStatus.CONNECTING -> VpnLook.CONNECTING

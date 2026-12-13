@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -22,12 +23,13 @@ import org.amnezia.awg.account.AccountContainer
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.session.AccountKind
 import org.amnezia.awg.account.session.SessionState
+import org.amnezia.awg.appinfo.AppInfo
 import org.amnezia.awg.navigation.Navigation
 import org.amnezia.awg.util.applicationScope
 
 /**
- * State of the account menu (Account design): who is signed in, the subscription, and log out /
- * delete account. Sign-out and deletion run on the application scope so the cleanup finishes even
+ * State of the menu (AccountActivity): who is signed in, the subscription, the server's links,
+ * and log out / delete account. Sign-out and deletion run on the application scope so the cleanup finishes even
  * if the screen goes away; the screen only waits for them to navigate.
  */
 class AccountViewModel(private val account: AccountContainer) : ViewModel() {
@@ -44,6 +46,8 @@ class AccountViewModel(private val account: AccountContainer) : ViewModel() {
         val kind: AccountKind? = null,
         val subscription: SubscriptionState = SubscriptionState.Loading,
         val busy: Busy = Busy.NONE,
+        /** Links from `GET /app/config` (Renew, FAQ, Support, Privacy Policy, Terms of Service); a null link hides its entry. */
+        val appInfo: AppInfo = AppInfo.EMPTY,
     )
 
     sealed interface Event {
@@ -70,6 +74,11 @@ class AccountViewModel(private val account: AccountContainer) : ViewModel() {
     private var subscriptionJob: Job? = null
 
     init {
+        viewModelScope.launch {
+            account.appInfoRepository.appInfo.catch { }.collect { info -> _state.update { it.copy(appInfo = info) } }
+        }
+        // Usually answered from the VPN screen's recent call (TTL); failures keep the stored links.
+        viewModelScope.launch { account.appInfoRepository.refresh() }
         viewModelScope.launch {
             repository.restoreIfNeeded()
             loadSubscription()

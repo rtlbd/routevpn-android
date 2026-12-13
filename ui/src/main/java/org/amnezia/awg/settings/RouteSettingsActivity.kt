@@ -14,20 +14,18 @@ import androidx.annotation.RequiresApi
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.amnezia.awg.Application
-import org.amnezia.awg.BuildConfig
 import org.amnezia.awg.QuickTileService
 import org.amnezia.awg.R
 import org.amnezia.awg.databinding.ActivityRouteSettingsBinding
 import org.amnezia.awg.navigation.Navigation
+import org.amnezia.awg.ui.MenuRowEnd
 import org.amnezia.awg.ui.RouteVpnActivity
+import org.amnezia.awg.ui.setUp
 
 /**
- * RouteVPN settings: add the Quick Settings tile (Android 13+), view logs, and the app and
- * engine versions. Opened from the account menu.
+ * RouteVPN settings: add the Quick Settings tile (Android 13+) and view logs. Opened from the
+ * menu, which shows the app version at its bottom; the engine is not named or versioned here.
  *
  * There is no "restore after restart" switch: with the userspace engine (GoBackend) the
  * `restore_on_boot` knob has no effect (TunnelManager brings back the tunnels that were running
@@ -44,15 +42,22 @@ class RouteSettingsActivity : RouteVpnActivity() {
 
         binding.settingsToolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
 
-        binding.settingsTileRow.setOnClickListener {
+        // No end icon on the tile row: it opens a system prompt, not another screen.
+        binding.settingsTileRow.setUp(
+            R.drawable.settings_ic_tile,
+            R.string.settings_tile_title,
+            end = null,
+            subtitle = R.string.settings_tile_summary,
+        ) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) requestAddTile()
         }
+        binding.settingsLogsRow.setUp(
+            R.drawable.settings_ic_logs,
+            R.string.settings_logs_title,
+            MenuRowEnd.CHEVRON,
+            subtitle = R.string.settings_logs_summary,
+        ) { startActivity(Navigation.logs(this)) }
 
-        binding.settingsLogsRow.setOnClickListener { startActivity(Navigation.logs(this)) }
-
-        binding.settingsAppVersion.text = getString(R.string.settings_app_version, BuildConfig.VERSION_NAME)
-        binding.settingsEngineVersion.setText(R.string.settings_engine_version_checking)
-        lifecycleScope.launch { showEngineVersion() }
         showTileRow(false) // Until QuickTileState is read in onResume.
     }
 
@@ -74,7 +79,7 @@ class RouteSettingsActivity : RouteVpnActivity() {
     }
 
     private fun showTileRow(visible: Boolean) {
-        binding.settingsTileRow.isVisible = visible
+        binding.settingsTileRow.root.isVisible = visible
         binding.settingsTileDivider.isVisible = visible
     }
 
@@ -97,23 +102,6 @@ class RouteSettingsActivity : RouteVpnActivity() {
                 StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> Unit
                 else -> Toast.makeText(this, getString(R.string.settings_tile_failure, result), Toast.LENGTH_SHORT).show()
             }
-        }
-    }
-
-    private suspend fun showEngineVersion() {
-        val version = try {
-            val backend = Application.getBackend()
-            withContext(Dispatchers.IO) { backend.version }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            Log.w(TAG, "Could not read the engine version: ${e.javaClass.simpleName}")
-            null
-        }
-        binding.settingsEngineVersion.text = if (version.isNullOrBlank()) {
-            getString(R.string.settings_engine_version_unknown)
-        } else {
-            getString(R.string.settings_engine_version, version)
         }
     }
 

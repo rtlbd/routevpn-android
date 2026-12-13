@@ -280,7 +280,12 @@ class AccountRepository(
         }
     }
 
-    /** Minimum and latest app version. Works signed out. */
+    /**
+     * The raw `GET /app/config` (minimum and latest app version, links, about texts). Works signed
+     * out: the session manager never adds a token to it or refreshes for it. The app calls it only
+     * through `org.amnezia.awg.appinfo.AppInfoRepository`, which owns it (TTL, one call at a time,
+     * stores the links); do not call it from screens.
+     */
     suspend fun appConfig(): ApiResult<AppConfigDto> = apiCall(json) { api.appConfig(PLATFORM).data }
 
     /**

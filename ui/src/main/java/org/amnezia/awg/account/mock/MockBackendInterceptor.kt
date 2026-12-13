@@ -50,13 +50,19 @@ import java.util.UUID
  * the endpoint is 203.0.113.1:51820 (TEST-NET-3), so the tunnel comes up but never completes a
  * handshake.
  *
+ * `/app/config` sends sample `links` (all six, `https://example.com/…`, see [SAMPLE_LINKS]) and
+ * `about` (an English and a Bengali tagline, company "Route Technologies"), so debug builds and the
+ * emulator show the full account menu.
+ *
  * @param keyFactory makes a random Base64 key (server public key, preshared key).
  * @param minVersionCode the `min_version_code` that `/app/config` reports.
+ * @param appInfo false makes `/app/config` answer like a Core older than `links`/`about` (no such keys).
  */
 class MockBackendInterceptor(
     private val latencyMillis: Long = 400,
     private val keyFactory: () -> String = { KeyPair().publicKey.toBase64() },
     private val minVersionCode: Int = 0,
+    private val appInfo: Boolean = true,
 ) : Interceptor {
     private val json = Json { ignoreUnknownKeys = true }
     private val lock = Any()
@@ -205,8 +211,7 @@ class MockBackendInterceptor(
             })
         }
         "POST vpn/connect" -> withCaller(request) { user -> connect(request, user, body) }
-        "GET app/config" ->
-            ok(request, """{"platform":"android","min_version_code":$minVersionCode,"latest_version_code":$minVersionCode,"update_url":null}""")
+        "GET app/config" -> ok(request, appConfigJson())
         else -> when {
             route.startsWith("DELETE devices/") -> withCaller(request) { user ->
                 val id = route.removePrefix("DELETE devices/")
@@ -328,6 +333,15 @@ class MockBackendInterceptor(
                 respond(request, 201, """{"data":${connectionJson(connection)}}""")
             }
         }
+    }
+
+    private fun appConfigJson(): String {
+        val versions = """{"platform":"android","min_version_code":$minVersionCode,"latest_version_code":$minVersionCode,"update_url":null"""
+        if (!appInfo) return "$versions}"
+        val links = SAMPLE_LINKS.entries.joinToString(",", "{", "}") { (key, url) -> "\"$key\":${url.quoted()}" }
+        val about = """{"tagline":{"en":${SAMPLE_TAGLINE_EN.quoted()},"bn":${SAMPLE_TAGLINE_BN.quoted()}},""" +
+            """"company":${SAMPLE_COMPANY.quoted()}}"""
+        return """$versions,"links":$links,"about":$about}"""
     }
 
     private fun connectionJson(connection: MockConnection): String {
@@ -460,6 +474,19 @@ class MockBackendInterceptor(
     companion object {
         /** Every one-time code the mock accepts. */
         const val OTP = "123456"
+
+        /** `/app/config` `links`: samples on example.com (not real pages). */
+        val SAMPLE_LINKS: Map<String, String> = mapOf(
+            "renew" to "https://example.com/renew",
+            "support" to "https://example.com/support",
+            "faq" to "https://example.com/faq",
+            "privacy" to "https://example.com/privacy",
+            "terms" to "https://example.com/terms",
+            "website" to "https://example.com/",
+        )
+        const val SAMPLE_TAGLINE_EN = "Fast, private internet wherever you are"
+        const val SAMPLE_TAGLINE_BN = "যেখানেই থাকুন, দ্রুত ও নিরাপদ ইন্টারনেট"
+        const val SAMPLE_COMPANY = "Route Technologies"
         const val TEST_PASSWORD = "password123"
         private const val ACCESS = "mock-access"
         private const val REFRESH = "mock-refresh"
