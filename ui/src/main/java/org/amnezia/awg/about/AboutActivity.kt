@@ -46,9 +46,12 @@ class AboutActivity : RouteVpnActivity() {
                 Snackbar.make(binding.root, R.string.routevpn_open_link_failed, Snackbar.LENGTH_LONG).show()
             }
         }
-        binding.aboutLicencesRow.setUp(R.drawable.about_ic_licences, R.string.about_licences, MenuRowEnd.CHEVRON) {
-            startActivity(Navigation.licences(this))
-        }
+        binding.aboutLicencesRow.setUp(
+            R.drawable.about_ic_licences,
+            R.string.about_licences,
+            MenuRowEnd.CHEVRON,
+            subtitle = R.string.about_licences_summary,
+        ) { startActivity(Navigation.licences(this)) }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {

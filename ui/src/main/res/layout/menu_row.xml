@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One row of the Menu and About screens: icon tile, title (and subtitle), an optional value
-     ("2 of 3") and a trailing chevron or "opens in browser" icon. Included with an id; the
-     activity sets the icon, texts and click action (MenuRow.kt). -->
+<!-- One row of the Menu, About and Settings screens: icon tile, title (and subtitle), an optional
+     value ("2 of 3") and a trailing chevron, "opens in browser" icon or none. Included with an id;
+     the activity sets the icon, texts and click action (MenuRow.kt). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -32,7 +32,7 @@
             android:layout_height="20dp"
             android:layout_gravity="center"
             android:contentDescription="@null"
-            app:tint="@color/routevpn_accent"
+            app:tint="@color/routevpn_link"
             tools:srcCompat="@drawable/account_ic_devices" />
     </FrameLayout>
 
@@ -57,7 +57,7 @@
             android:layout_marginTop="2dp"
             android:textAppearance="@style/TextAppearance.RouteVPN.Caption"
             android:visibility="gone"
-            tools:text="Quick Settings, logs"
+            tools:text="For troubleshooting with support"
             tools:visibility="visible" />
     </LinearLayout>
 

@@ -22,9 +22,10 @@ enum class MenuRowEnd {
 }
 
 /**
- * Fills in a row included from `menu_row.xml` (Menu and About screens): the icon in its tile, the
- * title, an optional [subtitle], the [end] icon (none when null) and the click action. [danger]
- * rows (Log out, Delete account) have a red title and a red-tinted icon tile.
+ * Fills in a row included from `menu_row.xml` (Menu, About and Settings screens): the icon in its
+ * tile, the title, an optional [subtitle], the [end] icon (none when null) and the click action.
+ * A [danger] row (Delete account, the one irreversible action) has a red title and a red-tinted
+ * icon tile.
  */
 fun MenuRowBinding.setUp(
     @DrawableRes icon: Int,

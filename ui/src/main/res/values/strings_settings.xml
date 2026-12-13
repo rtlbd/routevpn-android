@@ -5,7 +5,7 @@
     <string name="settings_back">Back</string>
 
     <string name="settings_tile_title">Add to Quick Settings</string>
-    <string name="settings_tile_summary">A tile in the notification panel to connect and disconnect</string>
+    <string name="settings_tile_summary">Connect and disconnect from the notification panel</string>
     <!-- Argument: error code from the system (StatusBarManager). -->
     <string name="settings_tile_failure">Could not add the tile (error %1$d)</string>
 

@@ -76,12 +76,9 @@ class AccountActivity : RouteVpnActivity() {
         binding.accountDevicesRow.setUp(R.drawable.account_ic_devices, R.string.account_devices, MenuRowEnd.CHEVRON) {
             startActivity(Navigation.devices(this))
         }
-        binding.accountSettingsRow.setUp(
-            R.drawable.account_ic_settings,
-            R.string.account_settings,
-            MenuRowEnd.CHEVRON,
-            subtitle = R.string.account_settings_summary,
-        ) { startActivity(Navigation.settings(this)) }
+        binding.accountSettingsRow.setUp(R.drawable.account_ic_settings, R.string.account_settings, MenuRowEnd.CHEVRON) {
+            startActivity(Navigation.settings(this))
+        }
         binding.accountFaqRow.setUp(R.drawable.account_ic_help, R.string.account_faq, MenuRowEnd.BROWSER) {
             openLink(Navigation.openUrl(this, appInfo().faqUrl))
         }
@@ -97,9 +94,8 @@ class AccountActivity : RouteVpnActivity() {
         binding.accountAboutRow.setUp(R.drawable.account_ic_info, R.string.about_title, MenuRowEnd.CHEVRON) {
             startActivity(Navigation.about(this))
         }
-        binding.accountLogOutRow.setUp(R.drawable.account_ic_logout, R.string.account_log_out, end = null, danger = true) {
-            confirmSignOut()
-        }
+        binding.accountLogOutRow.setUp(R.drawable.account_ic_logout, R.string.account_log_out, end = null) { confirmSignOut() }
+        // Only the irreversible action is red.
         binding.accountDeleteRow.setUp(R.drawable.account_ic_delete, R.string.account_delete, end = null, danger = true) {
             showDeleteDialog()
         }

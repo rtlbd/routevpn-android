@@ -4,7 +4,7 @@
     <string name="settings_back">ফিরে যান</string>
 
     <string name="settings_tile_title">কুইক সেটিংসে যোগ করুন</string>
-    <string name="settings_tile_summary">নোটিফিকেশন প্যানেলে কানেক্ট ও ডিসকানেক্ট করার একটি টাইল</string>
+    <string name="settings_tile_summary">নোটিফিকেশন প্যানেল থেকে কানেক্ট ও ডিসকানেক্ট করুন</string>
     <string name="settings_tile_failure">টাইল যোগ করা যায়নি (ত্রুটি %1$d)</string>
 
     <string name="settings_logs_title">লগ দেখুন</string>

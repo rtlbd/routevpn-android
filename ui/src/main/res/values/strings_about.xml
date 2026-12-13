@@ -4,6 +4,7 @@
     <string name="about_title">About RouteVPN</string>
     <string name="about_website">Website</string>
     <string name="about_licences">Open-source licences</string>
+    <string name="about_licences_summary">Software RouteVPN is built with</string>
     <!-- Bottom of the About screen: "© 2026 Route Technologies". %1$d year, %2$s company. -->
     <string name="about_copyright" translatable="false">© %1$d %2$s</string>
     <!-- Company shown when the server sends none. A name, not translated. -->

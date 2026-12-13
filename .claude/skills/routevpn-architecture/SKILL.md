@@ -55,15 +55,16 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
   (edge to edge, `applySystemBarInsets`), use `Theme.RouteVPN` and the `Widget.RouteVPN.*` /
   `TextAppearance.RouteVPN.*` styles, and open each other through `navigation/Navigation`.
   The menu (`accountui/AccountActivity`, behind the VPN screen's hamburger) is built from
-  `layout/menu_row` rows filled by `ui/MenuRow` (icon tile, title, chevron or "opens in browser"
-  icon), grouped in cards under section labels (`Widget.RouteVPN.SectionLabel`); `ui/MenuRows`
+  `layout/menu_row` rows filled by `ui/MenuRow` (icon tile, title, optional subtitle, chevron,
+  "opens in browser" or no end icon; only Delete account is a red `danger` row), grouped in cards under section labels (`Widget.RouteVPN.SectionLabel`); `ui/MenuRows`
   decides the dividers and `accountui/MenuLinks` which link rows show. `about/AboutActivity`
   (tagline, website, "© year company") and `about/LicencesActivity` (`res/raw/third_party_licences.txt`)
-  hang off it. Users never see the engine name: no string resource names AmneziaWG
+  hang off it (`about/LicenceText` re-wraps the hard-wrapped licence prose for the screen and keeps
+  lists, URLs and copyright lines as they are). Users never see the engine name: no string resource names AmneziaWG
   (`NoEngineNameInUiTextTest`; the licences file is the one exception) and the log viewer shows
   `AmneziaWG/` tags as `RouteVPN/` (`util/LogTags`); code log tags stay `AmneziaWG/<Class>`.
-  `settings/RouteSettingsActivity` (opened from the menu) holds "add Quick Settings tile"
-  (API 33+) and the log viewer; no version (the menu shows the app version) and no engine
+  `settings/RouteSettingsActivity` (opened from the menu, `menu_row` rows) holds "add Quick
+  Settings tile" (API 33+, no end icon: it opens a system prompt) and the log viewer; no version (the menu shows the app version) and no engine
   version. It has no restore-on-boot switch: with
   GoBackend `UserKnobs.restoreOnBoot` has no effect (see `vpn-lifecycle`). A build without an API has no screens: `LaunchRouter`
   returns `UNAVAILABLE` and the launch screen shows an error and closes.

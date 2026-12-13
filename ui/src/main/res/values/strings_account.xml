@@ -37,7 +37,6 @@
     <!-- Devices used of the plan's limit, e.g. "2 of 3". -->
     <string name="account_devices_usage">%1$d of %2$d</string>
     <string name="account_settings">Settings</string>
-    <string name="account_settings_summary">Quick Settings, logs</string>
     <string name="account_faq">FAQ</string>
     <string name="account_support">Support</string>
     <string name="account_privacy">Privacy Policy</string>

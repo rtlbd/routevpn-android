@@ -2,7 +2,7 @@
 <resources>
     <string name="auth_title">লগ ইন</string>
 
-    <string name="auth_back">পেছনে</string>
+    <string name="auth_back">ফিরে যান</string>
     <string name="auth_log_in">লগ ইন</string>
     <string name="auth_email_label">ইমেইল</string>
     <string name="auth_password_label">পাসওয়ার্ড</string>

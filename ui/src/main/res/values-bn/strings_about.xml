@@ -3,4 +3,5 @@
     <string name="about_title">RouteVPN সম্পর্কে</string>
     <string name="about_website">ওয়েবসাইট</string>
     <string name="about_licences">ওপেন-সোর্স লাইসেন্স</string>
+    <string name="about_licences_summary">RouteVPN যে সফটওয়্যার দিয়ে তৈরি</string>
 </resources>

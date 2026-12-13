@@ -314,7 +314,7 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- 5. Log out, Delete account (red) -->
+                <!-- 5. Log out, Delete account (only Delete account is red) -->
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

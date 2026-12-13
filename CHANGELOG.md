@@ -15,7 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - About RouteVPN screen: logo, the tagline set on the server (in Bengali when the app is in
   Bengali and the server has one), the website link, and "© <year> <company>".
 - Open-source licences screen (from About): every component the app ships, grouped by licence,
-  with the copyright notices from their own licence files and each licence text once.
+  with the copyright notices from their own licence files and each licence text once. The
+  licence texts are re-wrapped to the screen width instead of keeping their 80-column lines.
 
 ### Changed
 - The Renew and Support links now come from the RouteVPN server (`GET /app/config`
@@ -26,8 +27,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   phone is replaced by the next answer.
 - The account screen is now the Menu (also the hamburger button's name for screen readers): one
   card with the account, the plan and a full-width "Renew or change plan" button, then ACCOUNT
-  (Devices, Settings), HELP, ABOUT, a card with Log out and Delete account in red, and the app
-  version at the bottom. Log out and Delete account work as before.
+  (Devices, Settings), HELP, ABOUT, a card with Log out and Delete account (only Delete account
+  in red), and the app version at the bottom. Log out and Delete account work as before.
+- Settings: the Quick Settings and logs rows have icons like the Menu, and the Quick Settings
+  row has no chevron (it opens a system prompt, not another screen).
+- Bengali: "Back" is read out the same way ("ফিরে যান") on every screen, and the Menu counts
+  devices like the Devices screen.
 - The app no longer names its tunnel engine: key-length errors say "Keys must be 32 bytes", and
   the log viewer shows and exports the app's log tags as `RouteVPN/…` (the tags in code stay
   `AmneziaWG/…`). The engine is credited on the open-source licences screen.

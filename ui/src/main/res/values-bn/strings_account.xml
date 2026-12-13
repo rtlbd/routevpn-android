@@ -2,7 +2,7 @@
 <resources>
     <string name="account_menu_title">মেনু</string>
     <string name="devices_title">ডিভাইস</string>
-    <string name="account_back">পিছনে</string>
+    <string name="account_back">ফিরে যান</string>
 
     <string name="account_card_title">কার্ড ••••%1$s</string>
     <string name="account_card_title_unknown">প্রিপেইড কার্ড</string>
@@ -26,9 +26,8 @@
     <string name="account_section_about">অ্যাপ সম্পর্কে</string>
 
     <string name="account_devices">ডিভাইস</string>
-    <string name="account_devices_usage">%2$d-এর মধ্যে %1$d</string>
+    <string name="account_devices_usage">%2$d-টির মধ্যে %1$d-টি</string>
     <string name="account_settings">সেটিংস</string>
-    <string name="account_settings_summary">কুইক সেটিংস, লগ</string>
     <string name="account_faq">সাধারণ জিজ্ঞাসা</string>
     <string name="account_support">সাপোর্ট</string>
     <string name="account_privacy">গোপনীয়তা নীতি</string>

@@ -19,7 +19,9 @@ import org.amnezia.awg.QuickTileService
 import org.amnezia.awg.R
 import org.amnezia.awg.databinding.ActivityRouteSettingsBinding
 import org.amnezia.awg.navigation.Navigation
+import org.amnezia.awg.ui.MenuRowEnd
 import org.amnezia.awg.ui.RouteVpnActivity
+import org.amnezia.awg.ui.setUp
 
 /**
  * RouteVPN settings: add the Quick Settings tile (Android 13+) and view logs. Opened from the
@@ -40,11 +42,21 @@ class RouteSettingsActivity : RouteVpnActivity() {
 
         binding.settingsToolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
 
-        binding.settingsTileRow.setOnClickListener {
+        // No end icon on the tile row: it opens a system prompt, not another screen.
+        binding.settingsTileRow.setUp(
+            R.drawable.settings_ic_tile,
+            R.string.settings_tile_title,
+            end = null,
+            subtitle = R.string.settings_tile_summary,
+        ) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) requestAddTile()
         }
-
-        binding.settingsLogsRow.setOnClickListener { startActivity(Navigation.logs(this)) }
+        binding.settingsLogsRow.setUp(
+            R.drawable.settings_ic_logs,
+            R.string.settings_logs_title,
+            MenuRowEnd.CHEVRON,
+            subtitle = R.string.settings_logs_summary,
+        ) { startActivity(Navigation.logs(this)) }
 
         showTileRow(false) // Until QuickTileState is read in onResume.
     }
@@ -67,7 +79,7 @@ class RouteSettingsActivity : RouteVpnActivity() {
     }
 
     private fun showTileRow(visible: Boolean) {
-        binding.settingsTileRow.isVisible = visible
+        binding.settingsTileRow.root.isVisible = visible
         binding.settingsTileDivider.isVisible = visible
     }
 

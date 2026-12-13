@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- RouteVPN settings (RouteSettingsActivity): Quick Settings tile and logs. Same look as the
-     menu. The app version is at the bottom of the menu. -->
+<!-- RouteVPN settings (RouteSettingsActivity): Quick Settings tile and logs, as menu_row rows
+     like the Menu and About cards. The app version is at the bottom of the menu. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/settings_root"
@@ -45,99 +45,20 @@
                     android:layout_height="wrap_content"
                     android:orientation="vertical">
 
-                    <!-- Add to Quick Settings: Android 13+ only, hidden while QuickTileState says the tile is added. -->
-                    <LinearLayout
+                    <!-- Add to Quick Settings: Android 13+ only, hidden while QuickTileState says the
+                         tile is added. No end icon: it opens a system prompt, not another screen. -->
+                    <include
                         android:id="@+id/settings_tile_row"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="64dp"
-                        android:orientation="horizontal"
-                        android:paddingStart="@dimen/routevpn_gap"
-                        android:paddingTop="@dimen/routevpn_gap_small"
-                        android:paddingEnd="@dimen/routevpn_gap"
-                        android:paddingBottom="@dimen/routevpn_gap_small">
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/settings_tile_title"
-                                android:textAppearance="@style/TextAppearance.RouteVPN.Body" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="@string/settings_tile_summary"
-                                android:textAppearance="@style/TextAppearance.RouteVPN.Caption" />
-                        </LinearLayout>
-
-                        <ImageView
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:layout_marginStart="14dp"
-                            android:contentDescription="@null"
-                            app:srcCompat="@drawable/account_ic_chevron" />
-                    </LinearLayout>
+                        layout="@layout/menu_row" />
 
                     <View
                         android:id="@+id/settings_tile_divider"
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:background="@color/routevpn_surface_border" />
+                        style="@style/Widget.RouteVPN.MenuDivider" />
 
                     <!-- View logs (LogViewerActivity). -->
-                    <LinearLayout
+                    <include
                         android:id="@+id/settings_logs_row"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="64dp"
-                        android:orientation="horizontal"
-                        android:paddingStart="@dimen/routevpn_gap"
-                        android:paddingTop="@dimen/routevpn_gap_small"
-                        android:paddingEnd="@dimen/routevpn_gap"
-                        android:paddingBottom="@dimen/routevpn_gap_small">
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/settings_logs_title"
-                                android:textAppearance="@style/TextAppearance.RouteVPN.Body" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="@string/settings_logs_summary"
-                                android:textAppearance="@style/TextAppearance.RouteVPN.Caption" />
-                        </LinearLayout>
-
-                        <ImageView
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:layout_marginStart="14dp"
-                            android:contentDescription="@null"
-                            app:srcCompat="@drawable/account_ic_chevron" />
-                    </LinearLayout>
+                        layout="@layout/menu_row" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
