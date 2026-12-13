@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.1.1]
+
 ### Added
 - Split tunnelling (Settings → Split tunnelling, marked NEW): choose apps that bypass RouteVPN
   ("Selected apps bypass VPN") or the only apps that use it ("Only selected apps use VPN"), with
