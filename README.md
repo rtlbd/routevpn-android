@@ -4,6 +4,18 @@ RouteVPN is an Android client built on the [AmneziaWG](https://amnezia.org/learn
 It is a derivative of the open-source [amnezia-vpn/amneziawg-android](https://github.com/amnezia-vpn/amneziawg-android)
 project, which itself builds on the WireGuard Android GUI. See [COPYING](COPYING) for the license.
 
+## The app
+
+The launcher restores the RouteVPN account session and opens the login screen (email or prepaid
+card number) or the VPN home screen (connect button, plan, server location with AUTO). The account
+menu has devices, sign-out, account deletion and a Settings screen (add the Quick Settings
+tile, view logs, app and engine version). The Quick Settings tile
+toggles the RouteVPN tunnel; a long press opens the app. The app is in English and Bengali.
+
+Tunnels come only from the RouteVPN account: the app manages a single "RouteVPN" tunnel and has no
+tunnel list, editor, QR code or file import, or configuration export (those inherited screens were
+removed). It always uses the userspace AmneziaWG engine (`GoBackend`).
+
 ## Requirements
 
 Android 5.0 (API 21) or newer. Release APKs are built for `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`, plus a universal APK.

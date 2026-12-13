@@ -16,7 +16,7 @@ a VPN change actually works.
 | JVM unit | `tunnel/src/test/java/org/amnezia/awg/config/` (`ConfigTest`, `BadConfigExceptionTest`), JUnit 4 | `./gradlew :tunnel:testDebugUnitTest` | `ci.yml` "Unit tests & debug build" |
 | JVM unit (app) | `ui/src/test/java/org/amnezia/awg/` — `account/` (API client, session/token refresh, card numbers, token store, debug mock), `auth/` (`AuthFlow` with a fake backend and with `MockBackendInterceptor`), `vpn/` (`VpnController` with fake ports, `RouteConfig` key injection, mock end-to-end), `accountui/` (sign-out order, delete account), JUnit 4 + OkHttp `MockWebServer`, `runBlocking` (no coroutines-test) | `./gradlew :ui:testDebugUnitTest` | `ci.yml` "Unit tests & debug build" |
 | Go | `tunnel/tools/libwg-go` (no `_test.go` yet) | `scripts/ci/go-checks.sh` | `ci.yml` "Go checks (libwg-go)" |
-| Instrumented smoke | `ui/src/androidTest/java/org/amnezia/awg/SmokeTest.kt` (package id, `libwg-go.so` loads, parse/serialise on device, launcher is `LaunchActivity`, signed out it opens the login screen with the debug mock, `MainActivity` starts). Does **not** bring a tunnel up. | `./gradlew :ui:connectedDebugAndroidTest` | `emulator.yml` (manual dispatch, API `[21,23,24,26,29,34]`), runs `scripts/ci/emulator-run.sh` |
+| Instrumented smoke | `ui/src/androidTest/java/org/amnezia/awg/SmokeTest.kt` (package id, `libwg-go.so` loads, parse/serialise on device, launcher is `LaunchActivity`, signed out it opens the login screen with the debug mock, the tile long-press (`QS_TILE_PREFERENCES`) resolves to `LaunchActivity`, `settings/RouteSettingsActivity` starts, no `CAMERA` permission, no remote-control receiver or `CONTROL_TUNNELS` permission). Does **not** bring a tunnel up. | `./gradlew :ui:connectedDebugAndroidTest` | `emulator.yml` (manual dispatch, API `[21,23,24,26,29,34]`), runs `scripts/ci/emulator-run.sh` (`MODE=screenshots` saves the login screen only) |
 | Release tooling | `scripts/ci/test_release_tool.py`, `test_play_publish.py` | `python3 scripts/ci/test_release_tool.py` | `ci.yml` |
 
 The `ui` JVM tests cover plain-Kotlin code only; there is no Robolectric. Keep new app logic
@@ -37,6 +37,22 @@ PR, with the dependency added to `gradle/libs.versions.toml`.
 A tunnel test needs: a reachable AmneziaWG server, a client config for it, VPN consent, and a way
 to check traffic. Keep server configs **out of git**.
 
+The app has **no config import** any more (no QR scanner, no file/zip import, no tunnel editor),
+and on start it deletes every tunnel except the RouteVPN-owned "RouteVPN" tunnel. So there are two
+ways to get a working tunnel onto a device:
+
+- **App end-to-end (preferred for app/lifecycle changes): the RouteVPN account flow.** Build the
+  debug app against a test/staging RouteVPN Core whose regions point at your test AmneziaWG server
+  (`./gradlew :ui:installDebug -ProutevpnApiBaseUrl=https://<staging-core>`; `http://` is accepted
+  only for localhost). Sign in with a test account that has an active plan, pick the test location
+  and tap Connect: the app creates the device key, calls `/vpn/config`, builds the config with
+  `RouteConfig` and brings "RouteVPN" up through `TunnelManager`. Never use production user
+  accounts. The in-app mock API (`-ProutevpnApiBaseUrl=`) returns placeholder configs: good for
+  UI and flow tests, but it cannot pass traffic.
+- **Engine-only instrumented test:** push a client config to the device (below) and drive
+  `GoBackend` or `TunnelManager` from the test. Use a tunnel name other than "RouteVPN" and delete
+  it at the end; a leftover would be removed by `LegacyTunnelCleanup` at the next app start anyway.
+
 ### 1. Test server
 
 Use a dedicated test server (never production users' servers) running `amneziawg-go` +
@@ -45,7 +61,7 @@ as the client config. For the emulator a server on the host is reachable at `10.
 physical device use a LAN or public test host. Mismatched AWG parameters show up as "no
 handshake", which is a useful negative test.
 
-### 2. Get the config onto the device without committing it
+### 2. Engine-only: get the config onto the device without committing it
 
 ```sh
 adb push /secure/path/test-client.conf /data/local/tmp/awg-e2e.conf
@@ -67,8 +83,10 @@ so `connectedDebugAndroidTest` stays green on machines without a server.
 
 ### 3. Assertions
 
-Drive the tunnel through the same API the app uses (`Application.getTunnelManager()`
-`.create(...)` / `setTunnelState(UP)`), or `GoBackend` directly for engine-only tests.
+Through the app: the VPN screen's Connect button (the account flow above). In an instrumented
+test: the same API the app uses (`Application.getTunnelManager()` `.create(...)` /
+`setTunnelState(UP)`), or `GoBackend` directly for engine-only tests. The app always uses
+`GoBackend`; `AwgQuickBackend` (root) is not reachable from the app.
 
 - **Handshake:** poll `backend.getStatistics(tunnel)` until `stats.peer(key).latestHandshakeEpochMillis > 0`
   (timeout ~15 s). `totalRx()/totalTx()` must grow after traffic. (`Statistics.isStale()` only means the snapshot is older than 900 ms; it says nothing about the handshake.)
@@ -95,7 +113,10 @@ Drive the tunnel through the same API the app uses (`Application.getTunnelManage
 | Always-on + lockdown | Settings → Network → VPN → gear → Always-on + Block connections without VPN | boot connects; when down, no traffic (kill switch) |
 | Reboot | `adb reboot` with Always-on | tunnel restored via `AlwaysOnCallback` |
 | Doze | `adb shell dumpsys deviceidle force-idle` then `unforce` | tunnel alive or recovers |
-| Quick tile / remote intent | tile toggle; `adb shell am broadcast -a org.amnezia.awg.action.SET_TUNNEL_UP --es tunnel <name> -n <pkg>/org.amnezia.awg.model.TunnelManager\$IntentReceiver` (needs "allow remote control" on) | state toggles |
+| Quick tile | add it (Settings → "Add to Quick Settings" on API 33+, or edit the system tiles); tap with RouteVPN connected once before; long press | tap toggles the "RouteVPN" tunnel (consent through `TunnelToggleActivity` if needed); before the first connect it opens the app; long press opens the app |
+| Restore after restart | connect, `adb reboot` (without Always-on); then disconnect, `adb reboot` | connected before: connects after boot (`BOOT_COMPLETED` starts the process and `TunnelManager.onTunnelsLoaded` calls the forced `restoreState(true)`); disconnected before: stays off |
+| Update from a version with the classic screens | install the last release, import a tunnel by QR/file, connect "RouteVPN", install the new build | imported tunnels are gone, "RouteVPN", session and settings stay |
+| No remote control | `adb shell am broadcast -a org.amnezia.awg.action.SET_TUNNEL_UP --es tunnel RouteVPN <pkg>` | nothing happens (no receiver) |
 
 Logs: `adb logcat -s AmneziaWG/GoBackend:* AmneziaWG/TunnelManager:* AmneziaWG/Application:* AmneziaWG/NetworkState:* "AmneziaWG/<tunnel-name>:*"`
 (the Go engine logs under `AmneziaWG/<tunnel-name>`; crashes under `AmneziaWG/Stacktrace`).

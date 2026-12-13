@@ -9,15 +9,18 @@ to approve. The process (who reviews, how to request changes, merging) is in
 
 | Area | Path | Language | Notes |
 |---|---|---|---|
-| App UI | `ui/` | Kotlin, XML views, data binding | Activities, fragments, `TunnelManager`, Quick Settings tile, boot receiver |
-| Tunnel library | `tunnel/src/main/java` | Java | Configuration parser (`config/`), backends (`GoBackend`, `AwgQuickBackend`), root shell utilities |
+| App UI | `ui/` | Kotlin, XML views | RouteVPN screens (launch, login, VPN home, account, devices, settings, log viewer), account layer, `TunnelManager`, Quick Settings tile, boot receiver |
+| Tunnel library | `tunnel/src/main/java` | Java | Configuration parser (`config/`), backends (`GoBackend`, used by the app; `AwgQuickBackend`, kept but not selected), root shell utilities |
 | Native library | `tunnel/tools/libwg-go` | Go + cgo + JNI | `libwg-go.so`, built per ABI by the NDK with the Go release pinned in its `Makefile` |
 | Native tools | `tunnel/tools/amneziawg-tools`, `elf-cleaner` | C (submodules) | Upstream code; not edited here |
 | CI/CD | `.github/`, `scripts/ci/` | YAML, Bash, Python | See [docs/ci-cd/](docs/ci-cd/README.md) |
 
-Much of `ui/` and `tunnel/` is inherited from
+`tunnel/` and the lifecycle core of `ui/` (`Application`, `TunnelManager`, `ObservableTunnel`,
+`configStore/`, the tile, the boot receiver, the log viewer) are inherited from
 [amneziawg-android](https://github.com/amnezia-vpn/amneziawg-android) and wireguard-android. Keep
-changes to inherited code minimal and well contained, so upstream fixes keep merging cleanly.
+changes to that code minimal and well contained, so upstream fixes keep merging cleanly. The
+inherited tunnel list, editor, QR import and settings screens were removed by product decision;
+do not bring them back from upstream merges.
 
 There is no SQL database, frontend web app or container image in this repository. The RouteVPN
 backend (account, subscription and configuration API) lives in a separate repository; the Go
@@ -45,8 +48,9 @@ service rules below apply there and to any Go service code added later.
   `gofmt` for Go.
 - Comments explain *why*, not what the code already says. Public Java/Kotlin APIs that other
   modules use have KDoc/Javadoc.
-- User-visible text is in `ui/src/main/res/values/strings.xml` (English); translations go in the
-  `values-*` folders. No hard-coded strings in layouts or code.
+- User-visible text is in `ui/src/main/res/values/` (English: `strings.xml` and the per-feature
+  `strings_<feature>.xml`) with the Bengali translation of every string in `values-bn/`. The app
+  ships only these two languages. No hard-coded strings in layouts or code.
 - No duplication of logic that already exists (for example configuration parsing belongs in
   `tunnel/config`, tunnel state in `TunnelManager`).
 - Tests come with the change: parser and model logic in `tunnel/src/test` (JUnit), UI flows in
@@ -56,7 +60,8 @@ service rules below apply there and to any Go service code added later.
 
 A security review is **required** (and the reviewer says so in the review) for any change to:
 key handling, configuration parsing, the Go/JNI boundary, exported components or permissions in
-`AndroidManifest.xml`, network code, root/`awg-quick` shell execution, authentication or tokens,
+`AndroidManifest.xml`, network code, root/`awg-quick` shell execution (engine only; the app does
+not select that backend), authentication or tokens,
 signing and release workflows, and dependencies.
 
 - **Secrets**: nothing secret is committed, logged, put in crash reports or shown in screenshots:
@@ -64,13 +69,17 @@ signing and release workflows, and dependencies.
   used only in the workflows and steps that need them, through `env:`, never on a command line.
 - **Keys**: WireGuard private keys are generated and kept on the device. They are never sent to a
   server, written to shared storage, or included in logs or exported diagnostics.
-- **Input validation**: configurations, QR codes, intents, deep links and server responses are
+- **Input validation**: configurations, intents, deep links and server responses are
   untrusted. Parse them with the existing validators (`Config.parse`, `Interface`, `Peer`,
   `InetNetwork`, `InetEndpoint`); reject out-of-range values with a `BadConfigException`, never by
   crashing later.
 - **Android components**: no new `exported="true"` component, intent action or permission
-  without a stated reason. Exported receivers that control tunnels stay behind the
-  `CONTROL_TUNNELS` permission. `PendingIntent`s are immutable unless they must not be.
+  without a stated reason. The app exports only the launcher (`LaunchActivity`, also the tile
+  long-press target), `QuickTileService` (behind `BIND_QUICK_SETTINGS_TILE`) and
+  `BootShutdownReceiver` (system boot/shutdown broadcasts; with GoBackend it only starts the process). There is no exported receiver that
+  controls tunnels (the old `SET_TUNNEL_UP/DOWN` intents and `CONTROL_TUNNELS` permission were
+  removed); adding one back needs a security review. No `CAMERA` permission.
+  `PendingIntent`s are immutable unless they must not be.
 - **Root and shell**: commands run through `RootShell` with arguments that cannot be injected (no
   user text concatenated into shell commands).
 - **Network**: HTTPS only, certificate validation never disabled, no `cleartextTrafficPermitted`.
@@ -133,8 +142,8 @@ signing and release workflows, and dependencies.
 
 ## 5. Data storage, queries and transaction safety
 
-The app keeps tunnel configurations as files (`FileConfigStore`), settings in DataStore and
-SharedPreferences, and the list of running tunnels for restore after reboot.
+The app keeps the RouteVPN tunnel configuration as a file (`FileConfigStore`), settings and the
+account session in DataStore, and the list of running tunnels for restore after a restart.
 
 - Writes that replace existing data must not leave a half-written file if the app is killed:
   write to a temporary file and rename it (or use `AtomicFile`) in new code.
@@ -189,12 +198,15 @@ of production-sized data; queries on large tables use an index and are checked w
 
 - Android 5.0 (API 21) remains supported (`minSdk 21`). New platform APIs are guarded by
   `Build.VERSION.SDK_INT` checks or AndroidX equivalents; the emulator workflow covers API 21–34.
-- An update must keep the user's tunnels, settings and running state. Test an upgrade from the last
-  release when stored data or tunnel start-up changes.
-- The application ID `io.routedns.awg`, the signing key, exported intents and the permission name
-  must not change.
+- An update must keep the RouteVPN tunnel, the session, settings and running state. Test an
+  upgrade from the last release when stored data or tunnel start-up changes.
+- The application ID `io.routedns.awg` and the signing key must not change. Exported entry
+  points (launcher, tile) keep their names.
 - `versionCode` only goes up; a release never reuses one (the release workflow enforces this).
-- Configurations exported by older versions keep importing; new configuration keys are optional.
+- Configurations the RouteVPN API sent to older versions keep parsing; new configuration keys are
+  optional. On start the app deletes every tunnel except the RouteVPN-owned "RouteVPN" tunnel
+  (tunnels imported in versions with the classic screens); the RouteVPN tunnel, settings and
+  session survive an update.
 
 ## 10. Production readiness
 

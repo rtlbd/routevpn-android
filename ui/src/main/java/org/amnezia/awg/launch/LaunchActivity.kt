@@ -5,26 +5,32 @@ package org.amnezia.awg.launch
 
 import android.os.Bundle
 import android.util.Log
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.amnezia.awg.Application
+import org.amnezia.awg.R
 import org.amnezia.awg.account.session.SessionState
 import org.amnezia.awg.navigation.Navigation
 
 /**
- * The launcher entry. Shows only its window background (theme `Theme.RouteVPN.Launch`: navy with
- * the mark, so there is no white flash), restores the stored session and opens the VPN screen or
- * the login screen. Builds without a RouteVPN API (release without `routevpnApiBaseUrl`) open the
- * classic tunnel list instead.
+ * The launcher entry, and the target of a long press on the Quick Settings tile
+ * (QS_TILE_PREFERENCES). Shows only its window background (theme `Theme.RouteVPN.Launch`: navy
+ * with the mark, so there is no white flash), restores the stored session and opens the VPN screen
+ * or the login screen.
+ *
+ * A build without a RouteVPN API (no `routevpnApiBaseUrl` and no debug mock) has nothing to show:
+ * it says so and closes. Debug builds use the mock and release builds ship the address, so this
+ * does not happen in practice.
  */
 class LaunchActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val account = Application.getAccount()
         if (!account.isAvailable) {
-            open(LaunchDestination.ADVANCED)
+            open(LaunchRouter.destination(false, SessionState.SignedOut))
             return
         }
         lifecycleScope.launch {
@@ -44,7 +50,12 @@ class LaunchActivity : AppCompatActivity() {
 
     private fun open(destination: LaunchDestination) {
         val intent = when (destination) {
-            LaunchDestination.ADVANCED -> Navigation.advancedTunnels(this)
+            LaunchDestination.UNAVAILABLE -> {
+                Log.e(TAG, "This build has no RouteVPN API address")
+                Toast.makeText(applicationContext, R.string.launch_unavailable, Toast.LENGTH_LONG).show()
+                finish()
+                return
+            }
             LaunchDestination.VPN -> Navigation.vpn(this)
             LaunchDestination.AUTH -> Navigation.auth(this)
         }

@@ -16,7 +16,11 @@ obfuscation). It is derived from `amnezia-vpn/amneziawg-android`, which derives 
 3. **Keep upstream files close to upstream.** Files with WireGuard/Amnezia copyright headers are
    merged from upstream. Put RouteVPN logic in new classes/packages (or new modules), not inside
    `GoBackend`, `AwgQuickBackend`, `Config`/`Interface`/`Peer` or `TunnelManager`, unless the task is
-   engine work.
+   engine work. **Exception:** the inherited tunnel UI (tunnel list/detail/editor, QR and file
+   import, zip export, the old settings screen, their fragments, proxies, widgets and preferences,
+   other languages) was removed by product decision. Users only see the RouteVPN screens; do not
+   bring those files back in upstream merges. The engine and the lifecycle core (`Application`,
+   `TunnelManager`, `ObservableTunnel`, `configStore/`, tile, boot receiver, log viewer) stay.
 4. **Never log or commit secrets.** No private/preshared keys, full configs, AWG `H*`/`I*` values,
    tokens or signing material in code, logs, tests, docs or CI output.
 5. **Engine and lifecycle calls block.** Run `Backend` calls on `Dispatchers.IO`; route every
@@ -36,16 +40,17 @@ obfuscation). It is derived from `amnezia-vpn/amneziawg-android`, which derives 
 | `tunnel/src/main/java/org/amnezia/awg/GoBackend.java` | JNI bridge (static `native` methods) |
 | `tunnel/tools/libwg-go/` | Go engine wrapper (`api-android.go`, `jni.c`, `go.mod`, `Makefile` with pinned Go + SHA-256) |
 | `tunnel/tools/CMakeLists.txt`, `amneziawg-tools/`, `elf-cleaner/` | Native build (git submodules) |
-| `ui/src/main/java/org/amnezia/awg/` | App: `Application.kt`, `model/TunnelManager.kt`, activities/fragments (XML + data binding; `MainActivity` is the classic tunnel list, now under Settings > Advanced), `util/` (`UserKnobs`, `AdminKnobs`, `NetworkState`, `ErrorMessages`), `configStore/`, `QuickTileService`, `BootShutdownReceiver` |
+| `ui/src/main/java/org/amnezia/awg/` | App core (inherited): `Application.kt` (always `GoBackend`; starts `vpn/LegacyTunnelCleanup`), `model/` (`TunnelManager`, `ObservableTunnel`: `BaseObservable` + generated `BR`, so data binding/kapt stay on), `databinding/` (`ObservableSortedKeyedArrayList` and its base classes), `configStore/`, `util/` (`UserKnobs`, `NetworkState`, `ErrorMessages`, `Extensions`), `QuickTileService` (tap toggles the RouteVPN tunnel; long press opens `LaunchActivity`), `BootShutdownReceiver`, `widget/SlashDrawable` (tile icon), `activity/TunnelToggleActivity` (VPN consent for the tile), `activity/LogViewerActivity` (+ its FileProvider). No tunnel list/editor, QR import or zip export |
 | `ui/src/main/java/org/amnezia/awg/account/` | RouteVPN account layer: API client, `AccountRepository`, session/tokens, encrypted token store, device WireGuard key (`store/DeviceKeyStore`), chosen location (`store/SelectedLocationStore`), card numbers, debug mock API; `AccountContainer` via `Application.getAccount()` |
 | `ui/src/main/java/org/amnezia/awg/launch/` | `LaunchActivity` (launcher, splash theme, restores the session and routes) and `LaunchRouter` |
 | `ui/src/main/java/org/amnezia/awg/auth/` | Login, registration, email code, password reset: `AuthActivity` + one fragment per step (`AuthStepFragments`), rules in plain Kotlin (`AuthFlow`, `AuthValidator`, `AuthMessages`), `AuthViewModel` |
-| `ui/src/main/java/org/amnezia/awg/vpn/` | VPN home: `VpnActivity`/`VpnViewModel` (thin), logic in `VpnController` + `VpnUiState` + `ConnectErrorRouting` (plain Kotlin, ports in `VpnPorts`), `RouteTunnelGateway`, `RouteTunnel` (the single "RouteVPN" tunnel through `TunnelManager`), `RouteConfig` (adds the device private key) |
+| `ui/src/main/java/org/amnezia/awg/vpn/` | VPN home: `VpnActivity`/`VpnViewModel` (thin), logic in `VpnController` + `VpnUiState` + `ConnectErrorRouting` (plain Kotlin, ports in `VpnPorts`), `RouteTunnelGateway`, `RouteTunnel` (the single "RouteVPN" tunnel through `TunnelManager`), `RouteConfig` (adds the device private key), `LegacyTunnelCleanup`/`LegacyTunnels` (on start, deletes every tunnel except the RouteVPN-owned one; `KernelTunnelShutdown` first stops tunnels the removed kernel mode left running) |
+| `ui/src/main/java/org/amnezia/awg/settings/` | `RouteSettingsActivity` (from the account menu: add Quick Settings tile on API 33+, remembered in `QuickTileState`, view logs, app + engine version; no restore-on-boot switch, see vpn-lifecycle) |
 | `ui/src/main/java/org/amnezia/awg/accountui/` | Account menu and devices (`AccountActivity`, `DevicesActivity` + ViewModels), `SignOutUseCase`/`DeleteAccountUseCase` (tunnel DOWN first, then server, then local data) wired by `RouteSignOutSteps` |
-| `ui/src/main/java/org/amnezia/awg/{navigation,ui}/` | `Navigation` (intents between screens, Renew/Help links), `RouteVpnActivity` base class (edge to edge), `ApiErrorMessages` (API error code → string) |
-| `ui/src/main/res/values*/*_routevpn.xml`, `strings_<feature>.xml` | RouteVPN dark theme (`Theme.RouteVPN`), colours, widget styles; strings per feature in English (`values/`) and Bengali (`values-bn/`) |
+| `ui/src/main/java/org/amnezia/awg/{navigation,ui}/` | `Navigation` (intents between screens, settings, logs, Renew/Help links), `RouteVpnActivity` base class (edge to edge), `ApiErrorMessages` (API error code → string) |
+| `ui/src/main/res/values*/*_routevpn.xml`, `strings_<feature>.xml` | RouteVPN dark theme (`Theme.RouteVPN`, always dark), colours, widget styles; strings per feature in English (`values/`) and Bengali (`values-bn/`), the only two languages the app ships |
 | `ui/src/test/` | App JVM unit tests (account layer, mock API, `RouteConfig`, `LaunchRouter`, `ApiErrorMessages`, `auth/` flow, `vpn/` controller, `accountui/` sign-out) |
-| `ui/src/androidTest/` | Instrumented `SmokeTest` (incl. launcher → login screen with the debug mock) |
+| `ui/src/androidTest/` | Instrumented `SmokeTest` (native library, parser on device, launcher → login screen with the debug mock, tile long-press target, settings screen, no CAMERA / remote-control receiver) |
 | `tunnel/src/test/` | Parser unit tests |
 | `scripts/ci/` | CI scripts (`go-checks.sh`, `emulator-run.sh`, release tooling + tests) |
 | `docs/api/` | How the app uses the RouteVPN Core API (`core-api.md`); the contract is the Core's OpenAPI document |
@@ -77,10 +82,10 @@ Project skills live in `.claude/skills/` and load automatically. Use the one tha
 | Skill | Use when |
 |---|---|
 | `amneziawg-engine` | Anything in `:tunnel`, libwg-go, the config parser/AWG keys, Go toolchain or `amneziawg-go` bumps, or code that creates/starts/queries tunnels |
-| `vpn-lifecycle` | Connect/disconnect, consent, status, Always-on + kill switch (lockdown), boot restore, reconnection, DNS/MTU/routes, split tunnelling, tile, remote intents, battery |
-| `secure-config-storage` | Storing configs/keys/tokens, Keystore, JWT/session handling, API client/TLS/pinning, manifest components, logging, MASVS review |
-| `tunnel-testing` | Writing or running tests, proving a tunnel change on a real server, leak/kill-switch/reconnect scenarios, release device matrix |
-| `routevpn-architecture` | New screens/features (account, subscription, server list + AUTO), ViewModels, repositories, DI, Compose/Material 3 adoption, Kotlin style |
+| `vpn-lifecycle` | Connect/disconnect, consent, status, Always-on + kill switch (lockdown), restore after restart, reconnection, DNS/MTU/routes, split tunnelling, Quick Settings tile, battery |
+| `secure-config-storage` | Storing configs/keys/tokens, Keystore, JWT/session handling, API client/TLS/pinning, manifest components (exported list), logging, MASVS review |
+| `tunnel-testing` | Writing or running tests, proving a tunnel change on a real server (through the RouteVPN account flow; there is no config import), leak/kill-switch/reconnect scenarios, release device matrix |
+| `routevpn-architecture` | New screens/features (account, subscription, server list + AUTO, settings), ViewModels, repositories, DI, Compose/Material 3 adoption, Kotlin style |
 | `routevpn-build-release` | Gradle, dependencies, R8, signing, versioning, release, GitHub Actions, failing CI checks |
 
 ### Vendored official Android skills (Google, Apache-2.0, unmodified)

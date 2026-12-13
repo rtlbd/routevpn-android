@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- RouteVPN palette, from the approved screen designs and docs/brand/README.md. Used by
-     Theme.RouteVPN (dark only); the classic screens keep AppTheme. -->
+     Theme.RouteVPN (dark only). -->
 <resources>
     <!-- Backgrounds and surfaces -->
     <color name="routevpn_background">#15212F</color>

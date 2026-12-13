@@ -3,20 +3,22 @@
  */
 package org.amnezia.awg
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.view.View
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.amnezia.awg.account.session.SessionState
-import org.amnezia.awg.activity.MainActivity
 import org.amnezia.awg.auth.AuthActivity
 import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.config.BadConfigException
 import org.amnezia.awg.config.Config
 import org.amnezia.awg.launch.LaunchActivity
+import org.amnezia.awg.settings.RouteSettingsActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -115,10 +117,46 @@ class SmokeTest {
         return false
     }
 
+    /** A long press on the Quick Settings tile (QS_TILE_PREFERENCES) opens the launch screen. */
     @Test
-    fun mainActivityStartsWithoutCrashing() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+    fun tileLongPressOpensTheLaunchScreen() {
+        val intent = Intent("android.service.quicksettings.action.QS_TILE_PREFERENCES").setPackage(context.packageName)
+        @Suppress("DEPRECATION")
+        val targets = context.packageManager.queryIntentActivities(intent, 0).map { it.activityInfo.name }
+        assertEquals(listOf(LaunchActivity::class.java.name), targets)
+    }
+
+    /** The RouteVPN settings screen (tile, logs, version) needs no session. */
+    @Test
+    fun settingsScreenStartsWithoutCrashing() {
+        ActivityScenario.launch(RouteSettingsActivity::class.java).use { scenario ->
             scenario.onActivity { activity -> assertFalse(activity.isFinishing) }
+        }
+    }
+
+    /** The classic tunnel list and the QR scanner are gone: no camera permission is requested. */
+    @Test
+    fun noCameraPermission() {
+        @Suppress("DEPRECATION")
+        val info = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+        val requested = info.requestedPermissions.orEmpty().toList()
+        assertFalse(requested.toString(), requested.contains(Manifest.permission.CAMERA))
+    }
+
+    /** The exported remote-control receiver (SET_TUNNEL_UP/DOWN) and its permission are gone. */
+    @Test
+    fun noRemoteControlReceiver() {
+        val pm = context.packageManager
+        for (action in listOf("org.amnezia.awg.action.SET_TUNNEL_UP", "org.amnezia.awg.action.SET_TUNNEL_DOWN")) {
+            @Suppress("DEPRECATION")
+            val receivers = pm.queryBroadcastReceivers(Intent(action).setPackage(context.packageName), 0)
+            assertTrue("$action still has a receiver", receivers.isEmpty())
+        }
+        try {
+            pm.getPermissionInfo("${context.packageName}.permission.CONTROL_TUNNELS", 0)
+            fail("the CONTROL_TUNNELS permission is still declared")
+        } catch (expected: PackageManager.NameNotFoundException) {
+            // Not declared: as intended.
         }
     }
 

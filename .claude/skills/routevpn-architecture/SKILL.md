@@ -5,20 +5,32 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
 
 # RouteVPN architecture
 
-## Current state (inherited, keep working)
+## Current state
 
 - Modules: `:tunnel` (Android library, Java, engine — see `amneziawg-engine`) and `:ui` (app,
   Kotlin). `settings.gradle.kts` sets `compileSdk 36`, `minSdk 21`, NDK `26.1.10909125`.
-- UI: Activities/Fragments with **XML layouts + data binding** (`buildFeatures.dataBinding = true`),
-  Material Components 1.13 with `DynamicColors`. No Compose, no Hilt, no Navigation component.
-- "ViewModels" in `ui/.../viewmodel/` (`ConfigProxy`, `InterfaceProxy`, `PeerProxy`) are
-  data-binding `BaseObservable` proxies for the tunnel editor, not AndroidX `ViewModel`s.
+- Users only see the RouteVPN screens (launch, login, VPN home, account, devices, settings, log
+  viewer). The inherited WireGuard/AmneziaWG tunnel UI (`MainActivity`, tunnel list/detail/editor
+  fragments, `AddTunnelsSheet`, the `viewmodel/` editor proxies, the old preference-based
+  `SettingsActivity`, `TunnelImporter`, QR scanner, zip export, `AdminKnobs`, other languages) was
+  **removed by product decision**. Do not reintroduce it from upstream merges; new tunnel features
+  go through the RouteVPN screens.
+- UI: Activities/Fragments with **XML layouts and view binding** for the RouteVPN screens,
+  Material Components 1.13, one always-dark theme (`Theme.RouteVPN`; `Application` forces
+  `MODE_NIGHT_YES`, no `DynamicColors`). **Data binding + kapt stay enabled**
+  (`buildFeatures.dataBinding = true`): `TunnelManager` and `ObservableTunnel` extend
+  `androidx.databinding.BaseObservable` and use the generated `BR` class, and
+  `databinding/ObservableSortedKeyedArrayList` holds the tunnel list. No Compose, no Hilt, no
+  Navigation component.
 - State: `TunnelManager` (`BaseObservable`, coroutine API on `Dispatchers.Main.immediate`, IO
   work on `Dispatchers.IO`) + `ObservableTunnel`. Service locator via `Application.get*()`
-  (`getBackend()`, `getTunnelManager()`, `getPreferencesDataStore()`, `getCoroutineScope()`).
+  (`getBackend()` — always `GoBackend`, `getTunnelManager()`, `getPreferencesDataStore()`,
+  `getCoroutineScope()`).
 - Coroutines: `applicationScope` (`ui/.../util/Extensions.kt`) for work that outlives a screen.
-- Persistence: `FileConfigStore` (configs), DataStore `settings` via `UserKnobs`; managed config via
-  `AdminKnobs`.
+- Persistence: `FileConfigStore` (the "RouteVPN" tunnel config), DataStore `settings` via
+  `UserKnobs` (running set, last used tunnel; `restoreOnBoot` is upstream's, unused with GoBackend). No managed-configuration
+  restrictions. On start `vpn/LegacyTunnelCleanup` deletes every tunnel except the RouteVPN-owned
+  one (rule in plain Kotlin: `vpn/LegacyTunnels`).
 - Account layer (`org.amnezia.awg.account`): `AccountContainer` (manual DI, one per process,
   `Application.getAccount()`) → `AccountRepository` (plain Kotlin, every call of the contract) →
   Retrofit `RouteApi` + `SessionManager` (token interceptor/authenticator) + `DataStoreTokenStore`;
@@ -40,15 +52,18 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
   with `REASON_SESSION_EXPIRED` and leaves the tunnel alone. Screens extend `ui/RouteVpnActivity`
   (edge to edge, `applySystemBarInsets`), use `Theme.RouteVPN` and the `Widget.RouteVPN.*` /
   `TextAppearance.RouteVPN.*` styles, and open each other through `navigation/Navigation`.
-  `MainActivity` (classic tunnel list) stays for Settings > Advanced and for builds without an API.
+  `settings/RouteSettingsActivity` (opened from the account menu) holds "add Quick Settings tile"
+  (API 33+), the log viewer and the app/engine version. It has no restore-on-boot switch: with
+  GoBackend `UserKnobs.restoreOnBoot` has no effect (see `vpn-lifecycle`). A build without an API has no screens: `LaunchRouter`
+  returns `UNAVAILABLE` and the launch screen shows an error and closes.
 - Dependencies: `gradle/libs.versions.toml` only. kapt is used for data binding;
   kotlinx.serialization, OkHttp and Retrofit for the RouteVPN API.
 
 ## Rules for new work
 
-1. **Don't rewrite what works.** The tunnel list/editor/settings screens stay XML until there is a
-   product reason to migrate. New RouteVPN screens may use Compose (below); mixing is fine via
-   `ComposeView`.
+1. **Don't rewrite what works.** The RouteVPN screens stay XML until there is a product reason to
+   migrate. New screens may use Compose (below); mixing is fine via `ComposeView`. Do not remove
+   data binding while `TunnelManager`/`ObservableTunnel` use `BaseObservable`/`BR`.
 2. **Layering for new features** (account, subscription, servers):
 
    ```
@@ -70,9 +85,11 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
 5. **Server selection / AUTO:** model servers as data (id, country, endpoint, load/latency); AUTO
    is a client-side strategy (lowest latency / server recommendation from the API) that yields a
    `Config` for `TunnelManager`. Keep the strategy pure and testable.
-6. **Strings:** all user text in resources, no hard-coded UI strings. Upstream screens use
-   `res/values/strings.xml`; RouteVPN features use their own `values/strings_<feature>.xml` with a
-   Bengali `values-bn/strings_<feature>.xml` next to it.
+6. **Strings:** all user text in resources, no hard-coded UI strings. The app ships English
+   (`values/`) and Bengali (`values-bn/`) only (`localeFilters` in `ui/build.gradle.kts`); every
+   string needs both. Inherited core strings (errors, tile, log viewer) are in `strings.xml`;
+   RouteVPN features use their own `values/strings_<feature>.xml` with a Bengali
+   `values-bn/strings_<feature>.xml` next to it.
 7. **Lifecycle-aware collection:** `repeatOnLifecycle(STARTED)` in Views,
    `collectAsStateWithLifecycle()` in Compose.
 
@@ -86,8 +103,8 @@ Compose is **not set up yet**. Before adding it:
   product decision — ask, don't do it silently.
 - Kotlin 2.x: enable the `org.jetbrains.kotlin.plugin.compose` plugin (same version as Kotlin);
   add the BOM and libraries through `libs.versions.toml`.
-- Material 3 for new Compose screens; match the existing theme colours (`DynamicColors` + RouteVPN
-  brand in `docs/brand`) so XML and Compose screens look consistent.
+- Material 3 for new Compose screens; match the existing RouteVPN theme colours
+  (`colors_routevpn.xml`, brand in `docs/brand`) so XML and Compose screens look consistent.
 - State hoisting, stateless composables with previews, `Modifier` as the first optional param.
 - Accessibility: content descriptions on the connect button and country flags; touch targets
   ≥ 48 dp; the connect state must not rely on colour alone.
@@ -106,5 +123,6 @@ Compose is **not set up yet**. Before adding it:
 ## Before you finish
 
 - `./gradlew :tunnel:testDebugUnitTest :ui:testDebugUnitTest :ui:assembleDebug` passes.
-- No changes to `:tunnel` or upstream-headed files unless the task is engine work.
+- No changes to `:tunnel` or upstream-headed files unless the task is engine work (the removed
+  tunnel UI is the one exception: it stays removed).
 - New dependencies justified in the PR (size, licence, minSdk) and added via the version catalog.
