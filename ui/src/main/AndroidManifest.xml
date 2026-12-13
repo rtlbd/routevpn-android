@@ -18,6 +18,16 @@
         android:name="android.hardware.touchscreen"
         android:required="false" />
 
+    <!-- Split tunnelling (API 30+ package visibility): the apps with a launcher icon, which the
+         split-tunnelling screen lists and VpnService.Builder.addDisallowedApplication /
+         addAllowedApplication must be able to see. Deliberately not QUERY_ALL_PACKAGES. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".Application"
         android:allowBackup="false"
@@ -94,6 +104,16 @@
             android:parentActivityName=".accountui.AccountActivity"
             android:theme="@style/Theme.RouteVPN" />
 
+        <!-- Split tunnelling (which apps use the VPN), from Settings. Not exported: it changes the
+             tunnel config, so only RouteVPN's own screens may open it. -->
+        <activity
+            android:name=".splittunnel.SplitTunnelActivity"
+            android:exported="false"
+            android:label="@string/split_tunnel_title"
+            android:parentActivityName=".settings.RouteSettingsActivity"
+            android:theme="@style/Theme.RouteVPN"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
         <activity
             android:name=".activity.LogViewerActivity"
             android:exported="false"
@@ -117,6 +137,20 @@
             <intent-filter>
                 <action android:name="android.intent.action.ACTION_SHUTDOWN" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Split tunnelling: an uninstalled app leaves both app lists and the saved RouteVPN
+             config. PACKAGE_FULLY_REMOVED is exempt from the API 26 implicit-broadcast limits and
+             is a protected broadcast only the system sends; the system also delivers it to an
+             unexported receiver, so no other app can reach this one (exported="false"). -->
+        <receiver
+            android:name=".splittunnel.PackageRemovedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_FULLY_REMOVED" />
+
+                <data android:scheme="package" />
             </intent-filter>
         </receiver>
 

@@ -9,6 +9,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Split tunnelling (Settings → Split tunnelling, marked NEW): choose apps that bypass RouteVPN
+  ("Selected apps bypass VPN") or the only apps that use it ("Only selected apps use VPN"), with
+  search and an optional list of system apps. The choice is kept on the phone (also after
+  logging out) and applies about 1.5 seconds after the last change, or at once when you leave the
+  screen: if RouteVPN is connected it reconnects with the new list, otherwise the list applies at
+  the next connect. Apps that are uninstalled leave the list by themselves, and apps that are
+  uninstalled, archived or removed with their data kept leave the saved connection without a
+  reconnect, so the Quick Settings tile, Always-on VPN and the reconnect after a network change
+  keep working. RouteVPN itself is not offered (it keeps using the VPN when other apps bypass it).
+  With "Only selected apps use VPN" and no app picked, every app uses the VPN. Search ignores
+  Latin accents and finds Bengali letters however they are typed; search and "Show system apps" stay
+  above the list. The Settings row shows the state ("Off", "2 apps bypass VPN", …). In English
+  and Bengali.
 - Menu: a HELP section (FAQ, Support) and an ABOUT section (Privacy Policy, Terms of Service,
   About RouteVPN). The links open in the browser and come from the RouteVPN server; an entry
   without a link is hidden, and so is HELP when it has neither FAQ nor Support.
@@ -31,6 +44,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   in red), and the app version at the bottom. Log out and Delete account work as before.
 - Settings: the Quick Settings and logs rows have icons like the Menu, and the Quick Settings
   row has no chevron (it opens a system prompt, not another screen).
+- Settings: Split tunnelling is the first row. Menu rows can carry a small chip after the title
+  (used for "NEW"); with a large font the title wraps and the chip keeps its size.
+- The Quick Settings tile and the reconnect after a network change wait for a connect or a
+  split tunnelling change that is in progress instead of running the VPN engine at the same time,
+  and a tile tap is decided by what the tile showed when it was tapped.
+- The app asks Android to see the apps that have a launcher icon (a `<queries>` entry, no
+  `QUERY_ALL_PACKAGES`), so the split tunnelling list works on Android 11 and later.
 - Bengali: "Back" is read out the same way ("ফিরে যান") on every screen, and the Menu counts
   devices like the Devices screen.
 - The app no longer names its tunnel engine: key-length errors say "Keys must be 32 bytes", and

@@ -5,8 +5,11 @@ package org.amnezia.awg.vpn
 
 import android.util.Log
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.amnezia.awg.Application
 import org.amnezia.awg.account.store.TunnelOwnershipStore
 import org.amnezia.awg.backend.Tunnel
@@ -14,6 +17,9 @@ import org.amnezia.awg.config.Config
 import org.amnezia.awg.crypto.Key
 import org.amnezia.awg.model.ObservableTunnel
 import org.amnezia.awg.model.TunnelManager
+import org.amnezia.awg.splittunnel.SplitTunnelRules
+import org.amnezia.awg.splittunnel.TunnelApps
+import org.amnezia.awg.splittunnel.TunnelAppsUpdate
 
 /**
  * The one tunnel the RouteVPN screens manage, stored like any other tunnel (FileConfigStore) under
@@ -25,8 +31,13 @@ import org.amnezia.awg.model.TunnelManager
  * ([TunnelOwnershipStore]). A tunnel the user imported under that name is never adopted: like every
  * other old tunnel it is deleted ([LegacyTunnelCleanup] at start, or [save] if it is still there).
  *
- * [save] and [delete] hold [lock], which [LegacyTunnelCleanup] also holds while it deletes, so the
- * two never act on the same tunnel at once.
+ * [save], [setApps], [dropMissingApps], [up], [down], [toggle], [reconnect] and [delete] hold
+ * [lock], which [LegacyTunnelCleanup] also holds while it deletes, so none of them runs the engine
+ * while another one is halfway (`GoBackend.setState` is not synchronised: two transitions at once
+ * could leave the tunnel in the wrong state or leak an engine handle). The VPN screen, the Quick
+ * Settings tile ([toggle]), the network-change reconnect ([reconnect]), split tunnelling and
+ * sign-out all go through here. Only `TunnelManager.restoreState` (Always-on VPN, restore at
+ * process start) still calls the engine without [lock].
  *
  * Every state change goes through [TunnelManager] (vpn-lifecycle rules): it runs the engine on
  * Dispatchers.IO and records the running set and the last used tunnel. Call these from a
@@ -40,7 +51,7 @@ object RouteTunnel {
 
     private const val TAG = "AmneziaWG/RouteTunnel"
 
-    /** Serialises [save], [delete] and [LegacyTunnelCleanup]. Not reentrant. */
+    /** Serialises every engine call of the RouteVPN screens, tile and network reconnect (see above). Not reentrant. */
     internal val lock = Mutex()
 
     private val defaultManager: TunnelManager
@@ -86,15 +97,101 @@ object RouteTunnel {
         manager.create(NAME, config)
     }
 
+    /**
+     * Split tunnelling: rewrites the saved RouteVPN config so it carries [apps] (built from the
+     * saved config with [SplitTunnelRules.apply], on Dispatchers.IO) and stores it through
+     * [TunnelManager.setTunnelConfig]. If the tunnel is up, that reconnects it once with the new
+     * config (the engine brings it down and up, and back with the old config if the new one fails);
+     * if it is down, the config is only saved, for the next connect, the tile and Always-on.
+     *
+     * Returns what happened; throws if the config cannot be read or the reconnect failed (then
+     * the old config stays saved; map the error with `ErrorMessages`).
+     */
+    suspend fun setApps(
+        apps: TunnelApps,
+        manager: TunnelManager = defaultManager,
+        ownership: TunnelOwnershipStore = defaultOwnership,
+    ): TunnelAppsUpdate = lock.withLock {
+        val tunnel = find(manager, ownership) ?: return@withLock TunnelAppsUpdate.NO_TUNNEL
+        val current = tunnel.getConfigAsync()
+        if (SplitTunnelRules.appsOf(current) == apps) return@withLock TunnelAppsUpdate.UNCHANGED
+        val updated = withContext(Dispatchers.IO) { SplitTunnelRules.apply(current, apps) }
+        val wasUp = tunnel.state == Tunnel.State.UP
+        manager.setTunnelConfig(tunnel, updated)
+        if (wasUp) TunnelAppsUpdate.RECONNECTED else TunnelAppsUpdate.SAVED
+    }
+
+    /**
+     * Split tunnelling, after an app was removed (uninstalled, archived, or uninstalled with its
+     * data kept): if the saved config names an app [isInstalled] says is gone, the config is read
+     * again through the app's config store (`InstalledAppsConfigStore`), which leaves such apps out
+     * and writes that back. The tile, Always-on VPN and the network-change reconnect then bring the
+     * tunnel up without them.
+     *
+     * Never calls the engine: a running tunnel keeps running as it is (a removed app cannot send
+     * traffic), so a removal never causes a reconnect, or a failed one nobody sees. Returns true if
+     * the config was read again; throws if it cannot be read.
+     */
+    suspend fun dropMissingApps(
+        isInstalled: (String) -> Boolean,
+        manager: TunnelManager = defaultManager,
+        ownership: TunnelOwnershipStore = defaultOwnership,
+    ): Boolean = lock.withLock {
+        val tunnel = find(manager, ownership) ?: return@withLock false
+        val listed = when (val apps = SplitTunnelRules.appsOf(tunnel.getConfigAsync())) {
+            TunnelApps.All -> return@withLock false
+            is TunnelApps.Excluded -> apps.packages
+            is TunnelApps.Included -> apps.packages
+        }
+        val missing = withContext(Dispatchers.IO) {
+            listed.any { name ->
+                try {
+                    !isInstalled(name)
+                } catch (e: Exception) {
+                    true
+                }
+            }
+        }
+        if (!missing) return@withLock false
+        manager.getTunnelConfig(tunnel)
+        true
+    }
+
     /** Brings the tunnel up. Throws `BackendException` (map it with `ErrorMessages`). */
     suspend fun up(tunnel: ObservableTunnel, manager: TunnelManager = defaultManager): Tunnel.State =
-        manager.setTunnelState(tunnel, Tunnel.State.UP)
+        lock.withLock { manager.setTunnelState(tunnel, Tunnel.State.UP) }
+
+    /**
+     * The Quick Settings tile (and `TunnelToggleActivity` after VPN consent): turns [tunnel] off if
+     * it is up, otherwise on, under [lock]. The direction comes from the state the tile showed when
+     * it was tapped, not from the engine after waiting for the lock, so a tap during a
+     * split-tunnelling reconnect still means "off". Throws like [TunnelManager.setTunnelState].
+     */
+    suspend fun toggle(tunnel: ObservableTunnel): Tunnel.State {
+        val target = if (tunnel.state == Tunnel.State.UP) Tunnel.State.DOWN else Tunnel.State.UP
+        return lock.withLock { tunnel.setStateAsync(target) }
+    }
+
+    /**
+     * The network-change reconnect (`Application.onNetworkChange`): brings [tunnel] down and,
+     * [pauseMillis] later, up again, under [lock]. Does nothing if it is no longer up once the lock
+     * is held (the user disconnected meanwhile). Throws like [TunnelManager.setTunnelState].
+     */
+    suspend fun reconnect(tunnel: ObservableTunnel, pauseMillis: Long): Unit = lock.withLock {
+        if (tunnel.state != Tunnel.State.UP) return@withLock
+        tunnel.setStateAsync(Tunnel.State.DOWN)
+        delay(pauseMillis)
+        tunnel.setStateAsync(Tunnel.State.UP)
+    }
 
     /** Brings the RouteVPN tunnel down if it is up. Returns false if that failed (logged). */
     suspend fun down(
         manager: TunnelManager = defaultManager,
         ownership: TunnelOwnershipStore = defaultOwnership,
-    ): Boolean {
+    ): Boolean = lock.withLock { downLocked(manager, ownership) }
+
+    /** [down] for callers that already hold [lock]. */
+    private suspend fun downLocked(manager: TunnelManager, ownership: TunnelOwnershipStore): Boolean {
         return try {
             val tunnel = find(manager, ownership) ?: return true
             if (tunnel.state != Tunnel.State.UP) return true
@@ -119,7 +216,7 @@ object RouteTunnel {
         manager: TunnelManager = defaultManager,
         ownership: TunnelOwnershipStore = defaultOwnership,
     ): Unit = lock.withLock {
-        down(manager, ownership)
+        downLocked(manager, ownership)
         var ownedLeft = false
         try {
             find(manager, ownership)?.let { tunnel ->

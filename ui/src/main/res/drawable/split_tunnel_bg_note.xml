@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Split tunnelling: Always-on lockdown note (raised surface, no border, 12 dp corners). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/routevpn_surface_raised" />
+    <corners android:radius="@dimen/routevpn_corner_field" />
+</shape>

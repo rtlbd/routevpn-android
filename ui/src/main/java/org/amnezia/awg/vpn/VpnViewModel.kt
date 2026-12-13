@@ -32,6 +32,7 @@ class VpnViewModel : ViewModel() {
         memory = VpnSessionMemory.process,
         now = SystemClock::elapsedRealtime,
         appInfo = account.appInfoRepository.appInfo,
+        splitTunnel = account.splitTunnel.source,
     )
 
     val state: StateFlow<VpnUiState> = controller.state

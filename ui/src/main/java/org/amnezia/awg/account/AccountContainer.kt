@@ -11,6 +11,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
+import org.amnezia.awg.Application
 import org.amnezia.awg.BuildConfig
 import org.amnezia.awg.account.api.ApiClientFactory
 import org.amnezia.awg.account.api.ApiConfig
@@ -28,6 +29,7 @@ import org.amnezia.awg.account.store.TunnelOwnershipStore
 import org.amnezia.awg.account.store.UnencryptedSecretBox
 import org.amnezia.awg.appinfo.AppInfoRepository
 import org.amnezia.awg.appinfo.AppInfoStore
+import org.amnezia.awg.splittunnel.SplitTunnelContainer
 import java.util.Locale
 
 /**
@@ -70,6 +72,15 @@ class AccountContainer private constructor(context: Context) {
 
     /** The last links and about texts from `GET /app/config` (kept across sign-out). */
     val appInfoStore: AppInfoStore by lazy { AppInfoStore(appInfoDataStore, log = ::warn) }
+
+    /**
+     * Split tunnelling (which apps use the VPN): store, connect source, applier and removed-app
+     * handling. Its setting lives in the app's `settings` DataStore, not the account one, so
+     * sign-out keeps it. Usable in every build (no API involved).
+     */
+    val splitTunnel: SplitTunnelContainer by lazy {
+        SplitTunnelContainer(appContext, Application.getPreferencesDataStore(), Application.getCoroutineScope())
+    }
 
     /**
      * The only path to `GET /app/config`: version checks and links (see [AppInfoRepository]).

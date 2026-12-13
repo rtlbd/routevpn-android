@@ -47,7 +47,14 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
   in `vpn/` (`VpnActivity` → `VpnViewModel` → `VpnController` through the ports in `VpnPorts`;
   `RouteTunnel` = the single "RouteVPN" tunnel through `TunnelManager` (owned per `TunnelOwnershipStore`), `RouteConfig` adds the
   device private key to the server config), account and devices in `accountui/`
-  (`SignOutUseCase`/`DeleteAccountUseCase`, wired by `RouteSignOutSteps`). The pattern: logic in a
+  (`SignOutUseCase`/`DeleteAccountUseCase`, wired by `RouteSignOutSteps`), split tunnelling in
+  `splittunnel/` (`SplitTunnelContainer` via `Application.getAccount().splitTunnel`: store, rules,
+  applier, removed-app handling; screen `SplitTunnelActivity` → `SplitTunnelViewModel` →
+  `SplitTunnelScreenController` + `SplitTunnelScreen`, app list from `AppCatalog`, a
+  `RecyclerView`/`ListAdapter` with icons loaded off the main thread into a small `LruCache`
+  that the ViewModel keeps across rotations; changes are written and applied by the applier in
+  the application scope, not in `viewModelScope`;
+  RecyclerView comes with Material, as in the log viewer, with no catalog entry of its own). The pattern: logic in a
   plain-Kotlin class behind small interfaces (JVM-tested with fakes and `MockBackendInterceptor`),
   a thin ViewModel that wires it to `Application.getAccount()`, an Activity/Fragment that renders.
   Each screen's ViewModel reacts to `SessionState.SignedOut` it did not cause by opening login
@@ -63,8 +70,10 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
   lists, URLs and copyright lines as they are). Users never see the engine name: no string resource names AmneziaWG
   (`NoEngineNameInUiTextTest`; the licences file is the one exception) and the log viewer shows
   `AmneziaWG/` tags as `RouteVPN/` (`util/LogTags`); code log tags stay `AmneziaWG/<Class>`.
-  `settings/RouteSettingsActivity` (opened from the menu, `menu_row` rows) holds "add Quick
-  Settings tile" (API 33+, no end icon: it opens a system prompt) and the log viewer; no version (the menu shows the app version) and no engine
+  `settings/RouteSettingsActivity` (opened from the menu, `menu_row` rows) holds "Split
+  tunnelling" (first row, "NEW" chip via `setUp(badge = …)`, summary from
+  `splitTunnel.summary`), "add Quick Settings tile" (API 33+, no end icon: it opens a system
+  prompt) and the log viewer; no version (the menu shows the app version) and no engine
   version. It has no restore-on-boot switch: with
   GoBackend `UserKnobs.restoreOnBoot` has no effect (see `vpn-lifecycle`). A build without an API has no screens: `LaunchRouter`
   returns `UNAVAILABLE` and the launch screen shows an error and closes.

@@ -25,6 +25,7 @@ import org.amnezia.awg.account.session.SessionState
 import org.amnezia.awg.appinfo.AppInfo
 import org.amnezia.awg.config.Config
 import org.amnezia.awg.crypto.KeyPair
+import org.amnezia.awg.splittunnel.TunnelApps
 
 /** Server config as the Core sends it (`config.text`): no PrivateKey. Documentation addresses, throw-away key. */
 val SERVER_CONFIG = """
@@ -152,6 +153,10 @@ class Harness(scope: CoroutineScope) {
     var keys = DeviceKeySource { keyPair }
     var appInfo: Flow<AppInfo> = emptyFlow()
 
+    /** Split tunnelling as the controller reads it at each connect; counts the reads. */
+    var tunnelApps: suspend () -> TunnelApps = { TunnelApps.All }
+    var tunnelAppsReads = 0
+
     val controller by lazy {
         VpnController(
             account = account,
@@ -163,6 +168,10 @@ class Harness(scope: CoroutineScope) {
             memory = memory,
             now = { clock },
             appInfo = appInfo,
+            splitTunnel = SplitTunnelSource {
+                tunnelAppsReads++
+                tunnelApps()
+            },
         ).also { controller -> scope.launch { controller.effects.collect { effects += it } } }
     }
 

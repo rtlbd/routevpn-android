@@ -77,6 +77,65 @@
         <item name="android:background">@color/routevpn_surface_border</item>
     </style>
 
+    <!-- Switches (split tunnelling): 52 x 32 dp Material 3 switch, blue track when on; grey
+         outline and thumb when off. The row around them handles the click. -->
+    <style name="Widget.RouteVPN.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="materialThemeOverlay">@style/ThemeOverlay.RouteVPN.Switch</item>
+    </style>
+
+    <style name="ThemeOverlay.RouteVPN.Switch" parent="">
+        <item name="colorOutline">@color/routevpn_switch_off</item>
+    </style>
+
+    <!-- Split tunnelling: one mode (radio ring + title + caption); the chosen one is selected. -->
+    <style name="Widget.RouteVPN.SplitModeRow" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">top</item>
+        <item name="android:paddingStart">@dimen/routevpn_gap</item>
+        <item name="android:paddingTop">14dp</item>
+        <item name="android:paddingEnd">@dimen/routevpn_gap</item>
+        <item name="android:paddingBottom">14dp</item>
+        <item name="android:background">@drawable/split_tunnel_bg_mode</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <!-- Split tunnelling: a note with an icon (include-mode warning, Always-on lockdown). -->
+    <style name="Widget.RouteVPN.SplitNote" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">@dimen/routevpn_gap</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">top</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:paddingBottom">12dp</item>
+    </style>
+
+    <style name="Widget.RouteVPN.SplitNoteText" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginStart">12dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:lineSpacingMultiplier">1.2</item>
+    </style>
+
+    <!-- Split tunnelling: an app group's label ("Selected · 2", "All apps"). -->
+    <style name="Widget.RouteVPN.GroupLabel" parent="">
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingEnd">4dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/routevpn_text_label</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.02</item>
+        <item name="android:accessibilityHeading" tools:targetApi="p">true</item>
+    </style>
+
     <!-- Text fields -->
 
     <!-- Default TextInputLayout in Theme.RouteVPN: filled dark box with a thin outline. -->

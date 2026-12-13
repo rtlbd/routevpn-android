@@ -12,4 +12,7 @@
     <dimen name="routevpn_logo_large">84dp</dimen>
     <dimen name="routevpn_logo_small">30dp</dimen>
     <dimen name="routevpn_launch_logo">96dp</dimen>
+    <!-- Split tunnelling: app icons in the list, gap between the snackbar's check mark and text. -->
+    <dimen name="split_tunnel_app_icon">40dp</dimen>
+    <dimen name="split_tunnel_snackbar_icon_gap">12dp</dimen>
 </resources>

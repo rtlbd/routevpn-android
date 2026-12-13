@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Split tunnelling: shown in an app row until the app's icon is loaded (40 dp tile). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/routevpn_chip" />
+    <corners android:radius="@dimen/routevpn_corner_field" />
+    <size
+        android:width="40dp"
+        android:height="40dp" />
+</shape>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Split tunnelling: a line instead of apps ("No app matches your search.") or a loading spinner. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingTop="@dimen/routevpn_gap"
+    android:paddingBottom="@dimen/routevpn_gap">
+
+    <TextView
+        android:id="@+id/split_message"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:accessibilityLiveRegion="polite"
+        android:gravity="center"
+        android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+        tools:text="@string/split_tunnel_no_results" />
+
+    <com.google.android.material.progressindicator.CircularProgressIndicator
+        android:id="@+id/split_progress"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:contentDescription="@string/routevpn_loading"
+        android:indeterminate="true"
+        android:visibility="gone" />
+</FrameLayout>

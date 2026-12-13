@@ -21,10 +21,12 @@ import org.amnezia.awg.backend.Backend
 import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.configStore.FileConfigStore
 import org.amnezia.awg.model.TunnelManager
+import org.amnezia.awg.splittunnel.InstalledAppsConfigStore
 import org.amnezia.awg.util.NetworkState
 import org.amnezia.awg.util.NetworkType
 import org.amnezia.awg.util.applicationScope
 import org.amnezia.awg.vpn.LegacyTunnelCleanup
+import org.amnezia.awg.vpn.RouteTunnel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +73,8 @@ class Application : android.app.Application() {
         preferencesDataStore = PreferenceDataStoreFactory.create { applicationContext.preferencesDataStoreFile("settings") }
         // The RouteVPN screens are always dark (Theme.RouteVPN); night resources match them.
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
-        tunnelManager = TunnelManager(FileConfigStore(applicationContext))
+        // Saved configs never name an uninstalled app (split tunnelling), so a restore cannot fail on one.
+        tunnelManager = TunnelManager(InstalledAppsConfigStore.forApp(applicationContext, FileConfigStore(applicationContext)))
         tunnelManager.onCreate()
         // Tunnels from the removed classic screens (QR/file imports) are deleted once loaded;
         // only the RouteVPN-owned "RouteVPN" tunnel stays.
@@ -132,12 +135,10 @@ class Application : android.app.Application() {
 
                 for (tunnel in activeTunnels) {
                     try {
-                        Log.d(TAG, "Disconnecting tunnel: ${tunnel.name}")
-                        // Toggle tunnel off and on to reconnect
-                        tunnel.setStateAsync(org.amnezia.awg.backend.Tunnel.State.DOWN)
-                        kotlinx.coroutines.delay(500) // Small delay for cleanup
                         Log.d(TAG, "Reconnecting tunnel: ${tunnel.name}")
-                        tunnel.setStateAsync(org.amnezia.awg.backend.Tunnel.State.UP)
+                        // Toggle tunnel off and on (500 ms apart) to reconnect; RouteVPN: under
+                        // RouteTunnel.lock, never at the same time as a connect or a split-tunnelling apply.
+                        RouteTunnel.reconnect(tunnel, 500)
                         Log.i(TAG, "Successfully reconnected tunnel: ${tunnel.name}")
                     } catch (e: Exception) {
                         Log.e(TAG, "Failed to reconnect tunnel ${tunnel.name}", e)

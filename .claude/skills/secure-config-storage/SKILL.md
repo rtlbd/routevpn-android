@@ -18,7 +18,7 @@ and to this codebase.
 | Server endpoints | Same | Server blocking |
 | Account access/refresh tokens, prepaid card numbers | `account/session/SessionManager` keeps the access token in memory only; the refresh token and user are sealed by `account/store/KeystoreSecretBox` (AES-GCM, API 23+; `UnencryptedSecretBox` on API 21–22) in the DataStore `account`. Card numbers are sent once at sign-in and never stored | Account takeover, subscription abuse |
 | RouteVPN device WireGuard key pair | `account/store/DeviceKeyStore`: created on the phone, private key sealed by the same `SecretBox` in the DataStore `account`; only the public key is sent (`POST /vpn/config`). The "RouteVPN" tunnel config (with that private key) is stored by `FileConfigStore` like any tunnel | Impersonate the device on the VPN server |
-| Settings (`UserKnobs`) | DataStore `settings` (`preferencesDataStoreFile("settings")`) | Low; never put secrets here |
+| Settings (`UserKnobs`, `QuickTileState`, split tunnelling) | DataStore `settings` (`preferencesDataStoreFile("settings")`); split tunnelling keeps on/off, mode and two package lists under `routevpn_split_tunnel_*` (`splittunnel/SplitTunnelStore`), kept after sign-out | Low (package names say which apps are installed: never logged, only counts); never put secrets here |
 | App links and "about" texts (`appinfo/AppInfo`: renew, support, FAQ, privacy, terms, website, taglines, company) | DataStore `app_info` (own file, kept after sign-out), from the public `GET /app/config` | Public values, but treated as untrusted input: re-validated on every read, never logged (`AppInfo.toString` names fields only) |
 
 ## Rules
@@ -59,14 +59,26 @@ and to this codebase.
    - `GoBackend$VpnService` (from `:tunnel`): guarded by `BIND_VPN_SERVICE`.
    Everything else is `exported="false"`: the RouteVPN screens (including the menu
    `AccountActivity`, `about/AboutActivity` and `about/LicencesActivity`), `RouteSettingsActivity`,
-   `TunnelToggleActivity`, `LogViewerActivity` and its FileProvider (grant-uri only). There is
+   `splittunnel/SplitTunnelActivity`, `TunnelToggleActivity`, `LogViewerActivity` and its
+   FileProvider (grant-uri only), and `splittunnel/PackageRemovedReceiver`
+   (`PACKAGE_FULLY_REMOVED`, a protected broadcast only the system sends; the system delivers it
+   to unexported receivers, so no other app can reach it; it only removes the package from the
+   split-tunnelling lists and from the saved RouteVPN config, without an engine call, so it never
+   starts, stops or reconnects the tunnel). The same class is also registered at run time for
+   `PACKAGE_REMOVED` (archived and keep-data removals) with `ContextCompat.registerReceiver(...,
+   RECEIVER_NOT_EXPORTED)`; below API 33 that is guarded by the app's signature-level
+   `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (merged from androidx.core), and the system, which
+   sends the broadcast, still reaches it. Runtime receivers count as components here too: register
+   them not exported. There is
    **no** remote-control receiver (`TunnelManager$IntentReceiver`, `SET_TUNNEL_UP/DOWN`) and no
    `CONTROL_TUNNELS` permission any more. New components default to `exported="false"`; a new
    exported one, or one that changes tunnel state from outside the app, needs a security review.
 7. **Permissions:** `INTERNET`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`,
    `SYSTEM_ALERT_WINDOW` (API 34+, tile fallback), `WRITE_EXTERNAL_STORAGE` (API ≤ 28, log
    export). No `CAMERA` (the QR scanner is gone). No managed-configuration restrictions
-   (`AdminKnobs`/`app_restrictions.xml` were removed with config export).
+   (`AdminKnobs`/`app_restrictions.xml` were removed with config export). No
+   `QUERY_ALL_PACKAGES`: split tunnelling sees other apps through a `<queries>` entry for
+   `MAIN`/`LAUNCHER` intents only.
 
 ## Android Keystore pattern (for tokens or config encryption)
 
