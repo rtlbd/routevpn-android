@@ -32,7 +32,8 @@ release, infrastructure or testing work. Status as of the removal of the inherit
 - [x] Quick Settings tile (tap toggles RouteVPN; long press opens the app); "Add tile" in Settings on Android 13+.
 - [x] Android Always-on VPN support; the tunnel is restored after a reboot or process restart.
 - [x] Reconnects when the network changes (Wi-Fi ↔ mobile data).
-- [x] Settings screen: Quick Settings tile, view/share logs (the app version is at the bottom of the menu; no engine version).
+- [x] Settings screen: split tunnelling, Quick Settings tile, view/share logs (the app version is at the bottom of the menu; no engine version).
+- [x] Split tunnelling (per-app): selected apps bypass the VPN, or only selected apps use it; search, system apps on request, applied about 1.5 s after a change (reconnects when connected), uninstalled apps removed from the list, kept after logging out.
 - [x] English and Bengali.
 
 ### Menu, help and about
@@ -68,6 +69,10 @@ release, infrastructure or testing work. Status as of the removal of the inherit
 | 2.13 | **Fill in the links on the Core** | Ops (admin) | FAQ, Support, Privacy Policy, Terms of Service, Website, Renew and the taglines come from the admin area (`/admin/app-info`). Until they are set, the app hides those entries (HELP disappears). Set them before the release. |
 | 2.14 | **Keep the licences file current** | App | `ThirdPartyLicencesTest` checks the direct catalog libraries and `go.mod` modules; a new transitive library (see `:ui:writeReleaseDependencies`) must be added by hand, with its copyright line from its own licence file. |
 | 2.15 | **Screenshots of the new menu and About** | App | Not captured yet: run the emulator workflow (or a device) and attach Menu (with and without links), About and licences in English and Bengali to the PR. |
+| 2.16 | **Split tunnelling on devices** | App + Ops | JVM tests and the smoke test only open the screen. On real phones (API 21, 29, 34, 36): exclude mode (a bypassed browser shows the phone's own IP), include mode, a change while connected (one reconnect), uninstalling a chosen app while connected (no reconnect; the next connect still works), and Always-on + lockdown (bypassed apps get no internet, as the screen says). Also: the search field and its results stay visible with the keyboard open on a small phone (360 × 800 dp) in both languages; the first chosen app shows "Selected · 1" at the top; no blink and TalkBack keeps its focus when a row is toggled; the Settings chip at font scale 1.3; how many apps "Show system apps" adds on Android 11+ (the caption says Android shows only some; hide the switch there if it adds nothing). Attach screenshots of the screen and the Settings row in English and Bengali. |
+| 2.17 | **Split tunnelling edge cases** | App | (a) Removed apps: a full uninstall leaves the lists and the saved config (`PackageRemovedReceiver` in the manifest); an archived app (Android 15) or `uninstall -k` leaves only the saved config (the same receiver registered while RouteVPN runs); one removed while RouteVPN was force-stopped is filtered when the config is loaded (`InstalledAppsConfigStore`, written back) and cleaned up at the next start (`SplitTunnelMaintenance.cleanUp`). None of them reconnects. JVM-tested only; check on a device, including the tile and a Wi-Fi ↔ mobile switch right after an archive. (b) The tile, the network-change reconnect and every RouteVPN screen now hold `RouteTunnel.lock` around engine calls; `TunnelManager.restoreState` (Always-on, restore at process start) still does not, so a split-tunnelling reconnect and an Always-on restart at the same moment can run two engine transitions at once (`GoBackend.setState` is not synchronised: wrong end state or a leaked handle). Needs engine/`TunnelManager` work. (c) In "Only selected apps use VPN" mode the app's own API calls go outside the VPN; decide whether RouteVPN should always be added to the included list. (d) After a reconnect for a user change fails, GoBackend rolls back to the config it was running, which can still name an app removed while connected (engine behaviour). (e) An app that comes back (unarchived, reinstalled with kept data, storage mounted again) is put back by the runtime receiver (`PACKAGE_ADDED`, `EXTERNAL_APPLICATIONS_AVAILABLE` → `SplitTunnelMaintenance.onPackagesAvailable` → one apply, a reconnect only if the saved config had left it out); check on a device that unarchiving sends `PACKAGE_ADDED` to a not-exported runtime receiver. |
+| 2.18 | **Remove the NEW chip** | App | The Settings row's "NEW" chip (`split_tunnel_new_badge`) should go after one or two releases (or once the user has opened the screen). |
+| 2.19 | **Bengali review of split tunnelling** | App | `values-bn/strings_split_tunnel.xml` follows the design's Bengali texts; the plurals and the messages after a change were written for this feature and need a native speaker's read. Two texts differ from the mock-up on purpose, for the designer's OK: the master switch says "স্প্লিট টানেলিং ব্যবহার করুন" (the mock-up's "…চালু" read as "on" while the switch was off) and "reconnected" uses কানেক্ট like the rest of the app (mock-up: সংযুক্ত). New texts without a mock-up: the short failure toast and the "Android shows only some system apps" caption. Also for the designer: search and "Show system apps" now stay pinned above the list (the mock-up scrolls them away), so they stay usable with the keyboard open. |
 
 ---
 
@@ -76,7 +81,7 @@ release, infrastructure or testing work. Status as of the removal of the inherit
 ### 🔴 Must have (every major VPN app has these)
 - [ ] **Kill switch, made visible** (App): Android implements it as Always-on + "Block connections without VPN". Add a screen that explains it, opens the system VPN settings, and shows whether it is on. Detect lockdown and explain why the internet stops when the VPN is off.
 - [ ] **Persistent notification** (App): status, server, connected time and a Disconnect action while connected. Also lowers the chance that the system kills the VPN process.
-- [ ] **Split tunnelling (per-app)** (App): choose apps that bypass the VPN (banking, local apps) or apps that only use it. The engine already supports `IncludedApplications`/`ExcludedApplications`; only a RouteVPN screen and storage are missing.
+- [x] **Split tunnelling (per-app)** (App): choose apps that bypass the VPN (banking, local apps) or apps that only use it. Done (see section 1); follow-ups in 2.16–2.19.
 - [ ] **Connection health and failover** (App + Backend): detect "connected but no handshake/traffic" and reconnect, or move to another server in the same region; show "reconnecting".
 - [ ] **Leak protection checks** (App + Ops): IPv6 routes when the server has no IPv6, DNS only through the tunnel, verified on real servers.
 
@@ -105,7 +110,7 @@ release, infrastructure or testing work. Status as of the removal of the inherit
 ## 4. Recommended order
 
 1. **Before Play Store**: 2.1 pins, 2.2 signing key, 2.4 real-server tests, 2.7 upgrade test, 2.5 login messages, 2.8 Bengali review, 2.12 GPL source, 2.13 links on the Core.
-2. **First feature release**: kill switch screen, persistent notification, split tunnelling.
+2. **First feature release**: kill switch screen, persistent notification, split tunnelling device checks (2.16–2.19).
 3. **Reliability**: connection health/failover, leak checks, traffic statistics, 2.3 device-bound tokens.
 4. **Growth**: in-app payment and expiry reminders, better server list, auto-connect rules, onboarding/help.
 5. **Backend-heavy**: DNS filtering, censorship-resistant transports, multi-hop, dedicated IP.

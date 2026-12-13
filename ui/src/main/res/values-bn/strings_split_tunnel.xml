@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="split_tunnel_title">স্প্লিট টানেলিং</string>
+
+    <string name="split_tunnel_new_badge">নতুন</string>
+    <string name="split_tunnel_summary_off">বন্ধ</string>
+    <string name="split_tunnel_summary_none">চালু, কোনো অ্যাপ বাছাই করা হয়নি</string>
+    <plurals name="split_tunnel_summary_bypass">
+        <item quantity="one">%d-টি অ্যাপ VPN ছাড়া চলে</item>
+        <item quantity="other">%d-টি অ্যাপ VPN ছাড়া চলে</item>
+    </plurals>
+    <plurals name="split_tunnel_summary_only">
+        <item quantity="one">শুধু %d-টি অ্যাপ VPN দিয়ে চলে</item>
+        <item quantity="other">শুধু %d-টি অ্যাপ VPN দিয়ে চলে</item>
+    </plurals>
+
+    <string name="split_tunnel_master">স্প্লিট টানেলিং ব্যবহার করুন</string>
+    <string name="split_tunnel_master_on">কোন অ্যাপ RouteVPN দিয়ে চলবে তা বেছে নিন।</string>
+    <string name="split_tunnel_master_off">বন্ধ: সব অ্যাপ RouteVPN দিয়ে চলে।</string>
+
+    <string name="split_tunnel_mode_label">মোড</string>
+    <string name="split_tunnel_mode_exclude_title">বাছাই করা অ্যাপ VPN ছাড়া চলবে</string>
+    <string name="split_tunnel_mode_exclude_caption">এগুলো সাধারণ ইন্টারনেট ব্যবহার করবে। বাকি সব সুরক্ষিত থাকবে।</string>
+    <string name="split_tunnel_mode_include_title">শুধু বাছাই করা অ্যাপ VPN দিয়ে চলবে</string>
+    <string name="split_tunnel_mode_include_caption">বাকি অ্যাপ সাধারণ ইন্টারনেট ব্যবহার করবে।</string>
+
+    <string name="split_tunnel_include_empty">অন্তত একটি অ্যাপ বাছুন। ততক্ষণ সব অ্যাপ RouteVPN দিয়ে চলবে।</string>
+    <string name="split_tunnel_lockdown">Always-on VPN-এ “VPN ছাড়া সংযোগ ব্লক করুন” চালু থাকলে VPN-এর বাইরের অ্যাপ ইন্টারনেট পাবে না।</string>
+
+    <string name="split_tunnel_search">অ্যাপ খুঁজুন</string>
+    <string name="split_tunnel_show_system">সিস্টেম অ্যাপ দেখান</string>
+    <string name="split_tunnel_show_system_limited">Android RouteVPN-কে শুধু কিছু সিস্টেম অ্যাপ দেখতে দেয়।</string>
+    <string name="split_tunnel_system_tag">সিস্টেম অ্যাপ</string>
+
+    <string name="split_tunnel_group_selected">বাছাই করা · %1$d</string>
+    <string name="split_tunnel_group_all">সব অ্যাপ</string>
+    <string name="split_tunnel_group_results">ফলাফল · %1$d</string>
+    <string name="split_tunnel_no_results">এই নামে কোনো অ্যাপ পাওয়া যায়নি।</string>
+    <string name="split_tunnel_no_apps">দেখানোর মতো কোনো অ্যাপ নেই।</string>
+
+    <string name="split_tunnel_applied_reconnected">সেভ হয়েছে। নতুন তালিকা নিয়ে RouteVPN আবার কানেক্ট হয়েছে।</string>
+    <string name="split_tunnel_applied_saved">সেভ হয়েছে। পরের বার কানেক্ট করলে নতুন তালিকা কাজ করবে।</string>
+    <string name="split_tunnel_apply_failed">সেভ হয়েছে, কিন্তু RouteVPN নতুন তালিকা চালু করতে পারেনি: %1$s</string>
+    <string name="split_tunnel_apply_failed_short">সেভ হয়েছে, কিন্তু চালু করা যায়নি। আবার চেষ্টা করতে স্প্লিট টানেলিং খুলুন।</string>
+    <string name="split_tunnel_save_failed">পরিবর্তনটি সেভ করা যায়নি। আবার চেষ্টা করুন।</string>
+</resources>

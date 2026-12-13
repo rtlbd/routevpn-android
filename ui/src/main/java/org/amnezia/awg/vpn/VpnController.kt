@@ -29,6 +29,7 @@ import org.amnezia.awg.appinfo.AppInfo
 import org.amnezia.awg.config.BadConfigException
 import org.amnezia.awg.config.Config
 import org.amnezia.awg.crypto.Key
+import org.amnezia.awg.splittunnel.TunnelApps
 import java.io.IOException
 
 /**
@@ -53,8 +54,8 @@ class VpnSessionMemory {
  *
  * Connect flow: the account layer registers the phone if needed and asks the Core for a
  * connection in the selected location (`POST /vpn/connect`, then `GET /vpn/connections/{id}`
- * until the server confirmed it) -> the phone's own private key is added and the text parsed by
- * the engine's parser ([RouteConfig]) ->
+ * until the server confirmed it) -> the phone's own private key and the split-tunnelling apps
+ * ([SplitTunnelSource]) are added and the text parsed by the engine's parser ([RouteConfig]) ->
  * the single "RouteVPN" tunnel is created or updated -> brought up. VPN consent is asked by the
  * screen before [connect]. Saving and starting the tunnel are not cancellable halfway, so the
  * engine and `TunnelManager` never disagree; Cancel waits for them and then brings the tunnel down.
@@ -65,6 +66,9 @@ class VpnSessionMemory {
  * @param now monotonic clock for [VpnUiState.connectedSince] (SystemClock.elapsedRealtime on Android).
  * @param appInfo the stored links and texts (`AppInfoRepository.appInfo`), shown as
  *   [VpnUiState.appInfo] (the Renew link). The version check refreshes them.
+ * @param splitTunnel which apps use the tunnel, read at every connect (after the Core answered,
+ *   just before the config is built) and passed to [buildConfig]. If it cannot be read, every app
+ *   uses the VPN: split tunnelling never makes a connect fail.
  */
 class VpnController(
     private val account: VpnAccountSource,
@@ -75,8 +79,9 @@ class VpnController(
     private val versionCode: Int,
     private val memory: VpnSessionMemory = VpnSessionMemory(),
     private val now: () -> Long = System::currentTimeMillis,
-    private val buildConfig: (String, Key) -> Config = RouteConfig::build,
+    private val buildConfig: (String, Key, TunnelApps) -> Config = RouteConfig::build,
     private val appInfo: Flow<AppInfo> = emptyFlow(),
+    private val splitTunnel: SplitTunnelSource = SplitTunnelSource.ALL_APPS,
 ) {
     private val _state = MutableStateFlow(
         VpnUiState(server = memory.server, connectedSince = memory.connectedSince),
@@ -264,8 +269,9 @@ class VpnController(
                 is ApiResult.Success -> {
                     // The key the phone was registered with (the account layer may have just made it).
                     val pair = keys.getOrCreate()
+                    val apps = tunnelApps()
                     val config = try {
-                        buildConfig(result.value.config, pair.privateKey)
+                        buildConfig(result.value.config, pair.privateKey, apps)
                     } catch (e: BadConfigException) {
                         notice(VpnNotice.BadServerConfig)
                         return
@@ -350,6 +356,15 @@ class VpnController(
         } catch (e: Exception) {
             false
         }
+    }
+
+    /** The split-tunnelling apps for this connect; every app if the setting cannot be read. */
+    private suspend fun tunnelApps(): TunnelApps = try {
+        splitTunnel.tunnelApps()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        TunnelApps.All
     }
 
     private suspend fun refreshTunnel() {

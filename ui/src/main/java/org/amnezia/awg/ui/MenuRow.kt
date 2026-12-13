@@ -23,9 +23,9 @@ enum class MenuRowEnd {
 
 /**
  * Fills in a row included from `menu_row.xml` (Menu, About and Settings screens): the icon in its
- * tile, the title, an optional [subtitle], the [end] icon (none when null) and the click action.
- * A [danger] row (Delete account, the one irreversible action) has a red title and a red-tinted
- * icon tile.
+ * tile, the title, an optional [badge] chip after it ("NEW"), an optional [subtitle] (or set it
+ * later with [setSubtitle]), the [end] icon (none when null) and the click action. A [danger] row
+ * (Delete account, the one irreversible action) has a red title and a red-tinted icon tile.
  */
 fun MenuRowBinding.setUp(
     @DrawableRes icon: Int,
@@ -33,11 +33,14 @@ fun MenuRowBinding.setUp(
     end: MenuRowEnd?,
     @StringRes subtitle: Int = 0,
     danger: Boolean = false,
+    @StringRes badge: Int = 0,
     onClick: () -> Unit,
 ) {
     val context = root.context
     menuRowIcon.setImageResource(icon)
     menuRowTitle.setText(title)
+    menuRowBadge.isVisible = badge != 0
+    if (badge != 0) menuRowBadge.setText(badge)
     menuRowSubtitle.isVisible = subtitle != 0
     if (subtitle != 0) menuRowSubtitle.setText(subtitle)
     menuRowEnd.isVisible = end != null
@@ -59,4 +62,10 @@ fun MenuRowBinding.setUp(
         menuRowTitle.setTextColor(red)
     }
     root.setOnClickListener { onClick() }
+}
+
+/** Shows [text] as the row's subtitle (a value that changes, e.g. the split-tunnelling summary). */
+fun MenuRowBinding.setSubtitle(text: CharSequence) {
+    menuRowSubtitle.text = text
+    menuRowSubtitle.isVisible = text.isNotEmpty()
 }

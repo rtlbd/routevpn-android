@@ -27,6 +27,8 @@ import org.amnezia.awg.config.Config
 import org.amnezia.awg.databinding.ActivityAccountBinding
 import org.amnezia.awg.launch.LaunchActivity
 import org.amnezia.awg.settings.RouteSettingsActivity
+import org.amnezia.awg.splittunnel.SplitTunnelActivity
+import org.amnezia.awg.splittunnel.SplitTunnelMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -136,7 +138,7 @@ class SmokeTest {
     }
 
     /**
-     * The RouteVPN settings screen (tile, logs) needs no session, and shows no version and no
+     * The RouteVPN settings screen (split tunnelling, tile, logs) needs no session, and shows no version and no
      * engine name: the app version is at the bottom of the menu only.
      */
     @Test
@@ -149,6 +151,56 @@ class SmokeTest {
                 assertFalse(texts.toString(), texts.any { it.contains(BuildConfig.VERSION_NAME) })
                 assertFalse(texts.toString(), texts.any { it.contains("AmneziaWG", ignoreCase = true) })
             }
+        }
+    }
+
+    /**
+     * Settings starts with the Split tunnelling row: title, "NEW" chip and a summary of the setting
+     * (read from the settings DataStore), and the row opens the split-tunnelling screen.
+     */
+    @Test
+    fun settingsShowsTheSplitTunnellingRow() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val monitor = instrumentation.addMonitor(SplitTunnelActivity::class.java.name, null, false)
+        try {
+            ActivityScenario.launch(RouteSettingsActivity::class.java).use { scenario ->
+                assertTrue("the summary did not appear", scenario.waitFor { it.findViewById<View>(R.id.settings_split_row)?.findViewById<View>(R.id.menu_row_subtitle)?.isShown == true })
+                scenario.onActivity { activity ->
+                    val row = activity.findViewById<View>(R.id.settings_split_row)
+                    assertEquals(activity.getString(R.string.split_tunnel_title), row.findViewById<TextView>(R.id.menu_row_title).text.toString())
+                    assertTrue(row.findViewById<View>(R.id.menu_row_badge).isShown)
+                    // First row of the card.
+                    val card = row.parent as ViewGroup
+                    assertEquals(0, card.indexOfChild(row))
+                    row.performClick()
+                }
+                val opened: Activity = requireNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 10_000)) {
+                    "the split-tunnelling screen did not open"
+                }
+                instrumentation.runOnMainSync { opened.finish() }
+            }
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
+    }
+
+    /**
+     * The split-tunnelling screen opens without a session and, with split tunnelling on, lists at
+     * least one app (launcher apps are visible through the manifest's <queries> entry). The stored
+     * setting is put back afterwards; nothing is applied (the test writes the store directly).
+     */
+    @Test
+    fun splitTunnelScreenListsApps() {
+        val store = Application.getAccount().splitTunnel.store
+        val original = runBlocking { store.get() }
+        try {
+            runBlocking { store.update { it.copy(enabled = true, mode = SplitTunnelMode.EXCLUDE) } }
+            ActivityScenario.launch(SplitTunnelActivity::class.java).use { scenario ->
+                assertTrue("no app is listed", scenario.waitFor(20_000) { it.findViewById<View>(R.id.split_app_label)?.isShown == true })
+                scenario.onActivity { activity -> assertTrue(activity.findViewById<View>(R.id.split_mode_card).isShown) }
+            }
+        } finally {
+            runBlocking { store.update { original } }
         }
     }
 

@@ -13,6 +13,7 @@ import org.amnezia.awg.account.api.VpnConfigDto
 import org.amnezia.awg.account.session.SessionState
 import org.amnezia.awg.config.Config
 import org.amnezia.awg.crypto.KeyPair
+import org.amnezia.awg.splittunnel.TunnelApps
 
 /*
  * The small interfaces VpnController works through, so its logic stays plain Kotlin and
@@ -68,6 +69,22 @@ class RepositoryVpnAccountSource(
 /** This device's WireGuard key pair (created once, private key sealed at rest; never logged). */
 fun interface DeviceKeySource {
     suspend fun getOrCreate(): KeyPair
+}
+
+/**
+ * Split tunnelling: which apps the next config lets use the tunnel ([TunnelApps]), from the
+ * user's setting with uninstalled apps and RouteVPN itself already left out. Read at every connect;
+ * the line ends up in the saved tunnel config, so the Quick Settings tile, Always-on VPN and
+ * restore after restart follow it too. The app's source is `StoreSplitTunnelSource`.
+ */
+fun interface SplitTunnelSource {
+    /** May read storage and PackageManager; implementations move that off the main thread. */
+    suspend fun tunnelApps(): TunnelApps
+
+    companion object {
+        /** No split tunnelling: every app uses the VPN. */
+        val ALL_APPS = SplitTunnelSource { TunnelApps.All }
+    }
 }
 
 /** The remembered server location: AUTO or a region code. */

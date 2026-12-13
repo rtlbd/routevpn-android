@@ -16,8 +16,8 @@ import org.amnezia.awg.Application
 import org.amnezia.awg.QuickTileService
 import org.amnezia.awg.R
 import org.amnezia.awg.backend.GoBackend
-import org.amnezia.awg.backend.Tunnel
 import org.amnezia.awg.util.ErrorMessages
+import org.amnezia.awg.vpn.RouteTunnel
 import kotlinx.coroutines.launch
 
 class TunnelToggleActivity : AppCompatActivity() {
@@ -28,7 +28,7 @@ class TunnelToggleActivity : AppCompatActivity() {
         val tunnel = Application.getTunnelManager().lastUsedTunnel ?: return
         lifecycleScope.launch {
             try {
-                tunnel.setStateAsync(Tunnel.State.TOGGLE)
+                RouteTunnel.toggle(tunnel) // RouteVPN: serialised with the other engine calls.
             } catch (e: Throwable) {
                 TileService.requestListeningState(this@TunnelToggleActivity, ComponentName(this@TunnelToggleActivity, QuickTileService::class.java))
                 val error = ErrorMessages[e]

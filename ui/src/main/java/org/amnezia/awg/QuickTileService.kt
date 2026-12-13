@@ -25,6 +25,7 @@ import org.amnezia.awg.model.ObservableTunnel
 import org.amnezia.awg.navigation.Navigation
 import org.amnezia.awg.settings.QuickTileState
 import org.amnezia.awg.util.applicationScope
+import org.amnezia.awg.vpn.RouteTunnel
 import org.amnezia.awg.widget.SlashDrawable
 import kotlinx.coroutines.launch
 
@@ -68,7 +69,8 @@ class QuickTileService : TileService() {
                 unlockAndRun {
                     applicationScope.launch {
                         try {
-                            tunnel.setStateAsync(Tunnel.State.TOGGLE)
+                            // RouteVPN: under RouteTunnel.lock, never at the same time as another engine call.
+                            RouteTunnel.toggle(tunnel)
                             updateTile()
                         } catch (_: Throwable) {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !Settings.canDrawOverlays(this@QuickTileService)) {

@@ -103,7 +103,9 @@ obfuscation/tuning keys `Jc`, `Jmin`, `Jmax`, `S1`–`S4`, `H1`–`H4`, `I1`–`
 
 Fetch → `Config.parse()` → `TunnelManager.create(name, config)` or `setTunnelConfig()` →
 `setTunnelState(UP)`. In the app this is `vpn/VpnController` → `RouteConfig` (adds the device
-private key) → `RouteTunnel` (the "RouteVPN" tunnel). Configs come only from the RouteVPN API:
+private key; drops per-app lines from the server and adds at most one `ExcludedApplications` or
+`IncludedApplications` line from the phone's split-tunnelling setting, `splittunnel/SplitTunnelRules`)
+→ `RouteTunnel` (the "RouteVPN" tunnel). Configs come only from the RouteVPN API:
 there is no QR, file or zip import, and no export. Keep the received config only in the app's
 private storage via the existing `ConfigStore` (see `secure-config-storage` for at-rest
 protection). Do not write configs to shared storage, logs, crash reports or analytics.

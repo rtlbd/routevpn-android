@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Split tunnelling: label above a group of apps ("Selected · 2", "All apps", "Results · 3"). -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/split_header"
+    style="@style/Widget.RouteVPN.GroupLabel"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingTop="@dimen/routevpn_gap"
+    android:paddingBottom="@dimen/routevpn_gap_small"
+    tools:text="Selected · 2" />

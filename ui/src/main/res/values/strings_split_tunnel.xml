@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Split tunnelling: the screen (SplitTunnelActivity), its Settings row and the messages after a
+     change. From the approved design ("Split tunnelling", English). -->
+<resources>
+    <string name="split_tunnel_title">Split tunnelling</string>
+
+    <!-- Settings row: a small chip after the title. -->
+    <string name="split_tunnel_new_badge">NEW</string>
+    <!-- Settings row summary. -->
+    <string name="split_tunnel_summary_off">Off</string>
+    <!-- On, but no installed app is chosen in the current mode: every app uses the VPN. -->
+    <string name="split_tunnel_summary_none">On, no app selected</string>
+    <plurals name="split_tunnel_summary_bypass">
+        <item quantity="one">%d app bypasses VPN</item>
+        <item quantity="other">%d apps bypass VPN</item>
+    </plurals>
+    <plurals name="split_tunnel_summary_only">
+        <item quantity="one">Only %d app uses VPN</item>
+        <item quantity="other">Only %d apps use VPN</item>
+    </plurals>
+
+    <!-- Master switch and its caption. -->
+    <string name="split_tunnel_master">Use split tunnelling</string>
+    <string name="split_tunnel_master_on">Choose which apps use RouteVPN.</string>
+    <string name="split_tunnel_master_off">Off: every app goes through RouteVPN.</string>
+
+    <!-- Modes (screen readers: "Mode"). -->
+    <string name="split_tunnel_mode_label">Mode</string>
+    <string name="split_tunnel_mode_exclude_title">Selected apps bypass VPN</string>
+    <string name="split_tunnel_mode_exclude_caption">They use your normal connection. Everything else is protected.</string>
+    <string name="split_tunnel_mode_include_title">Only selected apps use VPN</string>
+    <string name="split_tunnel_mode_include_caption">Other apps use your normal connection.</string>
+
+    <!-- Include mode with no app chosen. -->
+    <string name="split_tunnel_include_empty">Pick at least one app. Until you do, every app uses RouteVPN.</string>
+    <!-- Always-on VPN with lockdown (the system setting's own name in quotes). -->
+    <string name="split_tunnel_lockdown">With Always-on VPN and “Block connections without VPN” turned on, apps outside the VPN get no internet.</string>
+
+    <string name="split_tunnel_search">Search apps</string>
+    <string name="split_tunnel_show_system">Show system apps</string>
+    <!-- Under "Show system apps" on Android 11 and later (package visibility). -->
+    <string name="split_tunnel_show_system_limited">Android lets RouteVPN see only some system apps.</string>
+    <string name="split_tunnel_system_tag">System app</string>
+
+    <!-- Group labels; argument: number of apps in the group. -->
+    <string name="split_tunnel_group_selected">Selected · %1$d</string>
+    <string name="split_tunnel_group_all">All apps</string>
+    <string name="split_tunnel_group_results">Results · %1$d</string>
+    <string name="split_tunnel_no_results">No app matches your search.</string>
+    <string name="split_tunnel_no_apps">No apps to show.</string>
+
+    <!-- After a change was applied: the VPN was on and reconnected. -->
+    <string name="split_tunnel_applied_reconnected">Saved. RouteVPN reconnected with the new app list.</string>
+    <!-- After a change was applied: the VPN is off, so only the setting changed. -->
+    <string name="split_tunnel_applied_saved">Saved. The new app list applies the next time you connect.</string>
+    <!-- Snackbar (with Retry). Argument: the reason (an error message). The setting itself is stored. -->
+    <string name="split_tunnel_apply_failed">Saved, but RouteVPN could not use the new app list: %1$s</string>
+    <!-- Toast after leaving the screen: Android 12+ shows at most two lines, so no reason here. -->
+    <string name="split_tunnel_apply_failed_short">Saved, but RouteVPN could not apply it. Open Split tunnelling to retry.</string>
+    <string name="split_tunnel_save_failed">Could not save the change. Try again.</string>
+</resources>

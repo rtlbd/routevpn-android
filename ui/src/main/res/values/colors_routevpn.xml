@@ -41,6 +41,17 @@
     <color name="routevpn_success_badge">#1E3B30</color>
     <color name="routevpn_on_success_badge">#7FD8A8</color>
     <color name="routevpn_connecting">#F5B54A</color>
+    <!-- Warning note (split tunnelling, include mode with no app chosen); icon: routevpn_connecting. -->
+    <color name="routevpn_warning_surface">#2E2A22</color>
+    <color name="routevpn_warning_border">#5A4A2A</color>
+    <color name="routevpn_warning_text">#F3E3C2</color>
+    <!-- Check mark on the light snackbar after a split-tunnelling change. -->
+    <color name="routevpn_success_on_light">#1F7A4D</color>
+    <!-- Action text (Retry) on the light snackbar: 5.6:1 on routevpn_text_primary (the brand blue
+         is only 4.3:1 there). -->
+    <color name="routevpn_primary_on_light">#1D4ED8</color>
+    <!-- Switch track outline and thumb when off. -->
+    <color name="routevpn_switch_off">#8A97A8</color>
     <color name="routevpn_disabled">#3A4A5C</color>
 
     <!-- Connect button halo behind the ring (state colours at low alpha) -->

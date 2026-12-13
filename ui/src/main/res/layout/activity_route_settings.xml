@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- RouteVPN settings (RouteSettingsActivity): Quick Settings tile and logs, as menu_row rows
-     like the Menu and About cards. The app version is at the bottom of the menu. -->
+<!-- RouteVPN settings (RouteSettingsActivity): split tunnelling, Quick Settings tile and logs, as
+     menu_row rows like the Menu and About cards. The app version is at the bottom of the menu. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/settings_root"
@@ -44,6 +44,16 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical">
+
+                    <!-- Split tunnelling (SplitTunnelActivity), with a "NEW" chip; the summary
+                         follows the setting ("Off", "2 apps bypass VPN", "Only 3 apps use VPN"). -->
+                    <include
+                        android:id="@+id/settings_split_row"
+                        layout="@layout/menu_row" />
+
+                    <View
+                        android:id="@+id/settings_split_divider"
+                        style="@style/Widget.RouteVPN.MenuDivider" />
 
                     <!-- Add to Quick Settings: Android 13+ only, hidden while QuickTileState says the
                          tile is added. No end icon: it opens a system prompt, not another screen. -->

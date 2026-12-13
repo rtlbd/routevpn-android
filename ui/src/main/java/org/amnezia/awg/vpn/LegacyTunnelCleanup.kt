@@ -33,7 +33,13 @@ import org.amnezia.awg.model.TunnelManager
 object LegacyTunnelCleanup {
     private const val TAG = "AmneziaWG/LegacyTunnelCleanup"
 
-    /** Starts the cleanup in [scope] (the application scope). */
+    /**
+     * Starts the cleanup in [scope] (the application scope). Afterwards, once the old tunnels are
+     * gone, split tunnelling starts listening for removed apps for the rest of the process
+     * (`SplitTunnelContainer.watchRemovedApps`), drops apps uninstalled while RouteVPN could not
+     * listen and brings the saved RouteVPN config in line with its setting
+     * (`SplitTunnelMaintenance.cleanUp`).
+     */
     fun start(scope: CoroutineScope): Job = scope.launch {
         try {
             KernelTunnelShutdown.run(Application.get())
@@ -44,6 +50,15 @@ object LegacyTunnelCleanup {
             throw e
         } catch (e: Throwable) {
             Log.e(TAG, "Cleanup failed: ${e.javaClass.simpleName}")
+        }
+        try {
+            val splitTunnel = Application.getAccount().splitTunnel
+            splitTunnel.watchRemovedApps()
+            splitTunnel.maintenance.cleanUp()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.e(TAG, "Split tunnelling cleanup failed: ${e.javaClass.simpleName}")
         }
     }
 

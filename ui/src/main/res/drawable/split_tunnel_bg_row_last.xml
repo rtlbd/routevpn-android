@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Split tunnelling: card background of the last app of its group.
+     The rows of a group together look like one card (surface, 1 dp border, 16 dp corners); a
+     negative inset pushes a border outside the row, where it is clipped. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetTop="-1dp">
+    <shape android:shape="rectangle">
+        <solid android:color="@color/routevpn_surface" />
+        <stroke
+            android:width="1dp"
+            android:color="@color/routevpn_surface_border" />
+        <corners
+            android:bottomLeftRadius="@dimen/routevpn_corner_card"
+            android:bottomRightRadius="@dimen/routevpn_corner_card"
+            android:topLeftRadius="0dp"
+            android:topRightRadius="0dp" />
+    </shape>
+</inset>

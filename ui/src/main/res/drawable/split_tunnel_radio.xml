@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Split tunnelling: radio mark of a mode row (20 dp), checked while the row is selected. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/split_tunnel_radio_on" android:state_selected="true" />
+    <item android:drawable="@drawable/split_tunnel_radio_off" />
+</selector>

@@ -19,9 +19,9 @@ do not restructure it.
 | VPN consent | `vpn/VpnActivity` (connect button, through `VpnController`), `activity/TunnelToggleActivity` (tile) | `GoBackend.VpnService.prepare(ctx)` returns an Intent → launch it, retry only on `RESULT_OK`. Backend throws `VPN_NOT_AUTHORIZED` if skipped. |
 | Always-on VPN | `GoBackend.VpnService.onStartCommand` → `AlwaysOnCallback` → `TunnelManager.restoreState(true)` | System starts the service with no component from our package; the app re-ups the previously running tunnels. |
 | Restore after restart | `TunnelManager.onTunnelsLoaded` → `restoreState(true)`; `BootShutdownReceiver` | Process start (including the one `BOOT_COMPLETED` causes) re-ups the tunnels in `UserKnobs.runningTunnels` (forced) if VPN consent was already given; it can never show the consent dialog. `BootShutdownReceiver` returns at once unless the backend is `AwgQuickBackend`, which the app never selects, so its shutdown save and `restoreState(false)` never run: it only wakes the process at boot. The running set is saved by `TunnelManager.setTunnelState` (and `LegacyTunnelCleanup`). `UserKnobs.restoreOnBoot` has no effect and there is no setting for it (the old settings screen hid it with GoBackend too). Android's Always-on VPN is the reliable boot connect and the only kill switch. Adding a real on/off switch means changing the forced restore in `TunnelManager`: lifecycle work with its own tests. |
-| Network change | `util/NetworkState.kt` → `Application.onNetworkChange()` | On Wi-Fi ↔ cellular switch, toggles every UP tunnel DOWN → 500 ms → UP. Ignores `NONE` (waits for the next network). |
-| Quick tile | `QuickTileService` (+ `widget/SlashDrawable` icon below API 28) | Tap toggles `lastUsedTunnel` (the "RouteVPN" tunnel, the only one left) through `ObservableTunnel.setStateAsync` → `TunnelManager.setTunnelState`; falls back to `TunnelToggleActivity` for consent. No tunnel yet (signed out, never connected) → opens `LaunchActivity`. Long press (`QS_TILE_PREFERENCES`) opens `LaunchActivity`. Settings offers "add tile" on API 33+ (`StatusBarManager.requestAddTileService`). |
-| RouteVPN tunnel | `vpn/RouteTunnel`, `vpn/RouteTunnelGateway`, `vpn/VpnController`, `accountui/SignOutUseCase` | One tunnel named `RouteVPN`, saved through `TunnelManager.create`/`setTunnelConfig` so Always-on, boot restore and the tile reuse the last config offline. It counts as ours only with the `TunnelOwnershipStore` mark (account DataStore): an old user tunnel already named `RouteVPN` is never adopted: `save` deletes it (as `LegacyTunnelCleanup` does). `save`, `delete` and the cleanup share `RouteTunnel.lock`. `VpnController` (plain Kotlin) runs connect: consent first (screen), device key → `/vpn/config` → `RouteConfig` → save → `RouteTunnel.up`; save + up are `NonCancellable`. If the API is unreachable (offline, or lockdown while down) it brings the saved config up. On open, an ended plan brings a running tunnel down with a notice. A refused refresh token (`SessionState.SignedOut`) only opens login; the tunnel is left running. A 401 while the session still exists (refresh failed: offline, 5xx, 429) is a Retry, not a logout. Sign-out cancels a connect in flight and `startTunnel` re-checks the session before save and up. Logout (`SignOutUseCase`): tunnel DOWN first, then server logout, then tunnel/config (plus renamed copies holding the device key), running set, device key and location are removed; delete account calls the server first (lockdown) and cleans up only on success. |
+| Network change | `util/NetworkState.kt` → `Application.onNetworkChange()` → `RouteTunnel.reconnect` | On Wi-Fi ↔ cellular switch, toggles every UP tunnel DOWN → 500 ms → UP under `RouteTunnel.lock` (skipped if it is no longer up once the lock is held). Ignores `NONE` (waits for the next network). |
+| Quick tile | `QuickTileService` (+ `widget/SlashDrawable` icon below API 28) | Tap toggles `lastUsedTunnel` (the "RouteVPN" tunnel, the only one left) through `RouteTunnel.toggle` (under `RouteTunnel.lock`; the direction comes from the state the tile showed) → `ObservableTunnel.setStateAsync` → `TunnelManager.setTunnelState`; falls back to `TunnelToggleActivity` (same call) for consent. No tunnel yet (signed out, never connected) → opens `LaunchActivity`. Long press (`QS_TILE_PREFERENCES`) opens `LaunchActivity`. Settings offers "add tile" on API 33+ (`StatusBarManager.requestAddTileService`). |
+| RouteVPN tunnel | `vpn/RouteTunnel`, `vpn/RouteTunnelGateway`, `vpn/VpnController`, `accountui/SignOutUseCase` | One tunnel named `RouteVPN`, saved through `TunnelManager.create`/`setTunnelConfig` so Always-on, boot restore and the tile reuse the last config offline. It counts as ours only with the `TunnelOwnershipStore` mark (account DataStore): an old user tunnel already named `RouteVPN` is never adopted: `save` deletes it (as `LegacyTunnelCleanup` does). `save`, `setApps`/`dropMissingApps` (split tunnelling), `up`, `down`, `toggle` (tile), `reconnect` (network change), `delete` and the cleanup share `RouteTunnel.lock`, because `GoBackend.setState` is not synchronised (two transitions at once can end in the wrong state or leak an engine handle); only `TunnelManager.restoreState` (Always-on, restore at process start) runs without it. `VpnController` (plain Kotlin) runs connect: consent first (screen), device key → `/vpn/config` → `RouteConfig` (+ split-tunnelling line) → save → `RouteTunnel.up`; save + up are `NonCancellable`. If the API is unreachable (offline, or lockdown while down) it brings the saved config up. On open, an ended plan brings a running tunnel down with a notice. A refused refresh token (`SessionState.SignedOut`) only opens login; the tunnel is left running. A 401 while the session still exists (refresh failed: offline, 5xx, 429) is a Retry, not a logout. Sign-out cancels a connect in flight and `startTunnel` re-checks the session before save and up. Logout (`SignOutUseCase`): tunnel DOWN first, then server logout, then tunnel/config (plus renamed copies holding the device key), running set, device key and location are removed (the split-tunnelling setting stays); delete account calls the server first (lockdown) and cleans up only on success. |
 | Old tunnels | `vpn/LegacyTunnelCleanup` (started in `Application.onCreate`), rule in `vpn/LegacyTunnels` | After `TunnelManager` has loaded, deletes every tunnel except the RouteVPN-owned "RouteVPN" (QR/file imports from versions with the classic screens, renamed `RouteVPN-old…` copies), bringing a running one down first, then `saveState()`; if the last used tunnel was deleted, RouteVPN becomes the tile's tunnel. Deletes nothing if the ownership mark cannot be read. Before it, `vpn/KernelTunnelShutdown` runs once for users of the removed kernel mode (`enable_kernel_module` knob): a throwaway `AwgQuickBackend` (root) brings their running kernel tunnels down, since GoBackend cannot see them, then the knob is removed. |
 | Remote control | none | Removed: no exported `TunnelManager$IntentReceiver`, no `SET_TUNNEL_UP/DOWN`/`REFRESH_TUNNEL_STATES` intents, no `CONTROL_TUNNELS` permission, no "allow remote control" setting. Do not add a tunnel-controlling exported component without a security review (`secure-config-storage`). |
 
@@ -46,8 +46,9 @@ system settings.
 
 - Persisted intent: `UserKnobs.runningTunnels` (`enabled_configs`) + `lastUsedTunnel`
   (`restoreOnBoot` exists but only the `AwgQuickBackend` boot path reads it). Reuse these; do not add parallel flags.
-- Reconnect must stay idempotent and serialised. Reuse `TunnelManager.setTunnelState`; do not call
-  `Backend.setState` from new code paths. If you add retry/backoff, cancel it when the user taps
+- Reconnect must stay idempotent and serialised. Reuse `TunnelManager.setTunnelState` through a
+  `RouteTunnel` method that holds `RouteTunnel.lock`; do not call `Backend.setState` from new code
+  paths. If you add retry/backoff, cancel it when the user taps
   Disconnect and when a new network arrives.
 - Use exponential backoff with a cap (e.g. 1 s → 30 s) and stop after the user disconnects.
   WireGuard roams by itself; a full DOWN/UP is only needed when the underlying network changes
@@ -78,12 +79,74 @@ testing on API 34–36.
   (`/vpn/config`); to exclude LAN, the server (or `RouteConfig`) must send a computed AllowedIPs
   set (the upstream editor's "exclude private IPs" list, removed with the editor, is the model).
   `excludeRoute()` (API 33+) is not used by the engine; do not add it without a minSdk-safe fallback.
-- **Split tunnelling:** `IncludedApplications` *or* `ExcludedApplications`, never both (parser
-  rejects it). There is no app picker in the app any more; a split-tunnelling feature needs a new
-  RouteVPN screen. Never exclude the app itself from a full tunnel unless the API traffic must bypass
-  the VPN by design (document why).
+- **Split tunnelling:** implemented, see the section below. `IncludedApplications` *or*
+  `ExcludedApplications`, never both (parser rejects it). Never exclude the app itself from a full
+  tunnel unless the API traffic must bypass the VPN by design (document why).
 - **Metered/underlying networks:** `setMetered(false)` and `setUnderlyingNetworks(null)` are
   intentional upstream choices; leave them.
+
+## Split tunnelling (per-app)
+
+Package `ui/.../splittunnel/`, wired by `SplitTunnelContainer` (`Application.getAccount().splitTunnel`,
+every build). Screen: Settings → "Split tunnelling" (`SplitTunnelActivity`).
+
+- **Setting:** `SplitTunnelStore` in the app's `settings` DataStore (`routevpn_split_tunnel_enabled`,
+  `_mode`, `_excluded`, `_included`): on/off, mode EXCLUDE ("selected apps bypass VPN") or INCLUDE
+  ("only selected apps use VPN"), one package list per mode. Kept on sign-out. No secrets.
+- **Rules (`SplitTunnelRules`, plain Kotlin):** per-app lines the server sends are dropped (like
+  `PrivateKey` in `RouteConfig`); off, or nothing usable in the current mode's list, adds nothing
+  (every app uses the VPN; the screen warns for an empty include list); otherwise one
+  `ExcludedApplications`/`IncludedApplications` line goes into `[Interface]`. Uninstalled (or, on API
+  30+, invisible) apps, malformed names and RouteVPN's own package are never listed: GoBackend calls
+  `addDisallowedApplication`/`addAllowedApplication` without catching `NameNotFoundException`, so one
+  missing app would stop the tunnel from coming up. In INCLUDE mode RouteVPN's own API calls
+  therefore go outside the tunnel (as while the VPN is off).
+- **Connect:** `VpnController` reads `SplitTunnelSource` at every connect and `RouteConfig.build`
+  adds the line; the saved config carries it, so the tile, Always-on, restore after restart and the
+  network-change reconnect follow the same rules without reading the setting.
+- **Change while saved/connected:** the screen hands every change to `SplitTunnelApplier.change`
+  (application scope: the DataStore write, then the debounce), so leaving the screen right after a
+  tap cannot leave a change stored but never applied. The applier rebuilds the saved config with
+  `RouteTunnel.setApps` (under `RouteTunnel.lock`, on `Dispatchers.IO`, through
+  `TunnelManager.setTunnelConfig`): an UP tunnel reconnects once, a DOWN one is only saved, no tunnel
+  means "next connect". 1.5 s after the last change, or at once when the screen stops (`flush`
+  waits for writes in flight and hands back the result of the apply it runs, or of the one already
+  running). The screen shows a snackbar (with the reason and Retry); after it is closed, a short
+  toast (Android 12+ toasts show two lines). Failures keep the old config. The tile and the
+  network reconnect take the same lock; Always-on's `restoreState` does not.
+- **Removed apps:** a connect must never fail because a listed app is gone, and a removal never
+  reconnects the tunnel.
+  - `InstalledAppsConfigStore` wraps `FileConfigStore`: every config load (the forced restore at a
+    process start included) leaves out apps that are not installed and writes that back to the
+    file, so a later restore cannot bring the old line back.
+  - `PackageRemovedReceiver` in the manifest (`PACKAGE_FULLY_REMOVED`, `exported="false"`, also while
+    RouteVPN is not running): drops the app from both lists and from the saved config.
+  - The same class registered at run time (`RECEIVER_NOT_EXPORTED`, once per process from the
+    start-up cleanup, `SplitTunnelContainer.watchRemovedApps`) for `PACKAGE_REMOVED` and
+    `EXTERNAL_APPLICATIONS_UNAVAILABLE`: archived apps (Android 15, `EXTRA_REPLACING` +
+    `EXTRA_ARCHIVAL`) and `uninstall -k` send no `PACKAGE_FULLY_REMOVED` and cannot be received from
+    the manifest on API 26+. Only the saved config changes; the lists keep the app for when it is back.
+  - The same runtime receiver gets `PACKAGE_ADDED` (with or without `EXTRA_REPLACING`: unarchiving
+    and reinstalling a kept-data app are "replacing") and `EXTERNAL_APPLICATIONS_AVAILABLE`: if the
+    setting uses the app, `SplitTunnelMaintenance.onPackagesAvailable` schedules one apply, which
+    puts it back into the saved config (a reconnect only if it had been left out). Without this, an
+    included app would bypass the VPN after it came back until the next change.
+  - Both use `RouteTunnel.dropMissingApps`: re-reads the saved config through
+    `InstalledAppsConfigStore` (cache and file), **no engine call**; a running tunnel keeps its old
+    rules (a removed app cannot send traffic).
+  - Start-up cleanup (`LegacyTunnelCleanup.start` → `SplitTunnelMaintenance.cleanUp`): prunes apps
+    gone for good from the lists, drops missing apps from the saved config, then applies the setting;
+    that reconnects an UP tunnel only for a stored change that never reached it, not for a removal.
+  - Known gap (engine): if a later user change reconnects and the new config fails, GoBackend rolls
+    back to the config it was running, which can still name an app removed while connected.
+- **Package visibility:** `<queries>` for `MAIN`/`LAUNCHER` (not `QUERY_ALL_PACKAGES`). The screen
+  lists launcher apps (`AppCatalog`; preinstalled launcher apps such as Chrome are ordinary apps),
+  and with "Show system apps" the other visible apps that request `INTERNET` (tagged "System app"
+  when preinstalled).
+- **Always-on + lockdown:** apps outside the VPN (excluded apps, or apps not in the include list)
+  get no network at all; the screen says so. Never present split tunnelling as a way around
+  lockdown.
+- **Logs:** counts and exception class names only, never package names.
 
 ## Battery and memory
 
@@ -100,4 +163,8 @@ testing on API 34–36.
 - [ ] Another VPN app taking over → our state goes DOWN, no reconnect storm.
 - [ ] Always-on + lockdown on → boot, reconnect, disconnect behave; no leaks (see `tunnel-testing`).
 - [ ] Wi-Fi ↔ cellular, airplane mode on/off, Doze.
-- [ ] API 21, 29 (isAlwaysOn), 33+ (notifications permission), 36.
+- [ ] API 21, 29 (isAlwaysOn), 30+ (package visibility for split tunnelling), 33+ (notifications permission), 36.
+- [ ] Split tunnelling: both modes on a real server (excluded app bypasses, included-only app
+      tunnels), change while connected reconnects once, uninstall a listed app then connect; archive
+      a listed app (Android 15) or `adb uninstall -k` it while connected, then use the tile and a
+      Wi-Fi ↔ mobile switch: no reconnect at the removal, and both still connect.
