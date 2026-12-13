@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.1.0]
+
 ### Added
 - A RouteVPN Settings screen, opened from the account menu: add the RouteVPN tile to Quick
   Settings (Android 13+), view and export the logs, and see the app and engine versions. In English and Bengali, in the RouteVPN dark design.
