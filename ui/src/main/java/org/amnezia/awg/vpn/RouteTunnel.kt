@@ -5,6 +5,8 @@ package org.amnezia.awg.vpn
 
 import android.util.Log
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.amnezia.awg.Application
 import org.amnezia.awg.account.store.TunnelOwnershipStore
 import org.amnezia.awg.backend.Tunnel
@@ -18,10 +20,13 @@ import org.amnezia.awg.model.TunnelManager
  * the name [NAME], so Always-on VPN, boot restore and the Quick Settings tile keep working with
  * the last config even offline.
  *
- * Ownership: the tunnel list is shared with the classic screens (Settings > Advanced), so a tunnel
+ * Ownership: versions up to 1.0.8 also had the classic tunnel list, so a tunnel
  * named [NAME] counts as the RouteVPN tunnel only if these screens created it
- * ([TunnelOwnershipStore]). A tunnel the user made under that name is never adopted: [save] renames
- * it first (see [RouteTunnelNames.nameForUserTunnel]) and keeps its config.
+ * ([TunnelOwnershipStore]). A tunnel the user imported under that name is never adopted: like every
+ * other old tunnel it is deleted ([LegacyTunnelCleanup] at start, or [save] if it is still there).
+ *
+ * [save] and [delete] hold [lock], which [LegacyTunnelCleanup] also holds while it deletes, so the
+ * two never act on the same tunnel at once.
  *
  * Every state change goes through [TunnelManager] (vpn-lifecycle rules): it runs the engine on
  * Dispatchers.IO and records the running set and the last used tunnel. Call these from a
@@ -34,6 +39,9 @@ object RouteTunnel {
     const val NAME = RouteTunnelNames.NAME
 
     private const val TAG = "AmneziaWG/RouteTunnel"
+
+    /** Serialises [save], [delete] and [LegacyTunnelCleanup]. Not reentrant. */
+    internal val lock = Mutex()
 
     private val defaultManager: TunnelManager
         get() = Application.getTunnelManager()
@@ -55,29 +63,27 @@ object RouteTunnel {
 
     /**
      * Stores [config] as the RouteVPN tunnel: creates the tunnel the first time, otherwise replaces
-     * its config. If the tunnel is up, the engine switches to the new config at once. A tunnel the
-     * user created under [NAME] is renamed first, never overwritten.
+     * its config. If the tunnel is up, the engine switches to the new config at once. An old tunnel
+     * the user imported under [NAME] (not owned) is deleted first, as [LegacyTunnelCleanup] does.
      */
     suspend fun save(
         config: Config,
         manager: TunnelManager = defaultManager,
         ownership: TunnelOwnershipStore = defaultOwnership,
-    ): ObservableTunnel {
+    ): ObservableTunnel = lock.withLock {
         val tunnels = manager.getTunnels()
         val existing = tunnels[NAME]
         if (existing != null && ownership.isOwned()) {
             manager.setTunnelConfig(existing, config)
-            return existing
+            return@withLock existing
         }
         if (existing != null) {
-            val moved = RouteTunnelNames.nameForUserTunnel { tunnels.containsKey(it) }
-                ?: throw IllegalStateException("no free name for the existing $NAME tunnel")
-            manager.setTunnelName(existing, moved)
-            Log.i(TAG, "Kept a tunnel the user created as $NAME under the name $moved")
+            manager.delete(existing)
+            Log.i(TAG, "Deleted an old imported tunnel that used the RouteVPN name")
         }
         // Marked before it exists: a failed create leaves a mark without a tunnel, which is harmless.
         ownership.setOwned(true)
-        return manager.create(NAME, config)
+        manager.create(NAME, config)
     }
 
     /** Brings the tunnel up. Throws `BackendException` (map it with `ErrorMessages`). */
@@ -105,13 +111,14 @@ object RouteTunnel {
     /**
      * Sign-out: brings the RouteVPN tunnel down and deletes it with its stored config, then deletes
      * every other tunnel whose config holds [devicePrivateKey] (a copy the user renamed or
-     * duplicated in the classic list), and forgets the ownership mark. Never throws.
+     * duplicated in the classic list of older versions; normally [LegacyTunnelCleanup] has already
+     * removed those at start), and forgets the ownership mark. Never throws.
      */
     suspend fun delete(
         devicePrivateKey: Key?,
         manager: TunnelManager = defaultManager,
         ownership: TunnelOwnershipStore = defaultOwnership,
-    ) {
+    ): Unit = lock.withLock {
         down(manager, ownership)
         var ownedLeft = false
         try {

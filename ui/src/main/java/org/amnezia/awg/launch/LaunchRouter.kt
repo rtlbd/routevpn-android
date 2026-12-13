@@ -7,8 +7,11 @@ import org.amnezia.awg.account.session.SessionState
 
 /** Where the app opens. Plain Kotlin so the rule is JVM-testable. */
 enum class LaunchDestination {
-    /** No RouteVPN API in this build (release without `routevpnApiBaseUrl`): the classic tunnel list. */
-    ADVANCED,
+    /**
+     * This build has no RouteVPN API (no `routevpnApiBaseUrl` and no debug mock). Cannot happen in
+     * a shipped build; the launch screen shows a short error and closes.
+     */
+    UNAVAILABLE,
 
     /** Signed in: the VPN home screen. */
     VPN,
@@ -20,7 +23,7 @@ enum class LaunchDestination {
 object LaunchRouter {
     /** [state] is the session after `AccountRepository.restoreIfNeeded()`. */
     fun destination(accountAvailable: Boolean, state: SessionState): LaunchDestination = when {
-        !accountAvailable -> LaunchDestination.ADVANCED
+        !accountAvailable -> LaunchDestination.UNAVAILABLE
         state is SessionState.SignedIn -> LaunchDestination.VPN
         else -> LaunchDestination.AUTH
     }

@@ -60,8 +60,8 @@ class VpnActivity : RouteVpnActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!Application.getAccount().isAvailable) {
-            // A build without the RouteVPN API has only the classic tunnel list.
-            startActivity(Navigation.advancedTunnels(this))
+            // A build without the RouteVPN API has no screens: the launch screen says so and closes.
+            startActivity(Navigation.launch(this))
             finish()
             return
         }

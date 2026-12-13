@@ -4,17 +4,12 @@
  */
 package org.amnezia.awg.model
 
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.os.Build
 import android.util.Log
-import android.widget.Toast
 import androidx.databinding.BaseObservable
 import androidx.databinding.Bindable
 import org.amnezia.awg.Application.Companion.get
 import org.amnezia.awg.Application.Companion.getBackend
-import org.amnezia.awg.Application.Companion.getTunnelManager
 import org.amnezia.awg.BR
 import org.amnezia.awg.R
 import org.amnezia.awg.backend.Statistics
@@ -22,7 +17,6 @@ import org.amnezia.awg.backend.StatusCallback
 import org.amnezia.awg.backend.Tunnel
 import org.amnezia.awg.configStore.ConfigStore
 import org.amnezia.awg.databinding.ObservableSortedKeyedArrayList
-import org.amnezia.awg.util.ErrorMessages
 import org.amnezia.awg.util.UserKnobs
 import org.amnezia.awg.util.applicationScope
 import org.amnezia.awg.config.Config
@@ -88,7 +82,7 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
 
     @get:Bindable
     var lastUsedTunnel: ObservableTunnel? = null
-        private set(value) {
+        internal set(value) { // internal: LegacyTunnelCleanup points the tile at RouteVPN.
             if (value == field) return
             field = value
             notifyPropertyChanged(BR.lastUsedTunnel)
@@ -148,18 +142,6 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
             haveLoaded = true
             restoreState(true)
             tunnels.complete(tunnelMap)
-        }
-    }
-
-    private fun refreshTunnelStates() {
-        applicationScope.launch {
-            try {
-                val running = withContext(Dispatchers.IO) { getBackend().runningTunnelNames }
-                for (tunnel in tunnelMap)
-                    tunnel.onStateChanged(if (running.contains(tunnel.name)) Tunnel.State.UP else Tunnel.State.DOWN)
-            } catch (e: Throwable) {
-                Log.e(TAG, Log.getStackTraceString(e))
-            }
         }
     }
 
@@ -239,36 +221,6 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
         if (throwable != null)
             throw throwable
         newState
-    }
-
-    class IntentReceiver : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent?) {
-            applicationScope.launch {
-                val manager = getTunnelManager()
-                if (intent == null) return@launch
-                val action = intent.action ?: return@launch
-                if ("org.amnezia.awg.action.REFRESH_TUNNEL_STATES" == action) {
-                    manager.refreshTunnelStates()
-                    return@launch
-                }
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !UserKnobs.allowRemoteControlIntents.first())
-                    return@launch
-                val state: Tunnel.State
-                state = when (action) {
-                    "org.amnezia.awg.action.SET_TUNNEL_UP" -> Tunnel.State.UP
-                    "org.amnezia.awg.action.SET_TUNNEL_DOWN" -> Tunnel.State.DOWN
-                    else -> return@launch
-                }
-                val tunnelName = intent.getStringExtra("tunnel") ?: return@launch
-                val tunnels = manager.getTunnels()
-                val tunnel = tunnels[tunnelName] ?: return@launch
-                try {
-                    manager.setTunnelState(tunnel, state)
-                } catch (e: Throwable) {
-                    Toast.makeText(context, ErrorMessages[e], Toast.LENGTH_LONG).show()
-                }
-            }
-        }
     }
 
     suspend fun getTunnelState(tunnel: ObservableTunnel): Tunnel.State = withContext(Dispatchers.Main.immediate) {

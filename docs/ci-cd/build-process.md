@@ -76,7 +76,8 @@ non-https address, a single pin or a malformed pin fails the build instead of ev
 
 None of them is a secret (all end up in the APK). With an empty `routevpnApiBaseUrl`
 (`./gradlew :ui:assembleDebug -ProutevpnApiBaseUrl=`), debug builds use the
-in-app mock API (`account/mock/MockBackendInterceptor`, test accounts in its KDoc) and release
-builds have no account features: the launcher then opens the classic tunnel list. The API
+in-app mock API (`account/mock/MockBackendInterceptor`, test accounts in its KDoc). A release
+build without an address has nothing to show (the app has no screens without the RouteVPN API):
+the launch screen shows a short error and closes, so release builds must set it. The API
 contract is the RouteVPN Core API (`docs/api/core-api.md`). The emulator workflow (`scripts/ci/emulator-run.sh`)
 builds with an empty address, so the instrumented tests and screenshots run against the mock.

@@ -25,7 +25,7 @@
     <string name="account_devices">ডিভাইস</string>
     <string name="account_devices_usage">%2$d-এর মধ্যে %1$d</string>
     <string name="account_settings">সেটিংস</string>
-    <string name="account_settings_summary">অটো-কানেক্ট, কিল সুইচ, অ্যাডভান্সড</string>
+    <string name="account_settings_summary">লগ, ভার্সন</string>
     <string name="account_help">সাহায্য ও সহায়তা</string>
 
     <string name="account_log_out">লগ আউট</string>
@@ -40,9 +40,6 @@
     <string name="account_delete_card_hint">কার্ড নম্বর</string>
     <string name="account_delete_confirm">মুছুন</string>
     <string name="account_deleting">অ্যাকাউন্ট মোছা হচ্ছে…</string>
-
-    <string name="account_advanced_title">অ্যাডভান্সড: ম্যানুয়াল টানেল</string>
-    <string name="account_advanced_summary">টানেলের তালিকা, এডিটর ও QR কোড ইমপোর্ট</string>
 
     <string name="devices_usage">%2$d-টির মধ্যে %1$d-টি ডিভাইস ব্যবহৃত</string>
     <string name="devices_this_device">এই ডিভাইস</string>

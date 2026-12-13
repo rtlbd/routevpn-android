@@ -80,10 +80,8 @@ and how data written by the previous release is read or migrated after an update
 
 <!--
 Interfaces to check: the configuration file format (wg-quick / AmneziaWG keys), the JNI functions
-between GoBackend and libwg-go, the exported intents (SET_TUNNEL_UP / SET_TUNNEL_DOWN /
-REFRESH_TUNNEL_STATES) and the CONTROL_TUNNELS permission, the Quick Settings tile, managed
-configuration (app_restrictions.xml), the application ID, minSdk / targetSdk, and any backend
-API the app calls.
+between GoBackend and libwg-go, the exported components in AndroidManifest.xml, the Quick
+Settings tile, the application ID, minSdk / targetSdk, and any backend API the app calls.
 -->
 
 - [ ] No breaking change

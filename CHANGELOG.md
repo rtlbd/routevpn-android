@@ -8,6 +8,39 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- A RouteVPN Settings screen, opened from the account menu: add the RouteVPN tile to Quick
+  Settings (Android 13+), view and export the logs, and see the app and engine versions. In English and Bengali, in the RouteVPN dark design.
+
+### Changed
+- The Quick Settings tile turns the RouteVPN connection on and off; before the first connection
+  it opens the app. A long press on the tile opens the app (it used to open the old tunnel list).
+- The app always uses the built-in AmneziaWG engine, also on rooted phones.
+- The app is always dark, like the RouteVPN screens; the separate dark theme switch is gone.
+- The emulator workflow's screenshots run captures only the login screen; the tunnel list,
+  add-tunnel sheet and QR scanner screenshots were removed with those screens.
+
+### Removed
+- The old tunnel list and tunnel editor inherited from AmneziaWG/WireGuard (Settings > Advanced),
+  together with adding tunnels from a QR code, a file or by hand, exporting tunnels as a zip
+  file, and the old settings screen. The app now only has the RouteVPN screens: login, VPN,
+  account, devices and settings.
+- The camera permission (it was only used by the QR code scanner).
+- The root kernel module mode, the command-line tools installer, the "multiple tunnels at once"
+  option and the "allow remote control apps" option.
+- Languages other than English and Bengali.
+- Tunnels added with the old screens are deleted when the updated app starts; only the RouteVPN
+  connection, your sign-in and your settings are kept. A connected old tunnel is disconnected
+  first, including one the removed kernel module mode started (this asks for root once). An old
+  tunnel you named "RouteVPN" is deleted too instead of being kept as "RouteVPN-old". Save any of those configurations elsewhere before updating if you still need them.
+- Build: the `zxing-android-embedded` (QR scanner), `androidx.biometric` and
+  `androidx.preference` dependencies.
+
+### Security
+- Other apps can no longer turn tunnels on or off: the `SET_TUNNEL_UP`/`SET_TUNNEL_DOWN`
+  intents and the `CONTROL_TUNNELS` permission were removed, as were the managed-configuration
+  restrictions (admin policy) that only applied to the removed export features.
+
 ## [1.0.8]
 
 ### Security

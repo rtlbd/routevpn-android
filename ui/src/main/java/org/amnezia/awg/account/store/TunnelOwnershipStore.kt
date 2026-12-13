@@ -11,8 +11,8 @@ import kotlinx.coroutines.flow.first
 
 /**
  * Remembers that the tunnel named "RouteVPN" in the shared tunnel list was created by the RouteVPN
- * screens, so a tunnel the user imported under that name in the classic list (Settings > Advanced)
- * is never adopted, overwritten or deleted. Not a secret; kept in the account DataStore and cleared
+ * screens, so a tunnel the user imported under that name in the classic list (removed; older
+ * versions only) is never adopted or overwritten, and `LegacyTunnelCleanup` deletes it. Not a secret; kept in the account DataStore and cleared
  * on sign-out together with the tunnel.
  */
 class TunnelOwnershipStore(private val dataStore: DataStore<Preferences>) {

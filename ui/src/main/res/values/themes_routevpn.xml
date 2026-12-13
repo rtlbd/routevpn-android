@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Theme of the RouteVPN screens (launch, login, VPN, account, devices): dark navy, from the
-     approved designs. Always dark: it does not follow the system or the "dark theme" setting.
-     The classic screens (tunnel list, editor, settings, log viewer) keep AppTheme. -->
+<!-- Theme of the RouteVPN screens (launch, login, VPN, account, devices, settings, logs): dark
+     navy, from the approved designs. Always dark: it does not follow the system. AppTheme stays
+     only as the base of NoBackgroundTheme (TunnelToggleActivity, the tile's consent screen). -->
 <resources>
 
     <style name="Base.Theme.RouteVPN" parent="Theme.Material3.Dark.NoActionBar">
@@ -39,8 +39,8 @@
         <item name="android:windowBackground">@color/routevpn_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <!-- No wallpaper colours (Application applies DynamicColors to every activity): the
-             RouteVPN screens keep the brand palette. -->
+        <!-- No wallpaper colours: the RouteVPN screens keep the brand palette even if a
+             library applies DynamicColors. -->
         <item name="dynamicColorThemeOverlay">@null</item>
         <item name="materialButtonStyle">@style/Widget.RouteVPN.Button</item>
         <item name="textInputStyle">@style/Widget.RouteVPN.TextInputLayout</item>

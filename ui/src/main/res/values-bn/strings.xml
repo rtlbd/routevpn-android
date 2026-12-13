@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bengali for values/strings.xml: engine, config and log viewer messages (ErrorMessages,
+     configStore, TunnelManager, TunnelToggleActivity, LogViewerActivity, DownloadsFileSaver). -->
+<resources>
+    <string name="bad_config_context">%1$s-এর %2$s</string>
+    <string name="bad_config_context_top_level">%s</string>
+    <string name="bad_config_error">%2$s-এ %1$s</string>
+    <string name="bad_config_explanation_pka">: ধনাত্মক এবং 65535-এর বেশি নয় এমন হতে হবে</string>
+    <string name="bad_config_explanation_positive_number">: ধনাত্মক হতে হবে</string>
+    <string name="bad_config_explanation_udp_port">: একটি বৈধ UDP পোর্ট নম্বর হতে হবে</string>
+    <string name="bad_config_reason_invalid_key">অবৈধ কী</string>
+    <string name="bad_config_reason_invalid_number">অবৈধ সংখ্যা</string>
+    <string name="bad_config_reason_invalid_value">অবৈধ মান</string>
+    <string name="bad_config_reason_missing_attribute">অ্যাট্রিবিউট নেই</string>
+    <string name="bad_config_reason_missing_section">সেকশন নেই</string>
+    <string name="bad_config_reason_syntax_error">সিনট্যাক্স ত্রুটি</string>
+    <string name="bad_config_reason_unknown_attribute">অজানা অ্যাট্রিবিউট</string>
+    <string name="bad_config_reason_unknown_section">অজানা সেকশন</string>
+    <string name="config_delete_error">কনফিগারেশন ফাইল %s মোছা যায়নি</string>
+    <string name="config_exists_error">“%s”-এর কনফিগারেশন আগে থেকেই আছে</string>
+    <string name="config_file_exists_error">কনফিগারেশন ফাইল “%s” আগে থেকেই আছে</string>
+    <string name="config_not_found_error">কনফিগারেশন ফাইল “%s” পাওয়া যায়নি</string>
+    <string name="config_rename_error">কনফিগারেশন ফাইল “%s”-এর নাম বদলানো যায়নি</string>
+    <string name="create_bin_dir_error">লোকাল বাইনারি ফোল্ডার তৈরি করা যায়নি</string>
+    <string name="create_downloads_file_error">ডাউনলোড ফোল্ডারে ফাইল তৈরি করা যায়নি</string>
+    <string name="create_output_dir_error">আউটপুট ফোল্ডার তৈরি করা যায়নি</string>
+    <string name="create_temp_dir_error">লোকাল অস্থায়ী ফোল্ডার তৈরি করা যায়নি</string>
+    <string name="error_root">রুট অ্যাক্সেস নিয়ে আবার চেষ্টা করুন</string>
+    <string name="generic_error">অজানা “%s” ত্রুটি</string>
+    <string name="key_contents_error">কী-তে ভুল অক্ষর আছে</string>
+    <string name="key_length_error">কী-এর দৈর্ঘ্য ভুল</string>
+    <string name="key_length_explanation_base64">: AmneziaWG base64 কী 44 অক্ষরের (32 বাইট) হতে হবে</string>
+    <string name="key_length_explanation_binary">: AmneziaWG কী 32 বাইটের হতে হবে</string>
+    <string name="key_length_explanation_hex">: AmneziaWG hex কী 64 অক্ষরের (32 বাইট) হতে হবে</string>
+    <string name="log_export_error">লগ এক্সপোর্ট করা যায়নি: %s</string>
+    <string name="log_export_subject">RouteVPN Android লগ ফাইল</string>
+    <string name="log_export_success">“%s”-এ সেভ হয়েছে</string>
+    <string name="log_export_title">লগ ফাইল এক্সপোর্ট করুন</string>
+    <string name="module_version_error">কার্নেল মডিউলের ভার্সন জানা যায়নি</string>
+    <string name="no_config_error">কনফিগারেশন ছাড়া টানেল চালু করার চেষ্টা হয়েছে</string>
+    <string name="parse_error_generic">স্ট্রিং</string>
+    <string name="parse_error_inet_address">IP ঠিকানা</string>
+    <string name="parse_error_inet_endpoint">এন্ডপয়েন্ট</string>
+    <string name="parse_error_inet_network">IP নেটওয়ার্ক</string>
+    <string name="parse_error_integer">সংখ্যা</string>
+    <string name="parse_error_reason">%1$s “%2$s” পার্স করা যায়নি</string>
+    <string name="shell_exit_status_read_error">শেল এক্সিট স্ট্যাটাস পড়তে পারেনি</string>
+    <string name="shell_marker_count_error">শেল 4টি মার্কার আশা করেছিল, পেয়েছে %d</string>
+    <string name="shell_start_error">শেল চালু হয়নি: %d</string>
+    <string name="toggle_error">RouteVPN টানেল চালু/বন্ধ করতে ত্রুটি: %s</string>
+    <string name="tun_create_error">tun ডিভাইস তৈরি করা যায়নি</string>
+    <string name="tunnel_config_error">টানেল কনফিগার করা যায়নি (awg-quick ফেরত দিয়েছে %d)</string>
+    <string name="tunnel_error_already_exists">টানেল “%s” আগে থেকেই আছে</string>
+    <string name="tunnel_error_invalid_name">অবৈধ নাম</string>
+    <string name="tunnel_on_error">টানেল চালু করা যায়নি (wgTurnOn ফেরত দিয়েছে %d)</string>
+    <string name="tunnel_dns_failure">DNS হোস্টনেম রিজলভ করা যায়নি: “%s”</string>
+    <string name="unknown_error">অজানা ত্রুটি</string>
+    <string name="vpn_not_authorized_error">ব্যবহারকারী VPN সার্ভিসের অনুমতি দেননি</string>
+    <string name="vpn_start_error">Android VPN সার্ভিস চালু করা যায়নি</string>
+</resources>

@@ -42,8 +42,8 @@ class AuthActivity : RouteVpnActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!Application.getAccount().isAvailable) {
-            // Builds without a RouteVPN API have no login (LaunchActivity does not open this screen).
-            startActivity(Navigation.advancedTunnels(this))
+            // Builds without a RouteVPN API have no login: the launch screen says so and closes.
+            startActivity(Navigation.launch(this))
             finish()
             return
         }

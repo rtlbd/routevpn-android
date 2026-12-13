@@ -10,10 +10,10 @@ import android.net.Uri
 import org.amnezia.awg.BuildConfig
 import org.amnezia.awg.accountui.AccountActivity
 import org.amnezia.awg.accountui.DevicesActivity
-import org.amnezia.awg.activity.MainActivity
-import org.amnezia.awg.activity.SettingsActivity
+import org.amnezia.awg.activity.LogViewerActivity
 import org.amnezia.awg.auth.AuthActivity
 import org.amnezia.awg.launch.LaunchActivity
+import org.amnezia.awg.settings.RouteSettingsActivity
 import org.amnezia.awg.vpn.VpnActivity
 
 /**
@@ -65,11 +65,11 @@ object Navigation {
     fun devices(context: Context, deviceLimitReached: Boolean = false): Intent =
         Intent(context, DevicesActivity::class.java).putExtra(EXTRA_DEVICE_LIMIT, deviceLimitReached)
 
-    /** The existing settings screen. */
-    fun settings(context: Context): Intent = Intent(context, SettingsActivity::class.java)
+    /** RouteVPN settings (Quick Settings tile, logs, version), on top. */
+    fun settings(context: Context): Intent = Intent(context, RouteSettingsActivity::class.java)
 
-    /** Settings > Advanced: the classic tunnel list, editor and QR import (MainActivity). */
-    fun advancedTunnels(context: Context): Intent = Intent(context, MainActivity::class.java)
+    /** The log viewer, on top of the settings screen. */
+    fun logs(context: Context): Intent = Intent(context, LogViewerActivity::class.java)
 
     /** True if this build has a "Renew plan" link (`routevpnRenewUrl`). */
     val hasRenewUrl: Boolean

@@ -31,6 +31,16 @@ JDK 17. The native build downloads the NDK, CMake and the pinned Go toolchain (S
 - R8: keep rules in `ui/proguard-android-optimize.txt` (JNI `native` methods must stay kept). Use the
   vendored `r8-analyzer` skill for keep-rule questions.
 - AGP is 8.13; for the AGP 9 move use the vendored `agp-9-upgrade` skill in a dedicated PR.
+- `routevpnApiBaseUrl` (`gradle.properties`) must be set for release builds: the app has no
+  screens without the RouteVPN API (the classic tunnel list is gone), so an API-less release only
+  shows an error. Debug builds with `-ProutevpnApiBaseUrl=` use the in-app mock (emulator workflow).
+- `buildFeatures.dataBinding` + kapt stay on even when no layout uses data binding expressions:
+  `TunnelManager`/`ObservableTunnel` extend `BaseObservable` and use the generated `BR` class.
+- Languages: `androidResources.localeFilters` keeps English and Bengali only; resources for other
+  locales (ours or from libraries) are not packaged.
+- `emulator.yml` (`scripts/ci/emulator-run.sh`): `tests` runs `SmokeTest`; `screenshots` saves the
+  login screen from the launcher only (the tunnel list, add-tunnel sheet and QR screenshots went
+  with those screens).
 
 ## Signing
 

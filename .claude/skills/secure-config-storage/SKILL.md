@@ -13,7 +13,7 @@ and to this codebase.
 
 | Asset | Where it is today | Exposure if leaked |
 |---|---|---|
-| Interface `PrivateKey`, peer `PresharedKey` | Config files from `FileConfigStore` (`filesDir/<name>.conf`, plain text, app-private) | Impersonate the user's device on the VPN server |
+| Interface `PrivateKey`, peer `PresharedKey` | The "RouteVPN" tunnel config from `FileConfigStore` (`filesDir/RouteVPN.conf`, plain text, app-private). Tunnels imported in older versions are deleted on start (`vpn/LegacyTunnelCleanup`). The app has no way to show, copy, share or export a config | Impersonate the user's device on the VPN server |
 | AWG obfuscation values (`H1`–`H4`, `I1`–`I5`, `S*`, `J*`) | Same config files | Lets a censor fingerprint the server |
 | Server endpoints | Same | Server blocking |
 | Account access/refresh tokens, prepaid card numbers | `account/session/SessionManager` keeps the access token in memory only; the refresh token and user are sealed by `account/store/KeystoreSecretBox` (AES-GCM, API 23+; `UnencryptedSecretBox` on API 21–22) in the DataStore `account`. Card numbers are sent once at sign-in and never stored | Account takeover, subscription abuse |
@@ -26,9 +26,12 @@ and to this codebase.
    fine; API keys are not (anything in an APK is public). Signing material lives only in GitHub
    secrets (see `routevpn-build-release`).
 2. **Never log or export secrets.** No `Log.*` of `Config`, `toAwgQuickString()`,
-   `toAwgUserspaceString()`, keys, tokens, `Authorization` headers or full API responses. The in-app
-   log viewer (`LogViewerActivity`) exports logcat through a FileProvider, so anything logged can
-   end up in a user's bug report. Release builds must not enable HTTP body logging.
+   `toAwgUserspaceString()`, keys, tokens, `Authorization` headers or full API responses (and no
+   tunnel names that could identify a user; `LegacyTunnelCleanup` logs counts only). The in-app
+   log viewer (`LogViewerActivity`, opened from Settings) exports logcat through a FileProvider, so
+   anything logged can end up in a user's bug report. Release builds must not enable HTTP body
+   logging. There is no config export (the zip exporter, QR/clipboard copy and the "reveal
+   private key" editor were removed); do not add one without a security review.
 3. **Backups stay off.** `android:allowBackup="false"` is set in `ui/src/main/AndroidManifest.xml`;
    keep it. If you ever enable backup, add `dataExtractionRules`/`fullBackupContent` that exclude
    `files/*.conf`, DataStore, and token storage.
@@ -43,16 +46,23 @@ and to this codebase.
    `configStore/ConfigStore.kt`) wired in `Application.onCreate`, with a migration path, and keep
    `FileConfigStore` untouched. Note `FileConfigStore.save` truncates then writes (not atomic): write
    to a temp file and rename if you build on it.
-6. **Exported components** (keep the existing protection when editing the manifest):
-   - `TunnelManager$IntentReceiver`: exported, guarded by
-     `${applicationId}.permission.CONTROL_TUNNELS` (`protectionLevel="dangerous"`) **and**
-     `UserKnobs.allowRemoteControlIntents` (off by default).
-   - `QuickTileService`: `BIND_QUICK_SETTINGS_TILE`.
-   - `GoBackend$VpnService`: `BIND_VPN_SERVICE`, not exported.
-   - The log FileProvider: not exported, grant-uri only.
-   New components default to `exported="false"`.
-7. **Admin policy:** `AdminKnobs` reads managed restrictions (`app_restrictions.xml`,
-   `disable_config_export`). Respect it in any new export/share feature (QR, file, clipboard).
+6. **Exported components** (the complete list; keep it this short):
+   - `launch/LaunchActivity`: launcher (`MAIN`/`LAUNCHER`) and the tile long-press target
+     (`QS_TILE_PREFERENCES`). Takes no extras; it only restores the session and routes.
+   - `QuickTileService`: guarded by `BIND_QUICK_SETTINGS_TILE`.
+   - `BootShutdownReceiver`: `BOOT_COMPLETED`/`ACTION_SHUTDOWN` (system broadcasts); with
+     GoBackend it does nothing beyond starting the process at boot (its restore/save paths act
+     only for `AwgQuickBackend`, which the app never selects).
+   - `GoBackend$VpnService` (from `:tunnel`): guarded by `BIND_VPN_SERVICE`.
+   Everything else is `exported="false"`: the RouteVPN screens, `RouteSettingsActivity`,
+   `TunnelToggleActivity`, `LogViewerActivity` and its FileProvider (grant-uri only). There is
+   **no** remote-control receiver (`TunnelManager$IntentReceiver`, `SET_TUNNEL_UP/DOWN`) and no
+   `CONTROL_TUNNELS` permission any more. New components default to `exported="false"`; a new
+   exported one, or one that changes tunnel state from outside the app, needs a security review.
+7. **Permissions:** `INTERNET`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`,
+   `SYSTEM_ALERT_WINDOW` (API 34+, tile fallback), `WRITE_EXTERNAL_STORAGE` (API ≤ 28, log
+   export). No `CAMERA` (the QR scanner is gone). No managed-configuration restrictions
+   (`AdminKnobs`/`app_restrictions.xml` were removed with config export).
 
 ## Android Keystore pattern (for tokens or config encryption)
 
@@ -70,8 +80,8 @@ KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").app
 - minSdk is 21: `KeyGenParameterSpec` needs API 23. Gate it and decide the API 21–22 behaviour
   explicitly (e.g. app-private storage only), do not silently store plain text under a "secure" name.
 - Do **not** require user authentication on the key for VPN configs: Always-on VPN starts the tunnel
-  at boot without the user present. (`BiometricAuthenticator` already gates revealing the private
-  key in `TunnelEditorFragment`; keep UI gating separate from storage encryption.)
+  at boot without the user present. (The app has no biometric prompt any more; if UI gating comes
+  back, keep it separate from storage encryption.)
 - Handle `KeyPermanentlyInvalidatedException` / Keystore loss: wipe and re-fetch from the server,
   never crash in `Application.onCreate`.
 - Prefer DataStore (already a dependency) holding encrypted blobs over new crypto libraries.
@@ -94,13 +104,13 @@ KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").app
 
 | MASVS | Check in this repo |
 |---|---|
-| STORAGE-1/2 | Secrets only in app-private storage or Keystore-encrypted; not in logs, backups, clipboard (clipboard copy of keys exists via `ClipboardUtils` — keep it user-initiated). |
+| STORAGE-1/2 | Secrets only in app-private storage or Keystore-encrypted; not in logs, backups or the clipboard (the app has no key/config copy or export). |
 | CRYPTO-1/2 | Platform crypto only (Keystore, `Curve25519` in `crypto/` for WireGuard keys); no custom ciphers, no hard-coded keys/IVs. |
 | AUTH-1/2 | Server-side session validation, token rotation, logout clears everything. |
 | NETWORK-1/2 | TLS everywhere for the API, no cleartext, pinning with backup pin. |
-| PLATFORM-1/2/3 | Exported components permission-guarded; no implicit intents carrying secrets; WebViews (none today) not added without review. |
+| PLATFORM-1/2/3 | Only the exported components listed in rule 6, each permission-guarded or harmless; no implicit intents carrying secrets; WebViews (none today) not added without review. |
 | CODE-1/2/3/4 | minSdk/targetSdk current, dependencies scanned (Dependency review + govulncheck in CI), input validation in the config parser. |
-| RESILIENCE | Root/tamper detection is **not** a goal: the app has a root-only kernel backend (`AwgQuickBackend`). Do not add root blocking. |
+| RESILIENCE | Root/tamper detection is **not** a goal (rooted users are legitimate; `:tunnel` still contains the root-only `AwgQuickBackend`, though the app always uses `GoBackend`). Do not add root blocking. |
 | PRIVACY-1/2 | No analytics/ads SDKs in the VPN path; no traffic logging; data minimisation in API calls. |
 
 Report findings using `CODE_REVIEW.md` §2 (Security review requirements).

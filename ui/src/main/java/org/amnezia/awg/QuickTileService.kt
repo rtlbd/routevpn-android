@@ -19,11 +19,11 @@ import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.databinding.Observable
 import androidx.databinding.Observable.OnPropertyChangedCallback
-import org.amnezia.awg.activity.MainActivity
 import org.amnezia.awg.activity.TunnelToggleActivity
 import org.amnezia.awg.backend.Tunnel
 import org.amnezia.awg.model.ObservableTunnel
 import org.amnezia.awg.navigation.Navigation
+import org.amnezia.awg.settings.QuickTileState
 import org.amnezia.awg.util.applicationScope
 import org.amnezia.awg.widget.SlashDrawable
 import kotlinx.coroutines.launch
@@ -55,9 +55,8 @@ class QuickTileService : TileService() {
     override fun onClick() {
         when (val tunnel = tunnel) {
             null -> {
-                // RouteVPN: no tunnel yet (or signed out) opens the app's start screen, not the classic list.
-                val intent = if (Application.getAccount().isAvailable) Navigation.launch(this) else Intent(this, MainActivity::class.java)
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                // RouteVPN: no tunnel yet (or signed out) opens the app's start screen.
+                val intent = Navigation.launch(this)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
                 } else {
@@ -89,7 +88,6 @@ class QuickTileService : TileService() {
     }
 
     override fun onCreate() {
-        isAdded = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             iconOn = Icon.createWithResource(this, R.drawable.ic_tile)
             iconOff = iconOn
@@ -111,15 +109,11 @@ class QuickTileService : TileService() {
         iconOff = Icon.createWithBitmap(b)
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        isAdded = false
-    }
-
     override fun onStartListening() {
         Application.getTunnelManager().addOnPropertyChangedCallback(onTunnelChangedCallback)
         tunnel?.addOnPropertyChangedCallback(onStateChangedCallback)
         updateTile()
+        applicationScope.launch { QuickTileState.setAdded(true) }
     }
 
     override fun onStopListening() {
@@ -128,11 +122,11 @@ class QuickTileService : TileService() {
     }
 
     override fun onTileAdded() {
-        isAdded = true
+        applicationScope.launch { QuickTileState.setAdded(true) }
     }
 
     override fun onTileRemoved() {
-        isAdded = false
+        applicationScope.launch { QuickTileState.setAdded(false) }
     }
 
     private fun updateTile() {
@@ -183,7 +177,5 @@ class QuickTileService : TileService() {
 
     companion object {
         private const val TAG = "AmneziaWG/QuickTileService"
-        var isAdded: Boolean = false
-            private set
     }
 }

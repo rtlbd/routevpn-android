@@ -13,9 +13,10 @@ class LaunchRouterTest {
     private val signedIn = SessionState.SignedIn(AccountUser("u1", AccountKind.CARD, cardLast4 = "0002"))
 
     @Test
-    fun withoutAnApiTheClassicTunnelListOpens() {
-        assertEquals(LaunchDestination.ADVANCED, LaunchRouter.destination(false, signedIn))
-        assertEquals(LaunchDestination.ADVANCED, LaunchRouter.destination(false, SessionState.SignedOut))
+    fun withoutAnApiNothingOpens() {
+        assertEquals(LaunchDestination.UNAVAILABLE, LaunchRouter.destination(false, signedIn))
+        assertEquals(LaunchDestination.UNAVAILABLE, LaunchRouter.destination(false, SessionState.SignedOut))
+        assertEquals(LaunchDestination.UNAVAILABLE, LaunchRouter.destination(false, SessionState.Unknown))
     }
 
     @Test

@@ -6,8 +6,6 @@ package org.amnezia.awg.util
 
 import android.content.res.Resources
 import android.os.RemoteException
-import com.google.zxing.ChecksumException
-import com.google.zxing.NotFoundException
 import org.amnezia.awg.Application
 import org.amnezia.awg.R
 import org.amnezia.awg.backend.BackendException
@@ -87,14 +85,6 @@ object ErrorMessages {
 
             rootCause is RootShellException -> {
                 resources.getString(RSE_REASON_MAP.getValue(rootCause.reason), *rootCause.format)
-            }
-
-            rootCause is NotFoundException -> {
-                resources.getString(R.string.error_no_qr_found)
-            }
-
-            rootCause is ChecksumException -> {
-                resources.getString(R.string.error_qr_checksum)
             }
 
             rootCause.localizedMessage != null -> {

@@ -76,6 +76,9 @@ android {
         }
     }
     androidResources {
+        // The app ships English (default, res/resources.properties) and Bengali only; drop library
+        // translations for other languages so the UI never mixes languages.
+        localeFilters += listOf("en", "bn")
         generateLocaleConfig = true
     }
     lint {
@@ -92,15 +95,12 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.coordinatorlayout)
-    implementation(libs.androidx.biometric)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.fragment.ktx)
-    implementation(libs.androidx.preference.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.google.material)
-    implementation(libs.zxing.android.embedded)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)

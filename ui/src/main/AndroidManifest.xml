@@ -3,7 +3,6 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:installLocation="internalOnly">
 
-    <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -18,19 +17,6 @@
     <uses-feature
         android:name="android.hardware.touchscreen"
         android:required="false" />
-    <uses-feature
-        android:name="android.hardware.camera.any"
-        android:required="false" />
-    <uses-feature
-        android:name="android.hardware.camera"
-        android:required="false" />
-
-    <permission
-        android:name="${applicationId}.permission.CONTROL_TUNNELS"
-        android:description="@string/permission_description"
-        android:icon="@mipmap/ic_launcher"
-        android:label="@string/permission_label"
-        android:protectionLevel="dangerous" />
 
     <application
         android:name=".Application"
@@ -48,8 +34,8 @@
             android:excludeFromRecents="true"
             android:theme="@style/NoBackgroundTheme" />
 
-        <!-- Launcher entry: restores the RouteVPN session and opens login or the VPN screen
-             (the classic tunnel list in builds without a RouteVPN API). -->
+        <!-- Launcher entry: restores the RouteVPN session and opens login or the VPN screen.
+             Also the target of a long press on the Quick Settings tile (QS_TILE_PREFERENCES). -->
         <activity
             android:name=".launch.LaunchActivity"
             android:exported="true"
@@ -58,6 +44,9 @@
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
             </intent-filter>
         </activity>
 
@@ -84,32 +73,19 @@
             android:exported="false"
             android:theme="@style/Theme.RouteVPN" />
 
-        <!-- The classic tunnel list, editor and QR import: Settings > Advanced (and the launcher
-             screen of builds without a RouteVPN API). Exported for the Quick Settings tile
-             long-press (QS_TILE_PREFERENCES). -->
         <activity
-            android:name=".activity.MainActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
-            </intent-filter>
-        </activity>
-
-        <activity
-            android:name=".activity.SettingsActivity"
-            android:label="@string/settings"
-            android:theme="@style/AppTheme.NoActionBar"
-            android:parentActivityName=".activity.MainActivity" />
-
-        <activity
-            android:name="com.journeyapps.barcodescanner.CaptureActivity"
-            android:screenOrientation="fullSensor"
-            tools:replace="screenOrientation" />
+            android:name=".settings.RouteSettingsActivity"
+            android:exported="false"
+            android:label="@string/settings_title"
+            android:parentActivityName=".accountui.AccountActivity"
+            android:theme="@style/Theme.RouteVPN" />
 
         <activity
             android:name=".activity.LogViewerActivity"
             android:exported="false"
-            android:label="@string/log_viewer_title">
+            android:label="@string/settings_log_viewer_title"
+            android:parentActivityName=".settings.RouteSettingsActivity"
+            android:theme="@style/Theme.RouteVPN">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
             </intent-filter>
@@ -127,17 +103,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.ACTION_SHUTDOWN" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-        </receiver>
-
-        <receiver
-            android:name=".model.TunnelManager$IntentReceiver"
-            android:exported="true"
-            android:permission="${applicationId}.permission.CONTROL_TUNNELS">
-            <intent-filter>
-                <action android:name="org.amnezia.awg.action.REFRESH_TUNNEL_STATES" />
-                <action android:name="org.amnezia.awg.action.SET_TUNNEL_UP" />
-                <action android:name="org.amnezia.awg.action.SET_TUNNEL_DOWN" />
             </intent-filter>
         </receiver>
 
@@ -159,16 +124,5 @@
                 android:name="android.service.quicksettings.TOGGLEABLE_TILE"
                 android:value="true" />
         </service>
-
-        <meta-data
-            android:name="android.content.APP_RESTRICTIONS"
-            android:resource="@xml/app_restrictions" />
     </application>
-
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
-    </queries>
 </manifest>

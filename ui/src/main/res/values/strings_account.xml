@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Account menu and devices (org.amnezia.awg.accountui), and the Settings > Advanced entry. -->
+<!-- Account menu and devices (org.amnezia.awg.accountui). -->
 <resources>
     <string name="account_title">Account</string>
     <string name="devices_title">Devices</string>
@@ -32,7 +32,7 @@
     <!-- Devices used of the plan's limit, e.g. "2 of 3". -->
     <string name="account_devices_usage">%1$d of %2$d</string>
     <string name="account_settings">Settings</string>
-    <string name="account_settings_summary">Auto-connect, kill switch, advanced</string>
+    <string name="account_settings_summary">Logs, version</string>
     <string name="account_help">Help &amp; support</string>
 
     <!-- Log out and delete account -->
@@ -48,10 +48,6 @@
     <string name="account_delete_card_hint">Card number</string>
     <string name="account_delete_confirm">Delete</string>
     <string name="account_deleting">Deleting account…</string>
-
-    <!-- Settings > Advanced (SettingsActivity): the classic tunnel list, editor and QR import. -->
-    <string name="account_advanced_title">Advanced: manual tunnels</string>
-    <string name="account_advanced_summary">Tunnel list, editor and QR code import</string>
 
     <!-- Devices screen. Arguments: devices used, device limit. -->
     <string name="devices_usage">%1$d of %2$d devices used</string>

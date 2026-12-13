@@ -15,8 +15,8 @@ New app features (login, subscriptions, server lists, Compose screens) sit *on t
 | Layer | Path | Language |
 |---|---|---|
 | Public engine API | `tunnel/src/main/java/org/amnezia/awg/backend/Backend.java`, `Tunnel.java`, `Statistics.java`, `StatusCallback.java`, `BackendException.java` | Java |
-| Userspace backend (default) | `tunnel/src/main/java/org/amnezia/awg/backend/GoBackend.java` (inner `GoBackend.VpnService`) | Java |
-| Kernel backend (root + kernel module) | `tunnel/src/main/java/org/amnezia/awg/backend/AwgQuickBackend.java`, `util/RootShell.java`, `util/ToolsInstaller.java` | Java |
+| Userspace backend (the one the app uses) | `tunnel/src/main/java/org/amnezia/awg/backend/GoBackend.java` (inner `GoBackend.VpnService`) | Java |
+| Kernel backend (root + kernel module; kept in `:tunnel`, not selected by the app) | `tunnel/src/main/java/org/amnezia/awg/backend/AwgQuickBackend.java`, `util/RootShell.java`, `util/ToolsInstaller.java` | Java |
 | JNI bridge class | `tunnel/src/main/java/org/amnezia/awg/GoBackend.java` (static `native` methods) | Java |
 | JNI glue | `tunnel/tools/libwg-go/jni.c` (`Java_org_amnezia_awg_GoBackend_*`) | C |
 | Go engine entry points | `tunnel/tools/libwg-go/api-android.go` (`awgTurnOn`, `awgTurnOff`, `awgGetSocketV4/V6`, `awgGetConfig`, `awgVersion`) | Go |
@@ -24,7 +24,7 @@ New app features (login, subscriptions, server lists, Compose screens) sit *on t
 | Native build | `tunnel/tools/CMakeLists.txt` → `libwg-go.so`, `libwg.so`, `libwg-quick.so`; submodules `tunnel/tools/amneziawg-tools`, `tunnel/tools/elf-cleaner` | CMake |
 | Config model + parser | `tunnel/src/main/java/org/amnezia/awg/config/` (`Config`, `Interface`, `Peer`, `InetEndpoint`, `InetNetwork`, `Attribute`, `BadConfigException`) | Java |
 | Keys | `tunnel/src/main/java/org/amnezia/awg/crypto/` (`Curve25519`, `Key`, `KeyPair`) | Java |
-| App glue | `ui/.../Application.kt` (`determineBackend()`), `ui/.../model/TunnelManager.kt`, `ObservableTunnel.kt` | Kotlin |
+| App glue | `ui/.../Application.kt` (`createBackend()`: always `GoBackend`, plus the Always-on callback), `ui/.../model/TunnelManager.kt`, `ObservableTunnel.kt`; RouteVPN tunnel in `ui/.../vpn/RouteTunnel.kt`, `RouteConfig.kt` | Kotlin |
 
 ## Hard constraints
 
@@ -44,7 +44,9 @@ New app features (login, subscriptions, server lists, Compose screens) sit *on t
    RouteVPN logic in new files/classes in `ui/` (or a new module), not inside `GoBackend`.
 5. **Single userspace tunnel.** `GoBackend` runs one tunnel at a time (`currentTunnel`,
    `currentTunnelHandle`); `setState(UP)` on another tunnel brings the current one down first and
-   rolls back on failure. Multiple tunnels exist only with `AwgQuickBackend`.
+   rolls back on failure. The app keeps a single tunnel, "RouteVPN" (`vpn/LegacyTunnelCleanup`
+   deletes any other on start); multiple concurrent tunnels would need `AwgQuickBackend`, which
+   the app no longer selects (no kernel-module or tools-installer setting).
 6. **Threading.** `Backend.setState/getState/getStatistics` block (DNS pre-resolution retries up to
    10 s, VpnService start waits 2 s). Call them on `Dispatchers.IO`, as `TunnelManager` does.
    Never from the main thread.
@@ -92,16 +94,19 @@ obfuscation/tuning keys `Jc`, `Jmin`, `Jmax`, `S1`–`S4`, `H1`–`H4`, `I1`–`
   (`GO_ACTIVATION_ERROR_CODE`).
 - AWG parameters must match the server exactly; a mismatch looks like "no handshake", not an error.
   Never "normalise" or default them in app code — pass through what the server/API sends.
-- When adding a key: parser + builder + both serialisers + `ConfigTest` cases + the editor proxy
-  (`ui/.../viewmodel/InterfaceProxy.kt`) if user-editable. Confirm the key exists in the pinned
-  `amneziawg-go` (`IpcSet` rejects unknown keys → `awgTurnOn` returns -1).
+- When adding a key: parser + builder + both serialisers + `ConfigTest` cases. There is no
+  tunnel editor in the app any more (configs come from the RouteVPN API), so no UI proxy to update.
+  Confirm the key exists in the pinned `amneziawg-go` (`IpcSet` rejects unknown keys →
+  `awgTurnOn` returns -1).
 
 ## Integrating server-provided configs (RouteVPN backend)
 
 Fetch → `Config.parse()` → `TunnelManager.create(name, config)` or `setTunnelConfig()` →
-`setTunnelState(UP)`. Keep the received config only in the app's private storage via the existing
-`ConfigStore` (see `secure-config-storage` for at-rest protection). Do not write configs to shared
-storage, logs, crash reports or analytics.
+`setTunnelState(UP)`. In the app this is `vpn/VpnController` → `RouteConfig` (adds the device
+private key) → `RouteTunnel` (the "RouteVPN" tunnel). Configs come only from the RouteVPN API:
+there is no QR, file or zip import, and no export. Keep the received config only in the app's
+private storage via the existing `ConfigStore` (see `secure-config-storage` for at-rest
+protection). Do not write configs to shared storage, logs, crash reports or analytics.
 
 ## Verify changes
 
