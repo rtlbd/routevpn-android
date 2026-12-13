@@ -1,0 +1,163 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package org.amnezia.awg.appinfo
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class AppInfoStoreTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val logged = mutableListOf<String>()
+
+    @After
+    fun stop() = scope.cancel()
+
+    private fun file(): File = folder.root.resolve("app_info.preferences_pb")
+
+    private fun log(message: String) = synchronized(logged) { logged += message }
+
+    /** Built as AccountContainer builds it: with [AppInfoStore.corruptionHandler]. */
+    private fun dataStore(file: File = file()): DataStore<Preferences> = PreferenceDataStoreFactory.create(
+        corruptionHandler = AppInfoStore.corruptionHandler { message, _ -> log(message) },
+        scope = scope,
+    ) { file }
+
+    private fun store(dataStore: DataStore<Preferences> = dataStore()) =
+        AppInfoStore(dataStore) { message, _ -> log(message) }
+
+    private fun json(text: String): JsonElement = Json.parseToJsonElement(text)
+
+    private val links = json(
+        """{"renew":"https://example.com/renew","support":"https://example.com/support","faq":"https://example.com/faq",
+           "privacy":"https://example.com/privacy","terms":"https://example.com/terms","website":"https://example.com/"}""",
+    )
+    private val about = json("""{"tagline":{"en":"Fast, private internet","bn":"দ্রুত ও নিরাপদ ইন্টারনেট"},"company":"Route Technologies"}""")
+    private val full = AppInfoParser.parse(links, about)
+
+    @Test
+    fun emptyUntilTheCoreSendsSomething() = runBlocking {
+        assertEquals(AppInfo.EMPTY, store().get())
+    }
+
+    @Test
+    fun anAnswerWithBlocksIsStored() = runBlocking {
+        val store = store()
+        store.update(links, about)
+        assertEquals(full, store.get())
+        assertEquals("https://example.com/terms", store.get().termsUrl)
+        assertTrue("written as one versioned value", file().readBytes().decodeToString().contains("\"v\":1"))
+    }
+
+    @Test
+    fun aSentBlockReplacesTheStoredOneFieldByField() = runBlocking {
+        val store = store()
+        store.update(links, about)
+        store.update(json("""{"renew":null,"support":"https://example.com/help","faq":"http://example.com/faq"}"""), null)
+        val info = store.get()
+        assertEquals(null, info.renewUrl)
+        assertEquals("https://example.com/help", info.supportUrl)
+        assertEquals("an invalid value becomes null", null, info.faqUrl)
+        assertEquals("missing from the sent block: null", null, info.privacyUrl)
+        assertEquals("about was not sent: kept", full.taglineBn, info.taglineBn)
+        assertEquals(full.company, info.company)
+
+        store.update(null, json("""{"tagline":{"en":"New tagline"},"company":null}"""))
+        assertEquals(AppInfo(supportUrl = "https://example.com/help", taglineEn = "New tagline"), store.get())
+    }
+
+    @Test
+    fun anAnswerWithoutBlocksKeepsTheStoredCopy() = runBlocking {
+        val store = store()
+        store.update(links, about)
+        store.update(null, null)
+        assertEquals(full, store.get())
+        // Malformed blocks (not objects) count as not sent.
+        store.update(JsonPrimitive("https://example.com/"), json("[]"))
+        assertEquals(full, store.get())
+    }
+
+    @Test
+    fun everyReadChecksTheValuesAgain() = runBlocking {
+        val dataStore = dataStore()
+        dataStore.edit {
+            it[AppInfoStore.KEY] =
+                """{"v":1,"links":{"renew":"http://example.com/renew","support":"https://example.com/support",""" +
+                """"privacy":"https://user@example.com/"},"about":{"tagline":{"en":"two\nlines","bn":"নিরাপদ"},""" +
+                """"company":"${"x".repeat(101)}"}}"""
+        }
+        assertEquals(AppInfo(supportUrl = "https://example.com/support", taglineBn = "নিরাপদ"), store(dataStore).get())
+    }
+
+    @Test
+    fun unknownVersionOrDamagedValueReadsAsEmpty() = runBlocking {
+        val dataStore = dataStore()
+        val store = store(dataStore)
+        dataStore.edit { it[AppInfoStore.KEY] = """{"v":2,"links":{"renew":"https://example.com/renew"}}""" }
+        assertEquals(AppInfo.EMPTY, store.get())
+        dataStore.edit { it[AppInfoStore.KEY] = "not json" }
+        assertEquals(AppInfo.EMPTY, store.get())
+        dataStore.edit { it[AppInfoStore.KEY] = "[1,2]" }
+        assertEquals(AppInfo.EMPTY, store.get())
+        // The next answer with blocks replaces the damaged value.
+        store.update(links, null)
+        assertEquals(full.copy(taglineEn = null, taglineBn = null, company = null), store.get())
+        assertTrue(logged.isNotEmpty())
+        assertFalse("logs carry no values", logged.any { it.contains("example.com") })
+    }
+
+    @Test
+    fun aCorruptFileReadsAsEmptyAndIsReplacedOnTheNextAnswer() = runBlocking {
+        file().writeBytes(byteArrayOf(0x7f, 0x01, 0x02, 0x03))
+        val store = store()
+        assertEquals(AppInfo.EMPTY, store.get())
+        // Without the handler every update would throw CorruptionException from now on.
+        store.update(links, about)
+        assertEquals(full, store.get())
+        store.update(json("""{"renew":"https://example.com/new-renew"}"""), null)
+        assertEquals("later answers are stored too", "https://example.com/new-renew", store.get().renewUrl)
+        assertTrue(file().readBytes().decodeToString().contains("new-renew"))
+        assertTrue(logged.any { it.contains("damaged") })
+        assertFalse("logs carry no values", logged.any { it.contains("example.com") })
+    }
+
+    @Test
+    fun saveChecksTheValues() = runBlocking {
+        val store = store()
+        store.save(full.copy(renewUrl = "http://example.com/renew", company = "  Route  "))
+        assertEquals(full.copy(renewUrl = null, company = "Route"), store.get())
+    }
+
+    @Test
+    fun theFlowEmitsChanges() = runBlocking {
+        val store = store()
+        assertEquals(AppInfo.EMPTY, store.appInfo.first())
+        val changed = async { withTimeout(5_000) { store.appInfo.first { it.renewUrl != null } } }
+        store.update(links, about)
+        assertEquals(full, changed.await())
+    }
+}

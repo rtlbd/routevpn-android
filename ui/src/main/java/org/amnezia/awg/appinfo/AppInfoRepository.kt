@@ -1,0 +1,118 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package org.amnezia.awg.appinfo
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.amnezia.awg.account.api.ApiResult
+import org.amnezia.awg.account.api.AppConfigDto
+
+/**
+ * The single owner of `GET /app/config` (no session needed). Every screen asks here: the login
+ * screen's update check (`AppUpdateCheck`), the VPN screen's version check (`VpnController`
+ * through its `VpnAccountSource` port) and the screens that show links or texts.
+ *
+ * - **One call at a time:** callers that arrive while a call runs wait for it and share its
+ *   result, success or not. A success is reused for [ttlMillis]; a failure is never reused by a
+ *   later caller.
+ * - **Live result for the version check:** [appConfig] returns what the Core answered (or the
+ *   failure). The stored copy is never turned into an [AppConfigDto]: it holds no version fields
+ *   and cannot ask for, or skip, a forced update.
+ * - **Links and texts:** an answer that carries a `links` or `about` block replaces that block
+ *   in [store] (a field null in the answer becomes null); an answer without them (a Core older
+ *   than these keys) keeps the stored copy. [appInfo] shows the stored copy.
+ * - **Failures never lock anyone out:** an exception from [fetch] becomes
+ *   [ApiResult.UnexpectedResponse]; a store failure is logged (fixed text) and the live result is
+ *   still returned.
+ *
+ * Plain Kotlin, JVM-tested.
+ *
+ * @param fetch the raw call (`AccountRepository.appConfig`).
+ * @param clock monotonic milliseconds (SystemClock.elapsedRealtime on Android).
+ */
+class AppInfoRepository(
+    private val fetch: suspend () -> ApiResult<AppConfigDto>,
+    private val store: AppInfoStore,
+    private val clock: () -> Long = { System.nanoTime() / NANOS_PER_MILLI },
+    private val ttlMillis: Long = TTL_MILLIS,
+    private val log: (String, Throwable?) -> Unit = { _, _ -> },
+) {
+    private class Fetched(val sequence: Long, val at: Long, val result: ApiResult<AppConfigDto>)
+
+    private val lock = Mutex()
+
+    @Volatile
+    private var sequence = 0L
+
+    @Volatile
+    private var last: Fetched? = null
+
+    /** The stored links and texts (validated); [AppInfo.EMPTY] until a Core sends them. */
+    val appInfo: Flow<AppInfo> = store.appInfo
+
+    /** The stored links and texts once. */
+    suspend fun get(): AppInfo = try {
+        store.get()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log("Could not read the stored app info", e)
+        AppInfo.EMPTY
+    }
+
+    /**
+     * `GET /app/config`: a success younger than [ttlMillis], the result of the call running now,
+     * or a new call. Never throws (except cancellation).
+     */
+    suspend fun appConfig(): ApiResult<AppConfigDto> {
+        val seen = sequence
+        return lock.withLock {
+            val previous = last
+            if (previous != null) {
+                // A call finished while this caller waited for the lock: share its result.
+                if (previous.sequence != seen) return@withLock previous.result
+                if (previous.result is ApiResult.Success && clock() - previous.at < ttlMillis) return@withLock previous.result
+            }
+            val result = call()
+            if (result is ApiResult.Success) persist(result.value)
+            val next = sequence + 1
+            last = Fetched(next, clock(), result)
+            sequence = next
+            result
+        }
+    }
+
+    /** Fetches (or reuses within the TTL) so [appInfo] is up to date; the result is not needed. */
+    suspend fun refresh() {
+        appConfig()
+    }
+
+    private suspend fun call(): ApiResult<AppConfigDto> = try {
+        fetch()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ApiResult.UnexpectedResponse(null, e)
+    }
+
+    private suspend fun persist(config: AppConfigDto) {
+        try {
+            store.update(config.links, config.about)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The screens keep the previous copy; the version check still gets the live answer.
+            log("Could not store the app info", e)
+        }
+    }
+
+    companion object {
+        /** How long a successful answer is reused. */
+        const val TTL_MILLIS = 5 * 60 * 1000L
+
+        private const val NANOS_PER_MILLI = 1_000_000L
+    }
+}

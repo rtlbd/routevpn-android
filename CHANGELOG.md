@@ -8,6 +8,39 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Menu: a HELP section (FAQ, Support) and an ABOUT section (Privacy Policy, Terms of Service,
+  About RouteVPN). The links open in the browser and come from the RouteVPN server; an entry
+  without a link is hidden, and so is HELP when it has neither FAQ nor Support.
+- About RouteVPN screen: logo, the tagline set on the server (in Bengali when the app is in
+  Bengali and the server has one), the website link, and "© <year> <company>".
+- Open-source licences screen (from About): every component the app ships, grouped by licence,
+  with the copyright notices from their own licence files and each licence text once.
+
+### Changed
+- The Renew and Support links now come from the RouteVPN server (`GET /app/config`
+  `links`), set by an admin, instead of being fixed when the app is built. The app keeps the last
+  links it received for offline use (also after logging out) and hides a link the server does not
+  set. The app checks links and texts with the server's own rules (a link is an `https://`
+  address in plain ASCII), so a link the server accepted is never hidden; a damaged copy on the
+  phone is replaced by the next answer.
+- The account screen is now the Menu (also the hamburger button's name for screen readers): one
+  card with the account, the plan and a full-width "Renew or change plan" button, then ACCOUNT
+  (Devices, Settings), HELP, ABOUT, a card with Log out and Delete account in red, and the app
+  version at the bottom. Log out and Delete account work as before.
+- The app no longer names its tunnel engine: key-length errors say "Keys must be 32 bytes", and
+  the log viewer shows and exports the app's log tags as `RouteVPN/…` (the tags in code stay
+  `AmneziaWG/…`). The engine is credited on the open-source licences screen.
+- The app's version check and links share one `GET /app/config` call, which is never sent with
+  the account's token and never signs anyone out.
+
+### Removed
+- Settings: the Version card (app and engine version). The app version stays at the bottom of
+  the menu.
+- Menu: the "Help & support" row (replaced by Support under HELP).
+- Build: the `routevpnRenewUrl` and `routevpnSupportUrl` Gradle properties (and
+  `BuildConfig.RENEW_URL` / `SUPPORT_URL`).
+
 ## [1.1.0]
 
 ### Added

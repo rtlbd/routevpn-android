@@ -27,8 +27,10 @@ class VpnMockBackendTest {
         val tunnel = FakeTunnel()
         val preference = FakeLocationPreference()
         val effects = mutableListOf<VpnEffect>()
+        // The raw call, on purpose: this test covers the VPN flow, not AppInfoRepository's sharing.
         val controller = VpnController(
-            RepositoryVpnAccountSource(account.repository), DeviceKeySource { account.keys.current()!! }, tunnel, preference, scope, versionCode = 1,
+            RepositoryVpnAccountSource(account.repository, account.repository::appConfig),
+            DeviceKeySource { account.keys.current()!! }, tunnel, preference, scope, versionCode = 1,
         ).also { c -> scope.launch { c.effects.collect { effects += it } } }
 
         suspend fun start() {

@@ -57,27 +57,31 @@ SDK 36. Native libraries are aligned to 16 KB pages (`zipalign -P 16`, NDK linke
 one; `python3 scripts/ci/release_tool.py check-version --tag v<version>` prints it as
 `highest_previous_version_code` and fails if the new code is not higher.
 
-## RouteVPN API address and links
+## RouteVPN API address
 
-The account layer (`ui/.../account/`) reads its server, and the app its Renew and Help links, from
-Gradle properties. `routevpnApiBaseUrl` is set in the committed `gradle.properties`
-(`https://api.rtlbd.com`); the others are optional, passed with `-P` or set in
-`~/.gradle/gradle.properties`. A `-P` value overrides the committed one.
+The account layer (`ui/.../account/`) reads its server from Gradle properties.
+`routevpnApiBaseUrl` is set in the committed `gradle.properties` (`https://api.rtlbd.com`);
+`routevpnApiPins` is optional, passed with `-P` or set in `~/.gradle/gradle.properties`. A `-P`
+value overrides the committed one.
 
 | Property | Meaning |
 |---|---|
 | `routevpnApiBaseUrl` | API origin, e.g. `https://api.rtlbd.com` (`/v1/` is appended). HTTPS only |
 | `routevpnApiPins` | Comma-separated SPKI pins `sha256/…` for that host: none, or at least two (primary and backup) |
-| `routevpnRenewUrl` | https page for "Renew plan" (`BuildConfig.RENEW_URL`). Empty: the app hides the link |
-| `routevpnSupportUrl` | https page for "Help & support" (`BuildConfig.SUPPORT_URL`). Empty: the app hides the link |
 
 `routevpnApiBaseUrl` and `routevpnApiPins` are checked when Gradle configures the `:ui` project: a
 non-https address, a single pin or a malformed pin fails the build instead of every app start.
 
-None of them is a secret (all end up in the APK). With an empty `routevpnApiBaseUrl`
+Neither is a secret (both end up in the APK). With an empty `routevpnApiBaseUrl`
 (`./gradlew :ui:assembleDebug -ProutevpnApiBaseUrl=`), debug builds use the
 in-app mock API (`account/mock/MockBackendInterceptor`, test accounts in its KDoc). A release
 build without an address has nothing to show (the app has no screens without the RouteVPN API):
 the launch screen shows a short error and closes, so release builds must set it. The API
 contract is the RouteVPN Core API (`docs/api/core-api.md`). The emulator workflow (`scripts/ci/emulator-run.sh`)
 builds with an empty address, so the instrumented tests and screenshots run against the mock.
+
+The app's links (Renew, Support, FAQ, privacy, terms, website) and its "about" texts are
+not build settings: an admin sets them in the Core, and the app reads them from
+`GET /app/config` (`docs/api/core-api.md`, App config). The former `routevpnRenewUrl` and
+`routevpnSupportUrl` properties are gone; passing them has no effect. The debug mock sends sample links
+(`https://example.com/…`) and texts, so mock builds show every entry.

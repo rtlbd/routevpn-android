@@ -9,12 +9,16 @@ import org.amnezia.awg.account.api.ErrorCodes
 import org.amnezia.awg.account.mock.MockBackendInterceptor
 import org.amnezia.awg.account.session.AccountKind
 import org.amnezia.awg.account.session.SessionState
+import org.amnezia.awg.appinfo.AppInfo
+import org.amnezia.awg.appinfo.AppInfoParser
+import org.amnezia.awg.appinfo.AppLink
 import org.amnezia.awg.vpn.RouteConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 /** The debug mock must follow the same contract as the Core, through the real client stack. */
 class MockBackendInterceptorTest {
@@ -223,5 +227,36 @@ class MockBackendInterceptorTest {
     fun appConfig() = runBlocking {
         val repository = TestAccount("https://mock.routevpn.invalid/", testInterceptor = MockBackendInterceptor(latencyMillis = 0, minVersionCode = 7)).repository
         assertEquals(7, repository.appConfig().value().minVersionCode)
+    }
+
+    @Test
+    fun appConfigSendsSampleLinksAndAbout() = runBlocking {
+        val config = account().repository.appConfig().value()
+        val info = AppInfoParser.parse(config.links, config.about)
+        assertEquals(
+            AppInfo(
+                renewUrl = "https://example.com/renew",
+                supportUrl = "https://example.com/support",
+                faqUrl = "https://example.com/faq",
+                privacyUrl = "https://example.com/privacy",
+                termsUrl = "https://example.com/terms",
+                websiteUrl = "https://example.com/",
+                taglineEn = MockBackendInterceptor.SAMPLE_TAGLINE_EN,
+                taglineBn = MockBackendInterceptor.SAMPLE_TAGLINE_BN,
+                company = "Route Technologies",
+            ),
+            info,
+        )
+        assertEquals("every sample passes the shared rules", AppLink.entries, info.links)
+        assertEquals(MockBackendInterceptor.SAMPLE_TAGLINE_BN, info.tagline(Locale("bn", "BD")))
+        assertEquals(MockBackendInterceptor.SAMPLE_TAGLINE_EN, info.tagline(Locale.ENGLISH))
+    }
+
+    @Test
+    fun appConfigLikeAnOlderCore() = runBlocking {
+        val mock = MockBackendInterceptor(latencyMillis = 0, appInfo = false)
+        val config = TestAccount("https://mock.routevpn.invalid/", testInterceptor = mock).repository.appConfig().value()
+        assertNull(config.links)
+        assertNull(config.about)
     }
 }

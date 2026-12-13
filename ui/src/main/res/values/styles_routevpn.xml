@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Widget styles and text appearances of the RouteVPN screens (Theme.RouteVPN). Values from the
      approved designs: 52 dp buttons and fields with 12 dp corners, 16 dp cards. -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Buttons -->
 
@@ -39,11 +39,42 @@
         <item name="android:textAppearance">@style/TextAppearance.RouteVPN.Link</item>
     </style>
 
-    <!-- Text-only red button ("Delete account", "Log out"). -->
-    <style name="Widget.RouteVPN.Button.TextDanger" parent="Widget.Material3.Button.TextButton">
+    <!-- Full-width secondary action on a card ("Renew or change plan" in the menu). -->
+    <style name="Widget.RouteVPN.Button.Tonal" parent="Widget.Material3.Button.TonalButton">
         <item name="android:minHeight">48dp</item>
-        <item name="android:textColor">@color/routevpn_danger_text</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="cornerRadius">@dimen/routevpn_corner_field</item>
+        <item name="backgroundTint">@color/routevpn_chip</item>
+        <item name="android:textColor">@color/routevpn_on_chip</item>
         <item name="android:textAppearance">@style/TextAppearance.RouteVPN.Link</item>
+    </style>
+
+    <!-- Menu -->
+
+    <!-- Section label above a group of menu rows ("ACCOUNT", "HELP", "ABOUT"): 12 sp, capitals,
+         letter-spaced, secondary colour. -->
+    <style name="Widget.RouteVPN.SectionLabel" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">@dimen/routevpn_gap_large</item>
+        <item name="android:layout_marginBottom">@dimen/routevpn_gap_small</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingEnd">4dp</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/routevpn_text_secondary</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.1</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:accessibilityHeading" tools:targetApi="p">true</item>
+    </style>
+
+    <!-- Divider between two menu rows, starting under the row title (16 + 36 + 14 dp). -->
+    <style name="Widget.RouteVPN.MenuDivider" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">1dp</item>
+        <item name="android:layout_marginStart">66dp</item>
+        <item name="android:background">@color/routevpn_surface_border</item>
     </style>
 
     <!-- Text fields -->
@@ -136,6 +167,11 @@
     <style name="TextAppearance.RouteVPN.Body" parent="TextAppearance.Material3.BodyLarge">
         <item name="android:textSize">15sp</item>
         <item name="android:textColor">@color/routevpn_text_primary</item>
+    </style>
+
+    <!-- Title of a menu row ("Devices", "FAQ"): 16 sp. -->
+    <style name="TextAppearance.RouteVPN.RowTitle" parent="TextAppearance.RouteVPN.Body">
+        <item name="android:textSize">16sp</item>
     </style>
 
     <style name="TextAppearance.RouteVPN.BodySecondary" parent="TextAppearance.RouteVPN.Body">

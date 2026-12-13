@@ -1,0 +1,123 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package org.amnezia.awg.appinfo
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+import java.io.IOException
+
+/**
+ * The last [AppInfo] the Core sent, so the links and texts show offline and before the first
+ * answer. Kept in its own DataStore file (`app_info`, created once in `AccountContainer` with
+ * [corruptionHandler]): not a secret, and **not** cleared on sign-out (the links do not belong to
+ * an account).
+ *
+ * The value is one versioned JSON string, `{"v":1,"links":{…},"about":{…}}`, with the blocks in
+ * the wire shape. Every read checks the fields again with [AppInfoParser], so a value written by
+ * an older build with looser rules, or damaged on disk, can never reach a screen; an unknown
+ * version or unreadable value reads as [AppInfo.EMPTY].
+ *
+ * Never used for the forced-update decision: it holds no version fields.
+ */
+class AppInfoStore(
+    private val dataStore: DataStore<Preferences>,
+    private val log: (String, Throwable?) -> Unit = { _, _ -> },
+) {
+    /** The stored info (validated), [AppInfo.EMPTY] when there is none; emits on every change. */
+    val appInfo: Flow<AppInfo> = dataStore.data
+        .catch { e ->
+            if (e !is IOException) throw e
+            log("Could not read the stored app info", e)
+            emit(emptyPreferences())
+        }
+        .map { decode(it[KEY]) }
+        .distinctUntilChanged()
+
+    suspend fun get(): AppInfo = appInfo.first()
+
+    /**
+     * Applies one `GET /app/config` answer: each block that was sent replaces its stored fields (a
+     * field null or invalid in the answer becomes null); a block that was not sent keeps them. No
+     * write when neither block was sent or nothing changed. Throws if the DataStore cannot be written.
+     */
+    suspend fun update(links: JsonElement?, about: JsonElement?) {
+        if (!AppInfoParser.isBlock(links) && !AppInfoParser.isBlock(about)) return
+        dataStore.edit { prefs ->
+            val encoded = encode(AppInfoParser.merge(decode(prefs[KEY]), links, about))
+            // DataStore skips the disk write when the value is unchanged.
+            if (prefs[KEY] != encoded) prefs[KEY] = encoded
+        }
+    }
+
+    /** Replaces the stored info with [info] (each field checked again first). */
+    suspend fun save(info: AppInfo) {
+        val value = encode(AppInfoParser.validated(info))
+        dataStore.edit { it[KEY] = value }
+    }
+
+    private fun encode(info: AppInfo): String = buildJsonObject {
+        put(FIELD_VERSION, VERSION)
+        put(FIELD_LINKS, AppInfoParser.linksJson(info))
+        put(FIELD_ABOUT, AppInfoParser.aboutJson(info))
+    }.toString()
+
+    private fun decode(value: String?): AppInfo {
+        if (value == null) return AppInfo.EMPTY
+        val root = try {
+            Json.parseToJsonElement(value) as? JsonObject
+        } catch (e: SerializationException) {
+            null
+        } catch (e: IllegalArgumentException) {
+            null
+        }
+        val version = (root?.get(FIELD_VERSION) as? JsonPrimitive)?.intOrNull
+        if (root == null || version != VERSION) {
+            log("Stored app info is unreadable; ignoring it", null)
+            return AppInfo.EMPTY
+        }
+        return AppInfoParser.parse(root[FIELD_LINKS], root[FIELD_ABOUT])
+    }
+
+    companion object {
+        /** Name of the DataStore file (`datastore/app_info.preferences_pb`). */
+        const val DATASTORE_NAME = "app_info"
+
+        /**
+         * The corruption handler the `app_info` DataStore must be created with: a damaged file is
+         * replaced by an empty one. Without it, reads come back empty but every later write throws
+         * `CorruptionException`, so the links could never be stored again until the app's data is
+         * cleared. The file holds only public values, which the next `/app/config` answer restores.
+         */
+        fun corruptionHandler(log: (String, Throwable?) -> Unit = { _, _ -> }): ReplaceFileCorruptionHandler<Preferences> =
+            ReplaceFileCorruptionHandler { e ->
+                log("Stored app info file is damaged; replacing it", e)
+                emptyPreferences()
+            }
+
+        /** Preference key of the JSON value. Visible for tests. */
+        internal val KEY = stringPreferencesKey("app_info")
+
+        private const val VERSION = 1
+        private const val FIELD_VERSION = "v"
+        private const val FIELD_LINKS = "links"
+        private const val FIELD_ABOUT = "about"
+    }
+}

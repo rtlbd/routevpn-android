@@ -141,8 +141,49 @@ or `{card_code}` (a card the account redeemed) for card accounts (wrong: `422 in
 
 ## App config
 
-`GET app/config?platform=android` (no session needed) → `{min_version_code,
-latest_version_code, update_url}`. Below `min_version_code` the app asks for an update.
+`GET app/config?platform=android` → `{platform, min_version_code, latest_version_code,
+update_url, links, about}`:
+
+```json
+{"data": {"platform": "android", "min_version_code": 10, "latest_version_code": 12, "update_url": "https://…",
+  "links": {"renew": "https://…", "support": "https://…", "faq": null, "privacy": "https://…", "terms": "https://…", "website": "https://…"},
+  "about": {"tagline": {"en": "…", "bn": "…"}, "company": "Route Technologies"}}}
+```
+
+- **Public.** `SessionManager` never adds the access token to it, never refreshes for it and never
+  signs out because of it (like `auth/*`): it works signed out and with a dead session.
+- **One owner.** Every caller goes through `appinfo/AppInfoRepository`: the login screen's
+  update check (`AppUpdateCheck`), the VPN screen's (`VpnController`, port
+  `VpnAccountSource.appConfig`), the Menu and the About screen. Concurrent callers share one call; a
+  success is reused for 5 minutes, a failure is not.
+- **Version check.** Below `min_version_code` the app asks for an update. Only a live answer
+  decides it: the stored links copy has no version fields, and a failure (offline, 5xx) never
+  asks for an update, so the check cannot lock anyone out.
+- **Links and texts** (`links`, `about`; all keys always sent, each value a string or null) are
+  set by an admin in the Core. The app checks every field with the same rules as the Core's
+  `appinfo.Normalize` (`appinfo/AppInfoParser`, links in `appinfo/LinkRule`), so it never hides a
+  value the Core saved and never shows one the Core would refuse. Values are trimmed as Go's
+  `strings.TrimSpace` does. A link starts with `https://` (lower case), is printable ASCII
+  without a backslash (anything else percent-encoded, an internationalised host in its `xn--`
+  form), has well-formed `%` escapes in its path and fragment, no user name or password, a host
+  that is a domain name (labels of letters, digits, `-` and `_`, the last one not a number), an
+  IPv4 address or an IPv6 address in brackets, a port from 1 to 65535 if any, and at most 2048
+  bytes. `tagline.en`, `tagline.bn` (at most 160 code points) and `company` (at most 100) are
+  single lines without control or format characters, except zero-width non-joiner/joiner
+  (Bengali needs them). `LinkRuleTest` carries the Core's `TestCheckLink` vectors: change both
+  sides together. Null or empty means unset; an invalid field
+  becomes null without affecting the others, and texts are refused, never truncated. `links`
+  and `about` are read as raw JSON, so a malformed block cannot fail the response (and skip a
+  forced update); a block that is not an object counts as not sent.
+- **Stored copy.** A success that carries a block replaces that block in the DataStore
+  `app_info` (`appinfo/AppInfoStore`, one versioned JSON value, checked again on every read; a
+  field null in the answer becomes null). A damaged file is replaced by an empty one
+  (`AppInfoStore.corruptionHandler`), so the next answer is stored again. A Core that does not send the keys keeps the stored
+  copy. Sign-out does not clear it. A null link hides its button (Renew on the VPN screen and in
+  the Menu; FAQ, Support, Privacy Policy and Terms of Service in the Menu; Website on the About
+  screen; a tagline that is null for the app's language falls back to English and hides when
+  both are null); links open in the browser through `Navigation.openUrl`
+  (https only).
 
 ## App-only error codes
 
@@ -153,6 +194,7 @@ Outcomes the app makes itself, never sent by the Core (prefix `app_`): `app_inva
 ## Debug mock
 
 Debug builds with an empty `routevpnApiBaseUrl` use `MockBackendInterceptor`, which follows this
-page (envelopes, codes, the device and connect flow). Its KDoc lists the test accounts. JVM tests
+page (envelopes, codes, the device and connect flow, sample `app/config` links and texts on
+`example.com`). Its KDoc lists the test accounts. JVM tests
 run the whole client stack against it (`MockBackendInterceptorTest`, `AuthFlowMockBackendTest`,
 `VpnMockBackendTest`).

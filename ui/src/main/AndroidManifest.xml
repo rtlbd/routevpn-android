@@ -74,6 +74,20 @@
             android:theme="@style/Theme.RouteVPN" />
 
         <activity
+            android:name=".about.AboutActivity"
+            android:exported="false"
+            android:label="@string/about_title"
+            android:parentActivityName=".accountui.AccountActivity"
+            android:theme="@style/Theme.RouteVPN" />
+
+        <activity
+            android:name=".about.LicencesActivity"
+            android:exported="false"
+            android:label="@string/about_licences"
+            android:parentActivityName=".about.AboutActivity"
+            android:theme="@style/Theme.RouteVPN" />
+
+        <activity
             android:name=".settings.RouteSettingsActivity"
             android:exported="false"
             android:label="@string/settings_title"

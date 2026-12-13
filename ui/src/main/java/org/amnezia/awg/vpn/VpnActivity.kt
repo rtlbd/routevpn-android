@@ -84,7 +84,7 @@ class VpnActivity : RouteVpnActivity() {
             locationPopup.show(state.locations, state.selected)
         }
         binding.vpnLoadRetry.setOnClickListener { viewModel.retryLoad() }
-        binding.vpnRenew.setOnClickListener { openRenew() }
+        binding.vpnRenew.setOnClickListener { openRenew(viewModel.state.value.renewUrl) }
         binding.vpnTileTimeValue.setOnChronometerTickListener { chronometer ->
             chronometer.text = VpnFormat.duration(SystemClock.elapsedRealtime() - chronometer.base, VpnTexts.locale(this))
         }
@@ -173,7 +173,7 @@ class VpnActivity : RouteVpnActivity() {
             binding.vpnExpiredBody.text =
                 if (none) getString(R.string.vpn_no_plan_body) else VpnTexts.expiredBody(this, subscription)
             binding.vpnRenew.setText(if (none) R.string.vpn_get_plan else R.string.vpn_renew)
-            binding.vpnRenew.isVisible = Navigation.hasRenewUrl
+            binding.vpnRenew.isVisible = state.renewUrl != null
         }
         val error = state.loadError
         binding.vpnLoadError.isVisible = error != null
@@ -323,7 +323,7 @@ class VpnActivity : RouteVpnActivity() {
         }
         val snackbar = Snackbar.make(binding.vpnRoot, message, Snackbar.LENGTH_LONG).setTextMaxLines(4)
         when ((notice as? VpnNotice.Api)?.action ?: NoticeAction.NONE) {
-            NoticeAction.RENEW -> if (Navigation.hasRenewUrl) snackbar.setAction(R.string.vpn_renew) { openRenew() }
+            NoticeAction.RENEW -> viewModel.state.value.renewUrl?.let { url -> snackbar.setAction(R.string.vpn_renew) { openRenew(url) } }
             NoticeAction.USE_AUTO -> snackbar.setAction(R.string.vpn_use_auto) { viewModel.selectLocation(LocationOption.AUTO_CODE) }
             NoticeAction.RETRY -> snackbar.setAction(R.string.routevpn_retry) { onConnectButton() }
             NoticeAction.NONE -> Unit
@@ -338,8 +338,8 @@ class VpnActivity : RouteVpnActivity() {
         updateDialog = UpdatePrompt.show(this, url)
     }
 
-    private fun openRenew() {
-        if (!Navigation.openRenew(this)) {
+    private fun openRenew(url: String?) {
+        if (!Navigation.openRenew(this, url)) {
             Toast.makeText(this, R.string.routevpn_open_link_failed, Toast.LENGTH_LONG).show()
         }
     }

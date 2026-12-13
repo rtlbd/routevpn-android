@@ -6,7 +6,7 @@
     <!-- Header -->
     <string name="vpn_wordmark_route" translatable="false">Route</string>
     <string name="vpn_wordmark_vpn" translatable="false">VPN</string>
-    <string name="vpn_menu_description">Account and settings</string>
+    <string name="vpn_menu_description">Menu</string>
 
     <!-- Subscription -->
     <!-- "Monthly plan · active until 11 Jan 2027": %1$s plan name, %2$s date. -->

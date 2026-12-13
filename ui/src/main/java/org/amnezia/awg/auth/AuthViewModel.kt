@@ -21,7 +21,8 @@ import org.amnezia.awg.ui.UpdateRequired
  * Passwords and codes are passed through, never stored.
  */
 class AuthViewModel : ViewModel() {
-    private val repository = Application.getAccount().repository
+    private val account = Application.getAccount()
+    private val repository = account.repository
     private val flow = AuthFlow(RepositoryAuthBackend(repository), SystemClock::elapsedRealtime)
 
     val state: StateFlow<AuthState> = flow.state
@@ -33,7 +34,7 @@ class AuthViewModel : ViewModel() {
 
     init {
         viewModelScope.launch {
-            _updateRequired.value = AppUpdateCheck.check(repository::appConfig, BuildConfig.VERSION_CODE)
+            _updateRequired.value = AppUpdateCheck.check(account.appInfoRepository::appConfig, BuildConfig.VERSION_CODE)
         }
     }
 

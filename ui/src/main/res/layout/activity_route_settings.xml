@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- RouteVPN settings (RouteSettingsActivity): Quick Settings tile, logs,
-     app and engine version. Same look as the account menu. -->
+<!-- RouteVPN settings (RouteSettingsActivity): Quick Settings tile and logs. Same look as the
+     menu. The app version is at the bottom of the menu. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/settings_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -139,44 +138,6 @@
                             android:contentDescription="@null"
                             app:srcCompat="@drawable/account_ic_chevron" />
                     </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- Version: the app and the AmneziaWG engine. -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/routevpn_gap">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/settings_version_label"
-                        android:textAppearance="@style/TextAppearance.RouteVPN.Label"
-                        android:textColor="@color/routevpn_text_secondary" />
-
-                    <TextView
-                        android:id="@+id/settings_app_version"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/routevpn_gap_small"
-                        android:textAppearance="@style/TextAppearance.RouteVPN.Body"
-                        android:textIsSelectable="true"
-                        tools:text="RouteVPN 3.1.5" />
-
-                    <TextView
-                        android:id="@+id/settings_engine_version"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
-                        android:textIsSelectable="true"
-                        tools:text="AmneziaWG engine 0.2.12" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>

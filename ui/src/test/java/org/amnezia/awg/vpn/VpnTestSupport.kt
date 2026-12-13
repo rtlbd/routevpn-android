@@ -5,7 +5,9 @@ package org.amnezia.awg.vpn
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -20,6 +22,7 @@ import org.amnezia.awg.account.api.VpnConfigDto
 import org.amnezia.awg.account.session.AccountKind
 import org.amnezia.awg.account.session.AccountUser
 import org.amnezia.awg.account.session.SessionState
+import org.amnezia.awg.appinfo.AppInfo
 import org.amnezia.awg.config.Config
 import org.amnezia.awg.crypto.KeyPair
 
@@ -147,6 +150,7 @@ class Harness(scope: CoroutineScope) {
     var versionCode = 5
     val effects = mutableListOf<VpnEffect>()
     var keys = DeviceKeySource { keyPair }
+    var appInfo: Flow<AppInfo> = emptyFlow()
 
     val controller by lazy {
         VpnController(
@@ -158,6 +162,7 @@ class Harness(scope: CoroutineScope) {
             versionCode = versionCode,
             memory = memory,
             now = { clock },
+            appInfo = appInfo,
         ).also { controller -> scope.launch { controller.effects.collect { effects += it } } }
     }
 

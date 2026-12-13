@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="account_title">অ্যাকাউন্ট</string>
+    <string name="account_menu_title">মেনু</string>
     <string name="devices_title">ডিভাইস</string>
     <string name="account_back">পিছনে</string>
 
@@ -8,7 +8,6 @@
     <string name="account_card_title_unknown">প্রিপেইড কার্ড</string>
     <string name="account_card_subtitle">প্রিপেইড কার্ড অ্যাকাউন্ট</string>
 
-    <string name="account_subscription_label">সাবস্ক্রিপশন</string>
     <string name="account_status_active">সক্রিয়</string>
     <string name="account_status_expired">মেয়াদ শেষ</string>
     <string name="account_status_none">কোনো প্ল্যান নেই</string>
@@ -22,11 +21,19 @@
     <string name="account_renew">প্ল্যান নবায়ন বা পরিবর্তন করুন</string>
     <string name="account_get_plan">প্ল্যান নিন</string>
 
+    <string name="account_section_account">অ্যাকাউন্ট</string>
+    <string name="account_section_help">সহায়তা</string>
+    <string name="account_section_about">অ্যাপ সম্পর্কে</string>
+
     <string name="account_devices">ডিভাইস</string>
     <string name="account_devices_usage">%2$d-এর মধ্যে %1$d</string>
     <string name="account_settings">সেটিংস</string>
-    <string name="account_settings_summary">লগ, ভার্সন</string>
-    <string name="account_help">সাহায্য ও সহায়তা</string>
+    <string name="account_settings_summary">কুইক সেটিংস, লগ</string>
+    <string name="account_faq">সাধারণ জিজ্ঞাসা</string>
+    <string name="account_support">সাপোর্ট</string>
+    <string name="account_privacy">গোপনীয়তা নীতি</string>
+    <string name="account_terms">ব্যবহারের শর্তাবলি</string>
+    <string name="account_opens_in_browser">ব্রাউজারে খুলবে</string>
 
     <string name="account_log_out">লগ আউট</string>
     <string name="account_log_out_title">লগ আউট করবেন?</string>

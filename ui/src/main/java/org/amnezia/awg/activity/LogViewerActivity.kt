@@ -231,7 +231,7 @@ class LogViewerActivity : RouteVpnActivity() {
             val MAX_BUFFERED_LINES = (1 shl 14) - 1
 
             while (true) {
-                val line = stdout.readLine() ?: break
+                val line = org.amnezia.awg.util.LogTags.forDisplay(stdout.readLine() ?: break)
                 if (rawLogLines.size() >= MAX_LINES)
                     rawLogLines.popFirst()
                 rawLogLines.addLast(line)

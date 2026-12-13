@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One row of the Menu and About screens: icon tile, title (and subtitle), an optional value
+     ("2 of 3") and a trailing chevron or "opens in browser" icon. Included with an id; the
+     activity sets the icon, texts and click action (MenuRow.kt). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?attr/selectableItemBackground"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:minHeight="60dp"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/routevpn_gap"
+    android:paddingTop="10dp"
+    android:paddingEnd="@dimen/routevpn_gap"
+    android:paddingBottom="10dp"
+    tools:ignore="Overdraw">
+
+    <FrameLayout
+        android:id="@+id/menu_row_tile"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:background="@drawable/account_bg_icon_tile"
+        android:importantForAccessibility="noHideDescendants">
+
+        <ImageView
+            android:id="@+id/menu_row_icon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_gravity="center"
+            android:contentDescription="@null"
+            app:tint="@color/routevpn_accent"
+            tools:srcCompat="@drawable/account_ic_devices" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="14dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/menu_row_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textAppearance="@style/TextAppearance.RouteVPN.RowTitle"
+            tools:text="Devices" />
+
+        <TextView
+            android:id="@+id/menu_row_subtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textAppearance="@style/TextAppearance.RouteVPN.Caption"
+            android:visibility="gone"
+            tools:text="Quick Settings, logs"
+            tools:visibility="visible" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/menu_row_value"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/routevpn_gap_small"
+        android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+        android:textSize="14sp"
+        android:visibility="gone"
+        tools:text="2 of 3"
+        tools:visibility="visible" />
+
+    <ImageView
+        android:id="@+id/menu_row_end"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="14dp"
+        android:contentDescription="@null"
+        app:srcCompat="@drawable/account_ic_chevron" />
+</LinearLayout>

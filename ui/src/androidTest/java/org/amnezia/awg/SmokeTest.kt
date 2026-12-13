@@ -7,16 +7,24 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.view.ContextThemeWrapper
+import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
+import org.amnezia.awg.about.AboutActivity
+import org.amnezia.awg.about.LicencesActivity
 import org.amnezia.awg.account.session.SessionState
 import org.amnezia.awg.auth.AuthActivity
 import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.config.BadConfigException
 import org.amnezia.awg.config.Config
+import org.amnezia.awg.databinding.ActivityAccountBinding
 import org.amnezia.awg.launch.LaunchActivity
 import org.amnezia.awg.settings.RouteSettingsActivity
 import org.junit.Assert.assertEquals
@@ -27,6 +35,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayInputStream
+import java.util.Locale
 
 /**
  * Runs on a real Android runtime (emulator or device) so that problems which only show up on a
@@ -126,12 +135,83 @@ class SmokeTest {
         assertEquals(listOf(LaunchActivity::class.java.name), targets)
     }
 
-    /** The RouteVPN settings screen (tile, logs, version) needs no session. */
+    /**
+     * The RouteVPN settings screen (tile, logs) needs no session, and shows no version and no
+     * engine name: the app version is at the bottom of the menu only.
+     */
     @Test
     fun settingsScreenStartsWithoutCrashing() {
         ActivityScenario.launch(RouteSettingsActivity::class.java).use { scenario ->
-            scenario.onActivity { activity -> assertFalse(activity.isFinishing) }
+            scenario.onActivity { activity ->
+                assertFalse(activity.isFinishing)
+                val texts = texts(activity.window.decorView)
+                assertTrue(texts.toString(), texts.isNotEmpty())
+                assertFalse(texts.toString(), texts.any { it.contains(BuildConfig.VERSION_NAME) })
+                assertFalse(texts.toString(), texts.any { it.contains("AmneziaWG", ignoreCase = true) })
+            }
         }
+    }
+
+    /**
+     * The screen behind the VPN screen's hamburger button is titled "Menu" (English resources), and
+     * so is the button for screen readers. Checked on the inflated layout, so no session is needed
+     * (with none, the live screen would open login at once).
+     */
+    @Test
+    fun menuScreenIsTitledMenu() {
+        val english = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) })
+        assertEquals("Menu", english.getString(R.string.account_menu_title))
+        assertEquals("Menu", english.getString(R.string.vpn_menu_description))
+        var title: CharSequence? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val binding = ActivityAccountBinding.inflate(LayoutInflater.from(ContextThemeWrapper(english, R.style.Theme_RouteVPN)))
+            title = binding.accountToolbar.title
+        }
+        assertEquals("Menu", title?.toString())
+    }
+
+    /** About RouteVPN opens without a session (it shows stored links only) and has no version. */
+    @Test
+    fun aboutScreenOpens() {
+        ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> assertFalse(activity.isFinishing) }
+            assertTrue("the licences row is not shown", scenario.waitFor { it.findViewById<View>(R.id.about_licences_row)?.isShown == true })
+            assertTrue("no copyright line", scenario.waitFor { activity -> texts(activity.window.decorView).any { it.startsWith("©") } })
+            scenario.onActivity { activity ->
+                val texts = texts(activity.window.decorView)
+                assertFalse(texts.toString(), texts.any { it.contains(BuildConfig.VERSION_NAME) })
+            }
+        }
+    }
+
+    /** The open-source licences screen reads the bundled file and lists its paragraphs. */
+    @Test
+    fun licencesScreenShowsTheBundledFile() {
+        val text = context.resources.openRawResource(R.raw.third_party_licences).bufferedReader().use { it.readText() }
+        assertTrue(text.contains("Apache License"))
+        assertTrue(text.contains("GNU GENERAL PUBLIC LICENSE"))
+        ActivityScenario.launch(LicencesActivity::class.java).use { scenario ->
+            assertTrue("the licences list stayed empty", scenario.waitFor { it.findViewById<ViewGroup>(R.id.licences_list).childCount > 0 })
+        }
+    }
+
+    /** Every text shown under [view] (TextViews, including toolbar titles). */
+    private fun texts(view: View): List<String> = when (view) {
+        is TextView -> if (view.isShown) listOf(view.text.toString()) else emptyList()
+        is ViewGroup -> (0 until view.childCount).flatMap { texts(view.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    /** Polls [condition] on the activity (main thread) for up to [timeoutMillis]. */
+    private fun <A : Activity> ActivityScenario<A>.waitFor(timeoutMillis: Long = 10_000, condition: (A) -> Boolean): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            var result = false
+            onActivity { result = condition(it) }
+            if (result) return true
+            Thread.sleep(200)
+        }
+        return false
     }
 
     /** The classic tunnel list and the QR scanner are gone: no camera permission is requested. */

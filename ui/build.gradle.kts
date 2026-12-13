@@ -33,9 +33,6 @@ android {
         // Both are checked here so a bad value fails the build instead of every app start.
         buildConfigField("String", "API_BASE_URL", quoted(apiBaseUrl(providers.gradleProperty("routevpnApiBaseUrl").orElse("").get())))
         buildConfigField("String", "API_PINS", quoted(apiPins(providers.gradleProperty("routevpnApiPins").orElse("").get())))
-        // Links shown in the app ("Renew plan", "Help & support"). Empty: the app hides that link.
-        buildConfigField("String", "RENEW_URL", quoted(providers.gradleProperty("routevpnRenewUrl").orElse("").get()))
-        buildConfigField("String", "SUPPORT_URL", quoted(providers.gradleProperty("routevpnSupportUrl").orElse("").get()))
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {

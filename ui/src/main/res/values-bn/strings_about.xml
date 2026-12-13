@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_title">RouteVPN সম্পর্কে</string>
+    <string name="about_website">ওয়েবসাইট</string>
+    <string name="about_licences">ওপেন-সোর্স লাইসেন্স</string>
+</resources>

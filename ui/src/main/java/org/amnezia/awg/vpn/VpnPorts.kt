@@ -36,11 +36,21 @@ interface VpnAccountSource {
      */
     suspend fun vpnConfig(location: String): ApiResult<VpnConfigDto>
 
+    /** `GET /app/config`, live (for the version check), from `AppInfoRepository`. */
     suspend fun appConfig(): ApiResult<AppConfigDto>
 }
 
-/** [VpnAccountSource] backed by the real [AccountRepository]. Plain Kotlin. */
-class RepositoryVpnAccountSource(private val repository: AccountRepository) : VpnAccountSource {
+/**
+ * [VpnAccountSource] backed by the real [AccountRepository]. Plain Kotlin.
+ *
+ * @param appConfig the version check's call: `AppInfoRepository::appConfig`, the single owner of
+ *   `GET /app/config` (shared call, stored links). Required, so no caller falls back to the raw
+ *   `AccountRepository.appConfig` by accident.
+ */
+class RepositoryVpnAccountSource(
+    private val repository: AccountRepository,
+    private val appConfig: suspend () -> ApiResult<AppConfigDto>,
+) : VpnAccountSource {
     override val session: StateFlow<SessionState>
         get() = repository.state
 
@@ -52,7 +62,7 @@ class RepositoryVpnAccountSource(private val repository: AccountRepository) : Vp
 
     override suspend fun vpnConfig(location: String) = repository.vpnConfig(location)
 
-    override suspend fun appConfig() = repository.appConfig()
+    override suspend fun appConfig() = appConfig.invoke()
 }
 
 /** This device's WireGuard key pair (created once, private key sealed at rest; never logged). */

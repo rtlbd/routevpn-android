@@ -32,8 +32,14 @@ release, infrastructure or testing work. Status as of the removal of the inherit
 - [x] Quick Settings tile (tap toggles RouteVPN; long press opens the app); "Add tile" in Settings on Android 13+.
 - [x] Android Always-on VPN support; the tunnel is restored after a reboot or process restart.
 - [x] Reconnects when the network changes (Wi-Fi ↔ mobile data).
-- [x] Settings screen: Quick Settings tile, view/share logs, app and engine versions.
+- [x] Settings screen: Quick Settings tile, view/share logs (the app version is at the bottom of the menu; no engine version).
 - [x] English and Bengali.
+
+### Menu, help and about
+- [x] Menu behind the VPN screen's hamburger: account and plan card with Renew, Devices, Settings, Log out, Delete account, version.
+- [x] FAQ, Support, Privacy Policy and Terms of Service links, set by an admin on the Core (`GET /app/config` `links`); an entry without a link is hidden. Kept for offline use.
+- [x] About RouteVPN: tagline from the Core (Bengali when the app is in Bengali), website link, "© year company".
+- [x] Open-source licences screen (`res/raw/third_party_licences.txt`): the only place the app names AmneziaWG; the log viewer shows `AmneziaWG/` tags as `RouteVPN/`.
 
 ### Security baseline
 - [x] HTTPS only (`network_security_config`, no cleartext), backups off, no secrets in logs.
@@ -58,6 +64,10 @@ release, infrastructure or testing work. Status as of the removal of the inherit
 | 2.9 | **Go 1.27** | App | Move the engine to Go 1.27.x once govulncheck (and staticcheck built with Go 1.27) can load Go 1.27's standard library. |
 | 2.10 | **Lint** | App | 5 old `NewApi` errors (QuickTileService in the manifest, TunnelToggleActivity on minSdk 21) and 11 old unused resources. Fix, then make lint a required check. |
 | 2.11 | **"Restore after restart" switch** | App (decision) | There is none: GoBackend restores the running tunnel at every process start (upstream `TunnelManager` behaviour). An off switch needs a TunnelManager change. Decide whether users need it. |
+| 2.12 | **GPL source for amneziawg-tools** | Ops + legal | The APK ships `libwg.so` and `libwg-quick.so` built from amneziawg-tools (GPL-2.0); the licences screen credits them and points at the upstream source. GPL-2.0 asks for the corresponding source (or a written offer) with each release. Decide: publish the exact source with releases, or stop packaging the two programs (only `KernelTunnelShutdown` still uses them, once, for users of the removed kernel mode). |
+| 2.13 | **Fill in the links on the Core** | Ops (admin) | FAQ, Support, Privacy Policy, Terms of Service, Website, Renew and the taglines come from the admin area (`/admin/app-info`). Until they are set, the app hides those entries (HELP disappears). Set them before the release. |
+| 2.14 | **Keep the licences file current** | App | `ThirdPartyLicencesTest` checks the direct catalog libraries and `go.mod` modules; a new transitive library (see `:ui:writeReleaseDependencies`) must be added by hand, with its copyright line from its own licence file. |
+| 2.15 | **Screenshots of the new menu and About** | App | Not captured yet: run the emulator workflow (or a device) and attach Menu (with and without links), About and licences in English and Bengali to the PR. |
 
 ---
 
@@ -78,7 +88,7 @@ release, infrastructure or testing work. Status as of the removal of the inherit
 - [ ] **In-app payment and renewal** (App + Backend): bKash/Nagad and/or Google Play Billing, plan comparison, receipts; reminders before the plan expires.
 - [ ] **Censorship resistance** (Backend + App): fallback ports and transports when UDP is blocked (e.g. TCP/TLS wrapping), automatic retry on another port.
 - [ ] **Notifications** (App + Backend): plan expiring, payment received, new device signed in.
-- [ ] **Onboarding and help** (App): first-run guide (VPN permission, kill switch, tile), FAQ, contact support, send logs to support from the app.
+- [ ] **Onboarding and help** (App): first-run guide (VPN permission, kill switch, tile), send logs to support from the app. (FAQ and Support links are in the menu.)
 - [ ] **Crash reporting without tracking** (App + Ops): self-hosted or privacy-preserving, opt-in, no traffic data.
 - [ ] **App lock** (App, optional): PIN/biometric to open the app on shared phones.
 
@@ -87,14 +97,14 @@ release, infrastructure or testing work. Status as of the removal of the inherit
 - [ ] **Android TV** and tablet layouts, home-screen widget (App).
 - [ ] **Referral and family plans** (Backend + App).
 - [ ] **More languages** (App): only after English and Bengali are complete and reviewed.
-- [ ] **Trust**: public no-logs policy page, privacy policy in the app, independent audit (Ops).
+- [ ] **Trust**: public no-logs policy page, independent audit (Ops). (The privacy policy and terms open from the menu once the Core has their links.)
 - [ ] **Other platforms**: iOS, Windows, macOS, Linux clients (separate projects).
 
 ---
 
 ## 4. Recommended order
 
-1. **Before Play Store**: 2.1 pins, 2.2 signing key, 2.4 real-server tests, 2.7 upgrade test, 2.5 login messages, 2.8 Bengali review.
+1. **Before Play Store**: 2.1 pins, 2.2 signing key, 2.4 real-server tests, 2.7 upgrade test, 2.5 login messages, 2.8 Bengali review, 2.12 GPL source, 2.13 links on the Core.
 2. **First feature release**: kill switch screen, persistent notification, split tunnelling.
 3. **Reliability**: connection health/failover, leak checks, traffic statistics, 2.3 device-bound tokens.
 4. **Growth**: in-app payment and expiry reminders, better server list, auto-connect rules, onboarding/help.

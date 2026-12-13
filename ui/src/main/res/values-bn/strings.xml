@@ -29,9 +29,9 @@
     <string name="generic_error">অজানা “%s” ত্রুটি</string>
     <string name="key_contents_error">কী-তে ভুল অক্ষর আছে</string>
     <string name="key_length_error">কী-এর দৈর্ঘ্য ভুল</string>
-    <string name="key_length_explanation_base64">: AmneziaWG base64 কী 44 অক্ষরের (32 বাইট) হতে হবে</string>
-    <string name="key_length_explanation_binary">: AmneziaWG কী 32 বাইটের হতে হবে</string>
-    <string name="key_length_explanation_hex">: AmneziaWG hex কী 64 অক্ষরের (32 বাইট) হতে হবে</string>
+    <string name="key_length_explanation_base64">: Base64 কী 44 অক্ষরের (32 বাইট) হতে হবে</string>
+    <string name="key_length_explanation_binary">: কী 32 বাইটের হতে হবে</string>
+    <string name="key_length_explanation_hex">: Hex কী 64 অক্ষরের (32 বাইট) হতে হবে</string>
     <string name="log_export_error">লগ এক্সপোর্ট করা যায়নি: %s</string>
     <string name="log_export_subject">RouteVPN Android লগ ফাইল</string>
     <string name="log_export_success">“%s”-এ সেভ হয়েছে</string>

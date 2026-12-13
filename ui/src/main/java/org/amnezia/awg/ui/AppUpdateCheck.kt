@@ -11,6 +11,7 @@ import org.amnezia.awg.vpn.UpdatePolicy
 /**
  * Asks `GET /app/config` (no session needed) whether this build is still supported. Used where no
  * VPN screen runs yet (the login screen); the VPN screen does the same check in `VpnController`.
+ * Both get the call from `AppInfoRepository.appConfig` (live answer, never the stored links copy).
  * Plain Kotlin, JVM-tested. Any failure (offline, server error) means "no update required": the
  * check must never lock a user out.
  */

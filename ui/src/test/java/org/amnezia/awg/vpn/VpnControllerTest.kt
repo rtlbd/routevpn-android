@@ -4,12 +4,14 @@
 package org.amnezia.awg.vpn
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.AppConfigDto
 import org.amnezia.awg.account.api.ErrorCodes
 import org.amnezia.awg.account.api.SubscriptionDto
 import org.amnezia.awg.account.api.VpnConfigDto
 import org.amnezia.awg.account.session.SessionState
+import org.amnezia.awg.appinfo.AppInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -323,6 +325,23 @@ class VpnControllerTest {
         account.appConfig = ApiResult.Success(AppConfigDto(minVersionCode = 6, latestVersionCode = 7, updateUrl = "https://example.com/app"))
         start()
         assertEquals(listOf<VpnEffect>(VpnEffect.UpdateRequired("https://example.com/app")), effects)
+    }
+
+    @Test
+    fun storedLinksReachTheStateAndFollowChanges() = vpnTest {
+        val links = MutableStateFlow(AppInfo(renewUrl = "https://example.com/renew"))
+        appInfo = links
+        start()
+        assertEquals("https://example.com/renew", until { it.renewUrl != null }.renewUrl)
+        links.value = AppInfo.EMPTY
+        assertNull(until { it.renewUrl == null }.renewUrl)
+    }
+
+    @Test
+    fun noLinksByDefault() = vpnTest {
+        start()
+        assertNull(state.renewUrl)
+        assertEquals(AppInfo.EMPTY, state.appInfo)
     }
 
     @Test
