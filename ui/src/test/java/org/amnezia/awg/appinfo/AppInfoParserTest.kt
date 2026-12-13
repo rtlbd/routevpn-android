@@ -173,6 +173,22 @@ class AppInfoParserTest {
         }
     }
 
+    @Test
+    fun textCasesSharedWithTheCore() {
+        // From the Core's TestCheckText: an escape sequence, a C1 control and a direction mark
+        // are refused; ordinary punctuation and emoji are fine.
+        listOf("\u001B[31mred", "c1 \u009B control", "mark\u200Ehere").forEach { text ->
+            assertNull("refused: ${text.map { it.code.toString(16) }}", AppInfoParser.tagline(text))
+            assertNull(AppInfoParser.company(text))
+        }
+        val punctuation = "\uD83D\uDD12 Private \u2014 \u201Cquoted\u201D \u2013 \u00B11"
+        assertEquals(punctuation, AppInfoParser.tagline(punctuation))
+        assertEquals(punctuation, AppInfoParser.company(punctuation))
+        // Surrounding spaces are trimmed first, so they do not count towards the limit.
+        val exact = "a".repeat(160)
+        assertEquals(exact, AppInfoParser.tagline("   $exact   "))
+    }
+
     // Blocks
 
     @Test

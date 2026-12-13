@@ -15,6 +15,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.AppConfigDto
 import org.amnezia.awg.ui.AppUpdateCheck
@@ -155,6 +156,19 @@ class AppInfoRepositoryTest {
         clock += 60_000
         answer = { ApiResult.Success(AppConfigDto(minVersionCode = 2, latestVersionCode = 2)) }
         assertEquals(2, (repository.appConfig() as ApiResult.Success).value.minVersionCode)
+        assertEquals(stored, repository.get())
+    }
+
+    @Test
+    fun nullBlocksFromACoreThatCannotReadItsRecordKeepTheStoredCopy() = runBlocking {
+        // The Core sends "links": null and "about": null when its record cannot be read: "not
+        // available now", unlike a null member ("not set"). The version fields still count.
+        val repository = repository()
+        repository.refresh()
+        val stored = repository.get()
+        clock += 60_000
+        answer = { ApiResult.Success(withBlocks(minVersion = 3, links = JsonNull, about = JsonNull)) }
+        assertEquals(3, (repository.appConfig() as ApiResult.Success).value.minVersionCode)
         assertEquals(stored, repository.get())
     }
 

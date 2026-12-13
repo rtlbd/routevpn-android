@@ -174,7 +174,9 @@ update_url, links, about}`:
   sides together. Null or empty means unset; an invalid field
   becomes null without affecting the others, and texts are refused, never truncated. `links`
   and `about` are read as raw JSON, so a malformed block cannot fail the response (and skip a
-  forced update); a block that is not an object counts as not sent.
+  forced update); a block that is not an object counts as not sent. The Core sends `"links":
+  null` and `"about": null` when it cannot read its record ("not available now"): the app then
+  keeps its stored copy, while a null member inside a block ("not set") hides that entry.
 - **Stored copy.** A success that carries a block replaces that block in the DataStore
   `app_info` (`appinfo/AppInfoStore`, one versioned JSON value, checked again on every read; a
   field null in the answer becomes null). A damaged file is replaced by an empty one

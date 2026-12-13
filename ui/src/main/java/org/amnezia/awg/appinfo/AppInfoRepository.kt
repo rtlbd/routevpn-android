@@ -23,7 +23,8 @@ import org.amnezia.awg.account.api.AppConfigDto
  *   and cannot ask for, or skip, a forced update.
  * - **Links and texts:** an answer that carries a `links` or `about` block replaces that block
  *   in [store] (a field null in the answer becomes null); an answer without them (a Core older
- *   than these keys) keeps the stored copy. [appInfo] shows the stored copy.
+ *   than these keys) or with them null (the Core could not read its record) keeps the stored
+ *   copy. [appInfo] shows the stored copy.
  * - **Failures never lock anyone out:** an exception from [fetch] becomes
  *   [ApiResult.UnexpectedResponse]; a store failure is logged (fixed text) and the live result is
  *   still returned.
