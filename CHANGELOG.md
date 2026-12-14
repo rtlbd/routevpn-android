@@ -8,6 +8,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Registering in the app keeps the chosen password. The app now sends it with the e-mail code;
+  the Core removes a password that the code request does not repeat, so with 1.1.1 and earlier an
+  account confirmed in the app had no password afterwards (sign in with an e-mail code or use
+  "Forgot password"). The password is kept in memory only until the code is accepted.
+
 ## [1.1.1]
 
 ### Added

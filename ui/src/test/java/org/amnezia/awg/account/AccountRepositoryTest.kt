@@ -207,7 +207,8 @@ class AccountRepositoryTest {
         assertEquals("Nadia", account.repository.currentUser?.name)
         server.takeRequest().let {
             assertEquals("/api/v1/auth/verify-email/code", it.path)
-            assertEquals("""{"email":"new@example.com","code":"123456"}""", it.body.readUtf8())
+            // The registration password goes with the code: the Core removes one it does not repeat.
+            assertEquals("""{"email":"new@example.com","code":"123456","password":"password123"}""", it.body.readUtf8())
         }
         server.takeRequest() // profile
         server.takeRequest().let {
@@ -216,6 +217,37 @@ class AccountRepositoryTest {
             assertEquals("""{"display_name":"Nadia"}""", it.body.readUtf8())
             assertEquals("Bearer a1", it.getHeader("Authorization"))
         }
+    }
+
+    @Test
+    fun verifyEmailSendsNoPasswordForAnAddressNotRegisteredHere() = runBlocking {
+        val account = account()
+        server.enqueue(MockResponse().setResponseCode(202))
+        account.repository.register("other@example.com", "password123", "")
+        server.takeRequest()
+        server.enqueue(error(401, ErrorCodes.INVALID_LOGIN_CODE))
+        account.repository.verifyEmail("new@example.com", "123456")
+        assertEquals("""{"email":"new@example.com","code":"123456"}""", server.takeRequest().body.readUtf8())
+    }
+
+    @Test
+    fun aWrongCodeKeepsThePasswordForTheNextTry() = runBlocking {
+        val account = account()
+        server.enqueue(MockResponse().setResponseCode(202))
+        account.repository.register("new@example.com", "password123", "")
+        server.takeRequest()
+        server.enqueue(error(401, ErrorCodes.INVALID_LOGIN_CODE))
+        account.repository.verifyEmail("new@example.com", "000000")
+        server.takeRequest()
+        server.enqueue(noContent())
+        account.repository.verifyEmail("new@example.com", "123456")
+        assertEquals(
+            """{"email":"new@example.com","code":"123456","password":"password123"}""",
+            server.takeRequest().body.readUtf8(),
+        )
+        server.enqueue(noContent())
+        account.repository.verifyEmail("new@example.com", "123456")
+        assertEquals("""{"email":"new@example.com","code":"123456"}""", server.takeRequest().body.readUtf8())
     }
 
     @Test

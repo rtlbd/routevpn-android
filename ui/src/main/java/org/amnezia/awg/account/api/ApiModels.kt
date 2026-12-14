@@ -53,9 +53,13 @@ data class LoginResult(
     override fun toString() = "LoginResult(mfa_required=$mfaRequired)"
 }
 
-/** `POST /auth/verify-email/code`. */
+/**
+ * `POST /auth/verify-email/code`. The Core makes whoever confirms an address with a code the
+ * account's owner: the password becomes [password], or none when it is left out (sent as absent,
+ * never as null, which the Core refuses).
+ */
 @Serializable
-data class EmailCodeRequest(val email: String, val code: String) {
+data class EmailCodeRequest(val email: String, val code: String, val password: String? = null) {
     override fun toString() = "EmailCodeRequest"
 }
 
