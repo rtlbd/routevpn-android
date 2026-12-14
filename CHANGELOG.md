@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.1.2]
+
 ### Fixed
 - Registering in the app keeps the chosen password. The app now sends it with the e-mail code;
   the Core removes a password that the code request does not repeat, so with 1.1.1 and earlier an
