@@ -87,6 +87,15 @@ class AccountRepository(
     @Volatile
     private var pendingName: Pair<String, String>? = null
 
+    /**
+     * The password chosen at registration, sent with the code so that it stays the account's
+     * password: the Core removes a password the code request does not repeat. In memory only;
+     * after a restart the code confirms the address without it and the user sets a password with
+     * "Forgot password".
+     */
+    @Volatile
+    private var pendingPassword: Pair<String, String>? = null
+
     /** Reads the stored session; call once at start-up. */
     suspend fun restore() = session.restore()
 
@@ -156,17 +165,23 @@ class AccountRepository(
     suspend fun register(email: String, password: String, name: String): ApiResult<Unit> {
         val address = normalizeEmail(email)
         val result = apiCall(json) { api.register(Credentials(address, password)) }
-        if (result is ApiResult.Success) pendingName = name.trim().takeIf { it.isNotEmpty() }?.let { address to it }
+        if (result is ApiResult.Success) {
+            pendingName = name.trim().takeIf { it.isNotEmpty() }?.let { address to it }
+            pendingPassword = address to password
+        }
         return result
     }
 
     /**
      * Confirms the e-mail with its 6-digit code and signs in. Null when the address is confirmed
-     * but the account must sign in with its password (accounts with permissions).
+     * but the account must sign in with its password (accounts with permissions). Sends the
+     * password registered in this process for the same address, if any.
      */
     suspend fun verifyEmail(email: String, code: String): ApiResult<AccountUser?> {
         val address = normalizeEmail(email)
-        return apiResponse(json) { api.verifyEmailCode(EmailCodeRequest(address, code.trim())) }.then { response ->
+        val password = pendingPassword?.takeIf { it.first == address }?.second
+        return apiResponse(json) { api.verifyEmailCode(EmailCodeRequest(address, code.trim(), password)) }.then { response ->
+            if (response.isSuccessful) pendingPassword = null
             val tokens = response.body()?.data
             when {
                 response.code() == 204 -> ApiResult.Success(null)
@@ -295,6 +310,7 @@ class AccountRepository(
      */
     suspend fun signOut() {
         withContext(NonCancellable) {
+            pendingPassword = null
             if (state.value is SessionState.SignedIn) {
                 devices.get()?.let { mine -> apiCall(json) { api.removeDevice(mine.id) } }
                 apiCall(json) { api.logout() }

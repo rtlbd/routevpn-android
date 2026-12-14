@@ -146,10 +146,15 @@ class MockBackendInterceptor(
         }
         "POST auth/resend-code", "POST auth/forgot-password" -> empty(request, 202)
         "POST auth/verify-email/code" -> {
+            // Like the Core: a code confirms only an unconfirmed address, and whoever confirms it
+            // owns the account, with the password sent along or none.
             val user = body.email()?.let { users[it] }
+            val password = body.string("password")
             when {
-                body.string("code") != OTP || user == null -> invalidCode(request)
+                body.string("code") != OTP || user == null || user.verified -> invalidCode(request)
+                password != null && password.codePointCount(0, password.length) < 12 -> validation(request, "Use at least 12 characters.")
                 else -> {
+                    user.password = password
                     user.verified = true
                     ok(request, tokenPair(user))
                 }
