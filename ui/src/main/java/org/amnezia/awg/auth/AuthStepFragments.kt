@@ -128,6 +128,7 @@ class OtpFragment : AuthStepFragment(R.layout.fragment_auth_otp) {
             binding.otpChangeEmail.isEnabled = !state.busy
             showResend(binding.otpResend, state.busy)
             showFieldError(binding.otpField, state.errorFor(AuthField.CODE))
+            binding.otpInput.showError = state.errorFor(AuthField.CODE) != null
             showError(binding.otpError, state.generalError)
             showNotice(binding.otpNotice, state.notice)
         }
