@@ -184,6 +184,7 @@ class ResetFragment : AuthStepFragment(R.layout.fragment_auth_reset) {
             showBusy(binding.resetSubmit, binding.resetProgress, state.busy, R.string.auth_save_password)
             showResend(binding.resetResend, state.busy)
             showFieldError(binding.resetCodeField, state.errorFor(AuthField.CODE))
+            binding.resetCodeInput.showError = state.errorFor(AuthField.CODE) != null
             showFieldError(binding.resetPasswordField, state.errorFor(AuthField.PASSWORD))
             showFieldError(binding.resetConfirmField, state.errorFor(AuthField.CONFIRM))
             showError(binding.resetError, state.generalError)

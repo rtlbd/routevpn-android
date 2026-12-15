@@ -46,7 +46,6 @@
     <string name="auth_reset_title">নতুন পাসওয়ার্ড দিন</string>
     <string name="auth_reset_message">%1$s ঠিকানায় আমরা ৬ অঙ্কের একটি কোড পাঠিয়েছি</string>
     <string name="auth_code_label">ইমেইলের কোড</string>
-    <string name="auth_code_hint">৬ অঙ্কের কোড</string>
     <string name="auth_new_password_label">নতুন পাসওয়ার্ড</string>
     <string name="auth_confirm_new_password_label">নতুন পাসওয়ার্ড নিশ্চিত করুন</string>
     <string name="auth_save_password">পাসওয়ার্ড সংরক্ষণ করুন</string>

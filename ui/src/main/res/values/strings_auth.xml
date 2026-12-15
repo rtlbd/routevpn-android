@@ -63,7 +63,6 @@
     <!-- Argument: the email address (shown in bold). -->
     <string name="auth_reset_message">We sent a 6-digit code to %1$s</string>
     <string name="auth_code_label">Code from email</string>
-    <string name="auth_code_hint">6-digit code</string>
     <string name="auth_new_password_label">New password</string>
     <string name="auth_confirm_new_password_label">Confirm new password</string>
     <string name="auth_save_password">Save password</string>
