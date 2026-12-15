@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.1.3]
+
 ### Changed
 - The e-mail code and password-reset screens show the 6-digit code in six separate boxes. The box
   for the next digit is outlined in blue, and all boxes turn red when the code is wrong. Pasting
