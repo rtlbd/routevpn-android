@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Email code (Otp.dc.html): 6 digits, "Resend code" after a 60 s countdown, Verify. -->
+<!-- Email code (Otp.dc.html): 6 digits in 6 boxes (OtpCodeView), "Resend code" after a 60 s countdown, Verify. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -57,25 +57,23 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="32dp"
+            app:boxBackgroundMode="none"
             app:errorIconDrawable="@null"
             app:hintEnabled="false">
 
-            <com.google.android.material.textfield.TextInputEditText
+            <!-- Six boxes, one EditText underneath (typing, paste, autofill, TalkBack). -->
+            <org.amnezia.awg.ui.OtpCodeView
                 android:id="@+id/otp_input"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:autofillHints="emailOTPCode"
                 android:contentDescription="@string/auth_otp_code_description"
-                android:gravity="center"
-                android:hint="@string/auth_code_hint"
                 android:imeOptions="actionDone"
-                android:inputType="number"
-                android:letterSpacing="0.5"
-                android:maxLength="6"
-                android:maxLines="1"
-                android:minHeight="56dp"
-                android:textSize="24sp"
-                android:textStyle="bold"
+                android:importantForAutofill="yes"
+                android:paddingStart="0dp"
+                android:paddingTop="0dp"
+                android:paddingEnd="0dp"
+                android:paddingBottom="0dp"
                 tools:targetApi="o" />
         </com.google.android.material.textfield.TextInputLayout>
 

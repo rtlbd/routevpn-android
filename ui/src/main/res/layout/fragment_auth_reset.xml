@@ -56,18 +56,23 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/routevpn_gap_small"
+            app:boxBackgroundMode="none"
+            app:errorIconDrawable="@null"
             app:hintEnabled="false">
 
-            <com.google.android.material.textfield.TextInputEditText
+            <!-- Six boxes, one EditText underneath (typing, paste, autofill, TalkBack). -->
+            <org.amnezia.awg.ui.OtpCodeView
                 android:id="@+id/reset_code_input"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:autofillHints="emailOTPCode"
-                android:hint="@string/auth_code_hint"
+                android:contentDescription="@string/auth_otp_code_description"
                 android:imeOptions="actionNext"
-                android:inputType="number"
-                android:maxLength="6"
-                android:maxLines="1"
+                android:importantForAutofill="yes"
+                android:paddingStart="0dp"
+                android:paddingTop="0dp"
+                android:paddingEnd="0dp"
+                android:paddingBottom="0dp"
                 tools:targetApi="o" />
         </com.google.android.material.textfield.TextInputLayout>
 
