@@ -16,6 +16,15 @@ import org.amnezia.awg.account.api.ErrorCodes
  */
 interface SignOutSteps {
     /**
+     * Called first: from here until [endSignOut] the VPN screen applies no config (a connect or
+     * local switch in flight cannot bring the tunnel up again while the session ends).
+     */
+    fun beginSignOut() = Unit
+
+    /** Called last, whatever happened. */
+    fun endSignOut() = Unit
+
+    /**
      * Brings the RouteVPN tunnel DOWN through `TunnelManager.setTunnelState` and returns once the
      * engine has stopped it. True if it is down (or was never up).
      */
@@ -55,9 +64,11 @@ class SignOutUseCase(
 ) {
     /** Log out: tunnel down, server logout, tokens, tunnel config, device key, location, network profile. */
     suspend fun signOut(): Unit = withContext(NonCancellable) {
-        run("stop tunnel") { steps.stopTunnel() }
-        run("end session") { steps.endSession() }
-        clearLocal()
+        signingOut {
+            run("stop tunnel") { steps.stopTunnel() }
+            run("end session") { steps.endSession() }
+            clearLocal()
+        }
     }
 
     /**
@@ -65,8 +76,19 @@ class SignOutUseCase(
      * then the same local cleanup as [signOut].
      */
     suspend fun afterAccountDeleted(): Unit = withContext(NonCancellable) {
-        run("stop tunnel") { steps.stopTunnel() }
-        clearLocal()
+        signingOut {
+            run("stop tunnel") { steps.stopTunnel() }
+            clearLocal()
+        }
+    }
+
+    private suspend fun signingOut(block: suspend () -> Unit) {
+        steps.beginSignOut()
+        try {
+            block()
+        } finally {
+            steps.endSignOut()
+        }
     }
 
     private suspend fun clearLocal() {

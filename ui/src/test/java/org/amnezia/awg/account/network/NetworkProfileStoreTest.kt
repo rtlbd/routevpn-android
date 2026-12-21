@@ -62,6 +62,20 @@ class NetworkProfileStoreTest {
     }
 
     @Test
+    fun refreshLimitsSurviveClearAndAReopen() = runBlocking {
+        val dataStore = dataStore()
+        val store = store(dataStore)
+        assertNull(store.limits())
+        val limits = RefreshLimits(1_000L, 50L, 9_000L, listOf(900L, 1_000L), lastWasNotAvailable = true)
+        store.save(entry())
+        store.saveLimits(limits)
+        store.clear() // a 404 or sign-out
+        assertNull(store.get())
+        assertEquals(limits, store.limits())
+        assertFalse("no profile data in the limits", file().readBytes().decodeToString().contains("10.200.0.2"))
+    }
+
+    @Test
     fun clearRemovesIt() = runBlocking {
         val store = store()
         store.save(entry())

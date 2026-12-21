@@ -38,6 +38,15 @@ enum class RefreshReason(val force: Boolean = false) {
      * before a `Retry-After`).
      */
     SWITCH_FAILED(force = true),
+
+    /**
+     * Before a local switch while `features.local_switching` is off and the stored profile was not
+     * confirmed recently ([NetworkProfileRepository.profileForSwitch]). Not forced.
+     */
+    SWITCH_CHECK,
+
+    /** A live `/app/config` answer turned `features.local_switching` from true to false. Not forced. */
+    FEATURE_OFF,
 }
 
 /** What [NetworkProfileRepository.refresh] did. */
@@ -90,8 +99,16 @@ data class RefreshPolicy(
     val budgetWindowMillis: Long = 60 * 60_000L,
     /** Wait after a `429`/`503` without a usable `Retry-After`. */
     val defaultRetryAfterMillis: Long = 60_000L,
-    /** A longer `Retry-After` is cut to this (the wait is in memory; a restart ends it anyway). */
+    /** A longer `Retry-After` is cut to this. */
     val maxRetryAfterMillis: Long = 60 * 60_000L,
+    /**
+     * While `features.local_switching` is off, a stored profile is used for a local switch only if
+     * a `200`/`304` confirmed it at most this long ago (the kill switch, see
+     * [NetworkProfileRepository.profileForSwitch]).
+     */
+    val confirmMaxAgeMillis: Long = 15 * 60_000L,
+    /** Two clocks that disagree by less than this about the boot time mean the same boot. */
+    val sameBootToleranceMillis: Long = 60_000L,
 )
 
 /**
@@ -107,12 +124,19 @@ data class RefreshPolicy(
  *   `If-None-Match`. `200` stores the profile, `304` keeps it and records the fetch time, `404`
  *   removes it (normal: the fleet is off for the account, or the device has no fleet address
  *   yet), `401` is left to `SessionManager` (which already refreshed the session or ended it),
- *   `429`/`503` and network errors keep it.
+ *   `429`/`503` and network errors keep it. The last call, the hour's calls, a `Retry-After` and
+ *   "the last answer was `404`" are also stored ([RefreshLimits], kept by a `404` and sign-out) and
+ *   read back at the first refresh of a process, so a restart bypasses none of them.
  * - **Device changes:** a stored profile of another device id is removed before the next call and
  *   is never returned; [clear] removes it at once (sign-out, re-registration).
  * - **[enabled]:** `features.local_switching` from `GET /app/config`, or a stored profile for this
  *   device (the last call answered `200`, or `304` after it): staff can get a profile while the
  *   feature is off for everyone else.
+ * - **Kill switch ([profileForSwitch]):** while the flag is off (also before the first
+ *   `/app/config` answer of a process), a stored profile is used for a local switch only if a
+ *   `200`/`304` confirmed it within [RefreshPolicy.confirmMaxAgeMillis]; otherwise one non-forced
+ *   refresh decides. So when the Core turns the feature off, phones stop switching locally within
+ *   that time (staff, who still get `200`, keep it).
  *
  * Nothing of a profile is logged: messages are fixed text with counts.
  *
@@ -153,7 +177,7 @@ class NetworkProfileRepository(
     private var generation = 0L
 
     private var lastCallAt: Long? = null
-    private var restoredLastCall = false
+    private var restoredLimits = false
     private var retryNotBefore: Long? = null
     private var lastWasNotAvailable = false
     private val calls = ArrayDeque<Long>()
@@ -193,6 +217,24 @@ class NetworkProfileRepository(
         return entry.profile.takeIf { it.isUsableAt(wallClock()) }
     }
 
+    /**
+     * The profile a local switch may use now: [current] while `features.local_switching` is on.
+     * While it is off, only a profile a `200`/`304` confirmed within
+     * [RefreshPolicy.confirmMaxAgeMillis] (same boot); otherwise one non-forced refresh
+     * ([RefreshReason.SWITCH_CHECK]) decides, and anything but `200`/`304` means null (the Core
+     * path). May call the network only in that last case.
+     */
+    suspend fun profileForSwitch(): NetworkProfile? {
+        if (localSwitchingNow()) return current()
+        val entry = readOwnEntry() ?: return null
+        val now = elapsedClock()
+        val at = entry.fetchedAtElapsedMillis
+        if (at in 1..now && now - at <= policy.confirmMaxAgeMillis) return current()
+        val result = refresh(RefreshReason.SWITCH_CHECK)
+        if (result != ProfileRefreshResult.UPDATED && result != ProfileRefreshResult.UNCHANGED) return null
+        return current()
+    }
+
     /** Wall-clock time of the last `200`/`304` for this device's stored profile, or null. */
     suspend fun lastFetchedAtMillis(): Long? = readOwnEntry()?.fetchedAtMillis
 
@@ -214,10 +256,12 @@ class NetworkProfileRepository(
                 entry = null
             }
             val now = elapsedClock()
-            restoreLastCall(entry, now)
+            restoreLimits(entry, now)
             if (!mayCall(reason, now)) return@withLock ProfileRefreshResult.THROTTLED
             lastCallAt = now
             calls.addLast(now)
+            // Stored before the call: a crash or kill during it still counts.
+            persistLimits()
             val writes = generation
             val answer = try {
                 fetch(id, entry?.etag)
@@ -228,6 +272,7 @@ class NetworkProfileRepository(
                 NetworkProfileAnswer.Failed(null)
             }
             val result = apply(answer, id, entry, writes)
+            persistLimits()
             sequence += 1
             lastCompleted = Completed(sequence, result)
             result
@@ -319,14 +364,69 @@ class NetworkProfileRepository(
     }
 
     /**
-     * Once per process: a profile fetched earlier in this boot (before a process restart) counts
-     * as the last call, so restarts cannot bypass the interval.
+     * Once per process: the stored [RefreshLimits] (last call, the hour's calls, `Retry-After`,
+     * "last was 404") and a profile fetched earlier in this boot count, so restarts cannot bypass
+     * the interval, the budget or a `Retry-After`. Elapsed times of the same boot are used as they
+     * are; after a reboot (the boot time the two clocks give differs) the wall clock converts them.
      */
-    private fun restoreLastCall(entry: CachedNetworkProfile?, now: Long) {
-        if (restoredLastCall) return
-        restoredLastCall = true
-        val at = entry?.fetchedAtElapsedMillis ?: return
-        if (lastCallAt == null && at in 1..now) lastCallAt = at
+    private suspend fun restoreLimits(entry: CachedNetworkProfile?, now: Long) {
+        if (restoredLimits) return
+        restoredLimits = true
+        entry?.fetchedAtElapsedMillis?.let { at -> if (lastCallAt == null && at in 1..now) lastCallAt = at }
+        val limits = try {
+            cache.limits()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Could not read the stored refresh limits", e)
+            null
+        } ?: return
+        val wallNow = wallClock()
+        // Elapsed-clock equivalent of a wall-clock time in the past (never in the future).
+        fun fromWall(wall: Long): Long = now - (wallNow - wall).coerceAtLeast(0L)
+        val lastWall = limits.lastCallWallMillis
+        if (lastWall != null) {
+            val lastElapsed = limits.lastCallElapsedMillis
+            val sameBoot = lastElapsed != null && lastElapsed in 1..now &&
+                kotlin.math.abs((wallNow - now) - (lastWall - lastElapsed)) < policy.sameBootToleranceMillis
+            val restored = if (sameBoot) lastElapsed!! else fromWall(lastWall)
+            lastCallAt = maxOf(lastCallAt ?: Long.MIN_VALUE, restored)
+        }
+        limits.retryNotBeforeWallMillis?.let { wall ->
+            val left = (wall - wallNow).coerceAtMost(policy.maxRetryAfterMillis)
+            if (left > 0L) retryNotBefore = maxOf(retryNotBefore ?: Long.MIN_VALUE, now + left)
+        }
+        val restoredCalls = limits.callsWallMillis
+            .filter { wallNow - it < policy.budgetWindowMillis }
+            .map(::fromWall)
+            .sorted()
+        if (restoredCalls.isNotEmpty()) {
+            val merged = (restoredCalls + calls).sorted()
+            calls.clear()
+            calls.addAll(merged)
+        }
+        lastWasNotAvailable = lastWasNotAvailable || limits.lastWasNotAvailable
+    }
+
+    /** Stores the limits for the next process. Elapsed times become wall-clock times here. */
+    private suspend fun persistLimits() {
+        val now = elapsedClock()
+        val wallNow = wallClock()
+        fun toWall(elapsed: Long): Long = wallNow - (now - elapsed)
+        val limits = RefreshLimits(
+            lastCallWallMillis = lastCallAt?.let(::toWall),
+            lastCallElapsedMillis = lastCallAt,
+            retryNotBeforeWallMillis = retryNotBefore?.takeIf { it > now }?.let(::toWall),
+            callsWallMillis = calls.map(::toWall),
+            lastWasNotAvailable = lastWasNotAvailable,
+        )
+        try {
+            cache.saveLimits(limits)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Could not store the refresh limits", e)
+        }
     }
 
     private suspend fun localSwitchingNow(): Boolean = try {

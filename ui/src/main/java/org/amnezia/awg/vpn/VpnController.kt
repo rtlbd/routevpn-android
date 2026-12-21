@@ -10,6 +10,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,17 +25,23 @@ import kotlinx.coroutines.withContext
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.ServerDto
 import org.amnezia.awg.account.api.SubscriptionDto
+import org.amnezia.awg.account.network.NetworkProfile
+import org.amnezia.awg.account.network.NetworkServer
+import org.amnezia.awg.account.network.ProfileRefreshResult
 import org.amnezia.awg.account.session.SessionState
 import org.amnezia.awg.appinfo.AppInfo
 import org.amnezia.awg.config.BadConfigException
 import org.amnezia.awg.config.Config
 import org.amnezia.awg.crypto.Key
+import org.amnezia.awg.crypto.KeyPair
 import org.amnezia.awg.splittunnel.TunnelApps
 import java.io.IOException
+import java.util.Locale
 
 /**
- * What outlives one VPN screen inside the process: the server of the last config and when the
- * tunnel connected. Not persisted (no secrets either way).
+ * What outlives one VPN screen inside the process: the server of the last config, when the
+ * tunnel connected, and the last connects for measuring ([switches]). Not persisted (no secrets
+ * either way).
  */
 class VpnSessionMemory {
     @Volatile
@@ -42,6 +49,17 @@ class VpnSessionMemory {
 
     @Volatile
     var connectedSince: Long? = null
+
+    /** The last connects and region changes: path, servers tried, times (see `docs/api/core-api.md`). */
+    val switches = SwitchHistory()
+
+    /**
+     * Set by sign-out (`SignOutUseCase`, through `RouteSignOutSteps`) before it stops the tunnel,
+     * cleared when it is done: a connect or local switch in flight never brings the tunnel up again
+     * while the session ends.
+     */
+    @Volatile
+    var signingOut = false
 
     companion object {
         /** The instance the app uses. */
@@ -52,13 +70,32 @@ class VpnSessionMemory {
 /**
  * Logic of the VPN home screen, in plain Kotlin (JVM-tested; `VpnViewModel` only wires it up).
  *
- * Connect flow: the account layer registers the phone if needed and asks the Core for a
- * connection in the selected location (`POST /vpn/connect`, then `GET /vpn/connections/{id}`
- * until the server confirmed it) -> the phone's own private key and the split-tunnelling apps
- * ([SplitTunnelSource]) are added and the text parsed by the engine's parser ([RouteConfig]) ->
- * the single "RouteVPN" tunnel is created or updated -> brought up. VPN consent is asked by the
- * screen before [connect]. Saving and starting the tunnel are not cancellable halfway, so the
- * engine and `TunnelManager` never disagree; Cancel waits for them and then brings the tunnel down.
+ * Connect flow through the Core: the account layer registers the phone if needed and asks the
+ * Core for a connection in the selected location (`POST /vpn/connect`, then
+ * `GET /vpn/connections/{id}` until the server confirmed it) -> the phone's own private key and
+ * the split-tunnelling apps ([SplitTunnelSource]) are added and the text parsed by the engine's
+ * parser ([RouteConfig]) -> the single "RouteVPN" tunnel is created or updated -> brought up.
+ * VPN consent is asked by the screen before [connect]. Saving and starting the tunnel are not
+ * cancellable halfway, so the engine and `TunnelManager` never disagree; Cancel waits for them and
+ * then brings the tunnel down.
+ *
+ * Local switch (ADR-0048 Phase 4): for a specific region (not AUTO), when [localSwitch] is
+ * enabled and its profile has servers in that region, the connect (from DOWN too) and every
+ * region change skip the Core: the region's servers are ordered by [ServerOrder], each one's
+ * config is built by [LocalTunnelConfig] (unusable servers are skipped), saved and brought up like
+ * a Core config, and each server gets [LocalSwitchPolicy.handshakeTimeoutMillis] after `up` to
+ * complete a handshake ([handshakes]; a handshake older than the switch does not count). If none
+ * answers, the config that ran before is put back, the profile is refreshed once
+ * (`RefreshReason.SWITCH_FAILED`) and, if it still has servers in the region, they are tried once
+ * more; then the Core connect above runs unchanged (with `region_code`). No profile, an expired
+ * one, no server in the region, the feature off, or no server that builds: the Core at once. The
+ * Core path's answer is used as it is (never mixed with the fleet address). Every connect is
+ * recorded in [VpnSessionMemory.switches] and logged through [log] as one [SwitchRecord] line.
+ *
+ * [VpnUiState.connectedSince]: saving a config on a running tunnel tears the interface down and
+ * builds it again (the engine has no in-place peer change), so the tunnel passes through DOWN and
+ * the clock starts again at the new server's first CONNECTED, for a local switch and a Core one
+ * alike.
  *
  * All work runs in [scope] (the ViewModel's, on the main thread); the gateway and the account
  * layer move blocking work off it themselves.
@@ -82,6 +119,12 @@ class VpnController(
     private val buildConfig: (String, Key, TunnelApps) -> Config = RouteConfig::build,
     private val appInfo: Flow<AppInfo> = emptyFlow(),
     private val splitTunnel: SplitTunnelSource = SplitTunnelSource.ALL_APPS,
+    private val localSwitch: LocalSwitchSource = LocalSwitchSource.OFF,
+    private val handshakes: HandshakeProbe = HandshakeProbe.NONE,
+    private val wallClock: () -> Long = System::currentTimeMillis,
+    private val sleep: suspend (Long) -> Unit = { delay(it) },
+    private val localPolicy: LocalSwitchPolicy = LocalSwitchPolicy(),
+    private val log: (String) -> Unit = {},
 ) {
     private val _state = MutableStateFlow(
         VpnUiState(server = memory.server, connectedSince = memory.connectedSince),
@@ -103,6 +146,22 @@ class VpnController(
 
     /** True once the tunnel was seen down or a connect started here: the next CONNECTED starts the clock. */
     private var timeNextConnect = false
+
+    /** A Core connect that reached the engine and waits for CONNECTED to be recorded. */
+    private var pendingRecord: SwitchRecord? = null
+
+    /** When [pendingRecord]'s tap happened ([now]). */
+    private var pendingTapAt = 0L
+
+    /**
+     * What ran before the local switch, set while the tunnel may run a fleet server that has not
+     * answered yet (from applying a server until its handshake, or until the old config is put
+     * back). A new location that cancels a switch halfway therefore still knows the config from
+     * before the first tap: a later failure, or a connect through the Core (AUTO, or no usable
+     * server), puts that back first instead of going through an unverified server. Disconnect
+     * clears it.
+     */
+    private var switchOrigin: BeforeSwitch? = null
 
     /**
      * The screen became visible. The first call restores the session, reads the remembered
@@ -138,17 +197,40 @@ class VpnController(
             pendingConnect = true
             return
         }
-        connectJob = scope.launch { runConnect() }
+        val tapAt = now()
+        connectJob = scope.launch { runConnect(tapAt) }
     }
 
     /** The user tapped CANCEL or DISCONNECT: stop a running connect, then bring the tunnel down. */
     fun disconnect() {
         pendingConnect = false
+        closePendingRecord()
         val job = connectJob
         job?.cancel()
         scope.launch {
             job?.join()
-            if (!withContext(NonCancellable) { tunnel.down() }) notice(VpnNotice.DisconnectFailed)
+            // A switch cancelled halfway: the unverified server must not stay the saved config
+            // (the tile, Always-on and the offline fallback start it).
+            val origin = switchOrigin
+            switchOrigin = null
+            val down = withContext(NonCancellable) {
+                tunnel.down().also { down -> if (down && origin != null) saveOriginWhileDown(origin) }
+            }
+            if (!down) notice(VpnNotice.DisconnectFailed)
+        }
+    }
+
+    /** The tunnel is down: store the config from before the switch again (no engine call). */
+    private suspend fun saveOriginWhileDown(origin: BeforeSwitch) {
+        if (!mayTouchTunnel()) return
+        try {
+            origin.config?.let { tunnel.save(it) }
+            memory.server = origin.server
+            _state.update { it.copy(server = origin.server) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Local switch: could not store the previous config again (${e.javaClass.simpleName})")
         }
     }
 
@@ -174,10 +256,11 @@ class VpnController(
         }
         val running = connectJob?.takeIf { it.isActive }
         if (ready && !sessionEnded && (running != null || _state.value.tunnel != TunnelStatus.DOWN)) {
+            val tapAt = now()
             running?.cancel()
             connectJob = scope.launch {
                 running?.join()
-                runConnect()
+                runConnect(tapAt)
             }
         }
     }
@@ -260,29 +343,26 @@ class VpnController(
         }
     }
 
-    private suspend fun runConnect() {
+    /** [tapAt]: when the user asked ([now]), for [SwitchRecord]. */
+    private suspend fun runConnect(tapAt: Long) {
         _state.update { it.copy(working = true) }
         timeNextConnect = true
+        closePendingRecord()
         try {
             val country = _state.value.selected
-            when (val result = safely { account.vpnConfig(country) }) {
-                is ApiResult.Success -> {
-                    // The key the phone was registered with (the account layer may have just made it).
-                    val pair = keys.getOrCreate()
-                    val apps = tunnelApps()
-                    val config = try {
-                        buildConfig(result.value.config, pair.privateKey, apps)
-                    } catch (e: BadConfigException) {
-                        notice(VpnNotice.BadServerConfig)
-                        return
-                    } catch (e: IOException) {
-                        notice(VpnNotice.BadServerConfig)
-                        return
-                    }
-                    startTunnel(config, result.value.server)
+            // After a switch cancelled halfway, the state before the first tap.
+            val fromDown = switchOrigin?.down ?: ((tunnel.status.value ?: TunnelStatus.DOWN) == TunnelStatus.DOWN)
+            val viaCore = if (country == LocationOption.AUTO_CODE) {
+                LocalOutcome.UseCore(CoreReason.AUTO)
+            } else {
+                when (val local = switchLocally(country, tapAt, fromDown)) {
+                    LocalOutcome.Done -> return
+                    is LocalOutcome.UseCore -> local
                 }
-                else -> onConnectFailure(result, country)
             }
+            // A switch cancelled halfway (or refused by the engine) may have left an unverified server running.
+            switchOrigin?.let { origin -> if (!restoreAfterLocalFailure(origin)) return }
+            connectThroughCore(country, tapAt, fromDown, viaCore)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -293,23 +373,261 @@ class VpnController(
         }
     }
 
+    /** `POST /vpn/connect` for [country] (no `region_code` for AUTO), as before local switching. */
+    private suspend fun connectThroughCore(country: String, tapAt: Long, fromDown: Boolean, why: LocalOutcome.UseCore) {
+        when (val result = safely { account.vpnConfig(country) }) {
+            is ApiResult.Success -> {
+                // The key the phone was registered with (the account layer may have just made it).
+                val pair = keys.getOrCreate()
+                val apps = tunnelApps()
+                val config = try {
+                    buildConfig(result.value.config, pair.privateKey, apps)
+                } catch (e: BadConfigException) {
+                    notice(VpnNotice.BadServerConfig)
+                    return
+                } catch (e: IOException) {
+                    notice(VpnNotice.BadServerConfig)
+                    return
+                }
+                val record = SwitchRecord(
+                    path = ConnectPath.CORE,
+                    coreReason = why.reason,
+                    fromDown = fromDown,
+                    serversTried = why.tried,
+                    timeouts = why.timeouts,
+                    refreshed = why.refreshed,
+                    tapToUpMillis = null,
+                    tapToHandshakeMillis = null,
+                )
+                // Waits for CONNECTED (onTunnelStatus); set first, the engine may be quick.
+                pendingRecord = record
+                pendingTapAt = tapAt
+                if (startTunnel(config, result.value.server)) {
+                    pendingRecord?.let { pendingRecord = it.copy(tapToUpMillis = now() - tapAt) }
+                } else {
+                    pendingRecord = null
+                }
+            }
+            else -> onConnectFailure(result, country)
+        }
+    }
+
+    /** What [switchLocally] ended with. */
+    private sealed interface LocalOutcome {
+        /** Connected locally, or the session ended: nothing more to do. */
+        data object Done : LocalOutcome
+
+        /** Go through the Core; the counts are for [SwitchRecord]. */
+        data class UseCore(
+            val reason: CoreReason,
+            val tried: Int = 0,
+            val timeouts: Int = 0,
+            val refreshed: Boolean = false,
+        ) : LocalOutcome
+    }
+
+    /** A fleet server with its config, ready to apply. */
+    private class Candidate(val server: NetworkServer, val config: Config, val peer: Key)
+
+    /** What ran before a local switch, put back by [restoreAfterLocalFailure]. */
+    private class BeforeSwitch(val down: Boolean, val config: Config?, val server: ServerDto?)
+
+    /**
+     * The local switch to [region] (see the class comment). Cancellable while it waits for a
+     * handshake or the refresh: the config applied last stays (Cancel then brings it down, a new
+     * location replaces it); applying and restoring are not cancellable halfway.
+     */
+    private suspend fun switchLocally(region: String, tapAt: Long, fromDown: Boolean): LocalOutcome {
+        if (!readLocal(false) { localSwitch.enabled() }) return LocalOutcome.UseCore(CoreReason.DISABLED)
+        val profile = readLocal(null) { localSwitch.profile() } ?: return LocalOutcome.UseCore(CoreReason.NO_PROFILE)
+        if (profile.serversIn(region).isEmpty()) return LocalOutcome.UseCore(CoreReason.NO_SERVER_IN_REGION)
+        val pair = readLocal(null) { localSwitch.deviceKey() } ?: return LocalOutcome.UseCore(CoreReason.NO_DEVICE_KEY)
+        val apps = tunnelApps()
+        var candidates = candidates(profile, region, pair, apps)
+        if (candidates.isEmpty()) return LocalOutcome.UseCore(CoreReason.NO_USABLE_SERVER)
+        val before = switchOrigin ?: BeforeSwitch(fromDown, readLocal(null) { tunnel.savedConfig() }, memory.server)
+        var tried = 0
+        var timeouts = 0
+        var refreshed = false
+        while (true) {
+            for ((index, candidate) in candidates.withIndex()) {
+                if (!mayTouchTunnel()) return LocalOutcome.Done
+                tried++
+                val since = wallClock()
+                switchOrigin = before
+                when (val applied = applyTunnel(candidate.config, candidate.server.toServerDto())) {
+                    ApplyResult.SessionEnded -> return LocalOutcome.Done
+                    is ApplyResult.Failed -> {
+                        log("Local switch: the engine refused a config (${applied.error.javaClass.simpleName}); asking the Core")
+                        // runConnect puts the config from before back ([switchOrigin]), then asks the Core.
+                        return LocalOutcome.UseCore(CoreReason.ENGINE_ERROR, tried, timeouts, refreshed)
+                    }
+                    ApplyResult.Applied -> Unit
+                }
+                val upAt = now()
+                if (awaitHandshake(candidate.peer, since)) {
+                    val record = SwitchRecord(
+                        path = if (refreshed) ConnectPath.LOCAL_AFTER_REFRESH else ConnectPath.LOCAL,
+                        coreReason = null,
+                        fromDown = fromDown,
+                        serversTried = tried,
+                        timeouts = timeouts,
+                        refreshed = refreshed,
+                        tapToUpMillis = upAt - tapAt,
+                        tapToHandshakeMillis = now() - tapAt,
+                    )
+                    switchOrigin = null
+                    remember(record)
+                    return LocalOutcome.Done
+                }
+                timeouts++
+                log("Local switch: no handshake within ${localPolicy.handshakeTimeoutMillis} ms (server ${index + 1} of ${candidates.size})")
+            }
+            // Every server failed: what ran before carries the refresh and the Core connect.
+            if (!restoreAfterLocalFailure(before)) return LocalOutcome.Done
+            if (refreshed) break
+            refreshed = true
+            val result = readLocal(ProfileRefreshResult.FAILED) { localSwitch.refreshAfterFailedSwitch() }
+            // Only an answer that says "no profile for you" ends it; a throttled or failed refresh
+            // leaves the stored profile, which gets its second round.
+            val gone = result == ProfileRefreshResult.NOT_AVAILABLE || result == ProfileRefreshResult.NO_DEVICE ||
+                result == ProfileRefreshResult.UNAUTHENTICATED
+            val fresh = if (gone) null else readLocal(null) { localSwitch.profile() }
+            candidates = fresh?.let { candidates(it, region, pair, apps) }.orEmpty()
+            log("Local switch: refresh after $timeouts timeout(s): ${result.name.lowercase(Locale.ROOT)}, ${candidates.size} server(s) to try again")
+            if (candidates.isEmpty()) break
+        }
+        log("Local switch: fell back to the Core after $tried server(s), $timeouts timeout(s)")
+        return LocalOutcome.UseCore(CoreReason.LOCAL_FAILED, tried, timeouts, refreshed)
+    }
+
+    /** The region's servers in [ServerOrder], each with its config; servers that do not build are left out. */
+    private fun candidates(profile: NetworkProfile, region: String, pair: KeyPair, apps: TunnelApps): List<Candidate> {
+        val ordered = ServerOrder.rank(profile.deviceId, profile.serversIn(region))
+        val usable = ordered.mapNotNull { server ->
+            try {
+                val config = LocalTunnelConfig.build(profile, server, pair.privateKey, apps)
+                Candidate(server, config, config.peers.single().publicKey)
+            } catch (e: Exception) {
+                // The message names the check, never a value.
+                log("Local switch: skipped a server (${(e as? UnusableServerException)?.message ?: e.javaClass.simpleName})")
+                null
+            }
+        }
+        return usable
+    }
+
+    /**
+     * Waits until the running tunnel reports a handshake with [peer] at or after [since] (wall
+     * clock), for at most [LocalSwitchPolicy.handshakeTimeoutMillis] from now.
+     */
+    private suspend fun awaitHandshake(peer: Key, since: Long): Boolean {
+        val deadline = now() + localPolicy.handshakeTimeoutMillis
+        while (true) {
+            val at = try {
+                handshakes.latestHandshakeMillis(peer)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                0L
+            }
+            if (at > 0L && at >= since) return true
+            val left = deadline - now()
+            if (left <= 0L) return false
+            sleep(minOf(localPolicy.pollIntervalMillis, left))
+        }
+    }
+
+    /**
+     * After every local attempt failed (or before a Core connect that follows a switch cancelled
+     * halfway, see [switchOrigin]): puts back what ran before the switch, so the forced
+     * refresh and the Core connect do not go into a tunnel whose server never answered (the app's
+     * own requests use the VPN). A running tunnel gets its previous config again (one more
+     * rebuild); a tunnel that was down goes down and keeps its previous saved config, for the tile,
+     * Always-on and the offline fallback. False if the session ended (nothing more may happen).
+     */
+    private suspend fun restoreAfterLocalFailure(before: BeforeSwitch): Boolean = withContext(NonCancellable) {
+        if (!mayTouchTunnel()) return@withContext false
+        try {
+            if (before.down) {
+                // Saving on a tunnel that is still up would start that config: only once it is down.
+                if (tunnel.down()) {
+                    before.config?.let { tunnel.save(it) }
+                } else {
+                    log("Local switch: could not bring the tunnel down; the previous config was not stored again")
+                }
+            } else if (before.config != null) {
+                tunnel.save(before.config)
+                tunnel.up()
+            }
+            memory.server = before.server
+            _state.update { it.copy(server = before.server) }
+        } catch (e: Exception) {
+            log("Local switch: could not put the previous config back (${e.javaClass.simpleName})")
+        }
+        switchOrigin = null
+        true
+    }
+
+    /** A local read; a failure counts as [fallback] (the Core path then runs). */
+    private suspend fun <T> readLocal(fallback: T, read: suspend () -> T): T = try {
+        read()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        fallback
+    }
+
+    private fun NetworkServer.toServerDto() = ServerDto(regionCode, countryCode, city.ifEmpty { null })
+
+    private fun remember(record: SwitchRecord) {
+        memory.switches.add(record)
+        log(record.logLine())
+    }
+
+    /** Records a Core connect still waiting for CONNECTED, without a handshake time. */
+    private fun closePendingRecord() {
+        pendingRecord?.let(::remember)
+        pendingRecord = null
+    }
+
+    private sealed interface ApplyResult {
+        data object Applied : ApplyResult
+
+        data object SessionEnded : ApplyResult
+
+        data class Failed(val error: Exception) : ApplyResult
+    }
+
     /**
      * Saves and starts the tunnel. Not cancellable: Cancel waits for it, then brings it down.
      * Does nothing once the session has ended (log out or account deletion while the connect was
      * in flight): sign-out deletes the tunnel and the device key, and must not find a new one.
      */
-    private suspend fun startTunnel(config: Config, server: ServerDto) = withContext(NonCancellable) {
+    private suspend fun applyTunnel(config: Config, server: ServerDto): ApplyResult = withContext(NonCancellable) {
         try {
-            if (sessionEnded || isSignedOut()) return@withContext
+            if (!mayTouchTunnel()) return@withContext ApplyResult.SessionEnded
             tunnel.save(config)
             memory.server = server
             _state.update { it.copy(server = server) }
-            if (sessionEnded || isSignedOut()) return@withContext
+            if (!mayTouchTunnel()) return@withContext ApplyResult.SessionEnded
             tunnel.up()
+            ApplyResult.Applied
         } catch (e: Exception) {
-            notice(VpnNotice.Engine(e))
+            ApplyResult.Failed(e)
         }
     }
+
+    /** [applyTunnel] for a Core config: an engine failure is shown. True if the tunnel is up with it. */
+    private suspend fun startTunnel(config: Config, server: ServerDto): Boolean =
+        when (val result = applyTunnel(config, server)) {
+            ApplyResult.Applied -> true
+            ApplyResult.SessionEnded -> false
+            is ApplyResult.Failed -> {
+                notice(VpnNotice.Engine(result.error))
+                false
+            }
+        }
 
     private suspend fun onConnectFailure(result: ApiResult<*>, country: String) {
         val signedOut = isSignedOut()
@@ -347,7 +665,7 @@ class VpnController(
      */
     private suspend fun useSavedConfig(): Boolean = withContext(NonCancellable) {
         if ((tunnel.status.value ?: TunnelStatus.DOWN) != TunnelStatus.DOWN) return@withContext false
-        if (sessionEnded || isSignedOut()) return@withContext false
+        if (!mayTouchTunnel()) return@withContext false
         try {
             if (!tunnel.hasSavedConfig()) return@withContext false
             tunnel.up()
@@ -393,15 +711,24 @@ class VpnController(
                 timeNextConnect = true
             }
             TunnelStatus.CONNECTING -> Unit
-            TunnelStatus.CONNECTED -> if (timeNextConnect) {
-                if (memory.connectedSince == null) memory.connectedSince = now()
-                timeNextConnect = false
+            TunnelStatus.CONNECTED -> {
+                if (timeNextConnect) {
+                    if (memory.connectedSince == null) memory.connectedSince = now()
+                    timeNextConnect = false
+                }
+                pendingRecord?.let { pending ->
+                    pendingRecord = null
+                    remember(pending.copy(tapToHandshakeMillis = now() - pendingTapAt))
+                }
             }
         }
         _state.update { it.copy(tunnel = status, connectedSince = memory.connectedSince) }
     }
 
     private fun isSignedOut() = account.session.value is SessionState.SignedOut
+
+    /** False once the session ended or sign-out started ([VpnSessionMemory.signingOut]): no config may be applied then. */
+    private fun mayTouchTunnel() = !sessionEnded && !isSignedOut() && !memory.signingOut
 
     /**
      * The session ended (refresh token rejected, log out or account deletion elsewhere): stop a

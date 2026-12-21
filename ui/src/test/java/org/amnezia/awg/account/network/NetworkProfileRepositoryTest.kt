@@ -182,10 +182,17 @@ class NetworkProfileRepositoryTest {
         assertEquals(ProfileRefreshResult.NETWORK_ERROR, repository.refresh(RefreshReason.APP_START))
         assertEquals(entry(), cache.entry)
 
+        // Each repository is a new process: the stored floor of the call before still applies.
+        elapsed += minutes(2)
+        wall += minutes(2)
         val failing = repository(fetch = { _, _ -> NetworkProfileAnswer.Failed(500) })
         assertEquals(ProfileRefreshResult.FAILED, failing.refresh(RefreshReason.APP_START))
+        elapsed += minutes(2)
+        wall += minutes(2)
         val unauthenticated = repository(fetch = { _, _ -> NetworkProfileAnswer.Unauthenticated })
         assertEquals(ProfileRefreshResult.UNAUTHENTICATED, unauthenticated.refresh(RefreshReason.APP_START))
+        elapsed += minutes(2)
+        wall += minutes(2)
         val throwing = repository(fetch = { _, _ -> throw IllegalStateException("boom") })
         assertEquals(ProfileRefreshResult.FAILED, throwing.refresh(RefreshReason.APP_START))
         assertEquals(entry(), cache.entry)
@@ -294,6 +301,91 @@ class NetworkProfileRepositoryTest {
         elapsed += minutes(1)
         assertEquals(ProfileRefreshResult.NOT_AVAILABLE, repository.refresh(RefreshReason.PERIODIC))
         assertEquals(4, calls)
+    }
+
+    @Test
+    fun killSwitchWithTheFeatureOffNeedsARecentConfirmation() = runBlocking {
+        var answer: NetworkProfileAnswer = NetworkProfileAnswer.NotModified
+        var calls = 0
+        val repository = repository(fetch = { _, _ -> calls++; answer })
+        // The feature on: the stored profile is used as it is, no request.
+        cache.entry = entry(elapsed = 1)
+        assertNotNull(repository.profileForSwitch())
+        assertEquals(0, calls)
+
+        // Off, and the stored profile was last confirmed long ago (or before a reboot): one refresh decides.
+        flag.value = false
+        answer = NetworkProfileAnswer.NotAvailable
+        assertNull("a 404 means the Core path", repository.profileForSwitch())
+        assertEquals(1, calls)
+        assertNull(cache.entry)
+
+        // Off, confirmed 5 minutes ago: used without a request.
+        cache.entry = entry(elapsed = elapsed - minutes(5))
+        assertNotNull(repository.profileForSwitch())
+        assertEquals(1, calls)
+
+        // Off, confirmed 20 minutes ago, and the refresh may not run yet (throttled): not used.
+        cache.entry = entry(elapsed = elapsed - minutes(20))
+        assertNull(repository.profileForSwitch())
+        assertEquals(1, calls)
+
+        // The staff case: off for everyone, but this device gets a 200 (or 304): used.
+        elapsed += minutes(16)
+        answer = NetworkProfileAnswer.NotModified
+        assertNotNull(repository.profileForSwitch())
+        assertEquals(2, calls)
+        // ...and now confirmed, so the next switch asks nothing.
+        assertNotNull(repository.profileForSwitch())
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun retryAfterSurvivesAProcessRestart() = runBlocking {
+        answers += error(429, "rate_limited", retryAfter = "600")
+        assertEquals(ProfileRefreshResult.RATE_LIMITED, repository().refresh(RefreshReason.APP_START))
+        // A new process, same boot, 2 minutes later: still waiting, no request.
+        elapsed += minutes(2)
+        wall += minutes(2)
+        val restarted = repository()
+        assertEquals(ProfileRefreshResult.THROTTLED, restarted.refresh(RefreshReason.APP_START))
+        assertEquals(ProfileRefreshResult.THROTTLED, restarted.refresh(RefreshReason.SWITCH_FAILED))
+        assertEquals(1, requests.size)
+        // After a reboot (the monotonic clock starts again), the wall clock still counts.
+        elapsed = 5_000
+        wall += minutes(2)
+        assertEquals(ProfileRefreshResult.THROTTLED, repository().refresh(RefreshReason.APP_START))
+        wall += minutes(7)
+        answers += notModified()
+        assertEquals(ProfileRefreshResult.FAILED, repository().refresh(RefreshReason.APP_START))
+        assertEquals(2, requests.size)
+    }
+
+    @Test
+    fun theIntervalAndBudgetSurviveARestartAfterA404() = runBlocking {
+        answers += error(404, "not_found")
+        assertEquals(ProfileRefreshResult.NOT_AVAILABLE, repository().refresh(RefreshReason.APP_START))
+        assertNull(cache.entry)
+        // Restart 10 s later: the 404 removed the profile, but not the limits.
+        elapsed += 10_000
+        wall += 10_000
+        assertEquals(ProfileRefreshResult.THROTTLED, repository().refresh(RefreshReason.APP_START))
+        // Reboot 20 s later: the wall clock gives the floor.
+        elapsed = 3_000
+        wall += 20_000
+        assertEquals(ProfileRefreshResult.THROTTLED, repository().refresh(RefreshReason.APP_START))
+        assertEquals(1, requests.size)
+
+        // The hourly budget: 30 calls, then restarts do not open a new hour.
+        var calls = 0
+        val policy = RefreshPolicy(minIntervalMillis = 0, forceMinIntervalMillis = 0)
+        repeat(40) {
+            elapsed += 1_000
+            wall += 1_000
+            repository(fetch = { _, _ -> calls++; NetworkProfileAnswer.NetworkError(IOException("x")) }, policy = policy)
+                .refresh(RefreshReason.APP_START)
+        }
+        assertEquals(policy.budget - 1, calls)
     }
 
     @Test

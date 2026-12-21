@@ -9,6 +9,7 @@ import org.amnezia.awg.Application
 import org.amnezia.awg.account.AccountContainer
 import org.amnezia.awg.util.UserKnobs
 import org.amnezia.awg.vpn.RouteTunnel
+import org.amnezia.awg.vpn.VpnSessionMemory
 
 /**
  * [SignOutSteps] of the app: the RouteVPN tunnel through `TunnelManager` (via [RouteTunnel]), the
@@ -16,6 +17,14 @@ import org.amnezia.awg.vpn.RouteTunnel
  * the fleet network profile through `NetworkProfileRepository`.
  */
 class RouteSignOutSteps(private val account: AccountContainer) : SignOutSteps {
+    override fun beginSignOut() {
+        VpnSessionMemory.process.signingOut = true
+    }
+
+    override fun endSignOut() {
+        VpnSessionMemory.process.signingOut = false
+    }
+
     override suspend fun stopTunnel(): Boolean = RouteTunnel.down()
 
     override suspend fun endSession() {

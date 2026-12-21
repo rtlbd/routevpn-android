@@ -62,6 +62,34 @@ class SignOutUseCaseTest {
     }
 
     @Test
+    fun theSigningOutSignalWrapsEveryStep() = runBlocking {
+        val calls = mutableListOf<String>()
+        val steps = object : SignOutSteps by FakeSteps(failing = setOf(STOP)) {
+            override fun beginSignOut() {
+                calls += "begin"
+            }
+
+            override fun endSignOut() {
+                calls += "end"
+            }
+
+            override suspend fun stopTunnel(): Boolean {
+                calls += STOP
+                throw IOException("down failed")
+            }
+
+            override suspend fun clearNetworkProfile() {
+                calls += PROFILE
+            }
+        }
+        SignOutUseCase(steps).signOut()
+        assertEquals(listOf("begin", STOP, PROFILE, "end"), calls)
+        calls.clear()
+        SignOutUseCase(steps).afterAccountDeleted()
+        assertEquals(listOf("begin", STOP, PROFILE, "end"), calls)
+    }
+
+    @Test
     fun signOutBringsTheTunnelDownBeforeLogoutAndCleanup() = runBlocking {
         val steps = FakeSteps()
         SignOutUseCase(steps).signOut()

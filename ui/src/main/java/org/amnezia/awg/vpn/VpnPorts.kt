@@ -10,8 +10,11 @@ import org.amnezia.awg.account.api.AppConfigDto
 import org.amnezia.awg.account.api.LocationDto
 import org.amnezia.awg.account.api.SubscriptionDto
 import org.amnezia.awg.account.api.VpnConfigDto
+import org.amnezia.awg.account.network.NetworkProfile
+import org.amnezia.awg.account.network.ProfileRefreshResult
 import org.amnezia.awg.account.session.SessionState
 import org.amnezia.awg.config.Config
+import org.amnezia.awg.crypto.Key
 import org.amnezia.awg.crypto.KeyPair
 import org.amnezia.awg.splittunnel.TunnelApps
 
@@ -121,6 +124,12 @@ interface TunnelGateway {
     /** True if a RouteVPN tunnel with a stored config exists (usable offline). */
     suspend fun hasSavedConfig(): Boolean
 
+    /**
+     * The stored config of the RouteVPN tunnel, or null if there is none or it cannot be read.
+     * Never throws (except cancellation). Holds the private key: never log it.
+     */
+    suspend fun savedConfig(): Config?
+
     /** Creates the tunnel or replaces its config; applied at once if the tunnel is up. */
     suspend fun save(config: Config)
 
@@ -129,4 +138,55 @@ interface TunnelGateway {
 
     /** Brings the tunnel down if it is up. Returns false if that failed. Never throws. */
     suspend fun down(): Boolean
+}
+
+/**
+ * What the local region switch (ADR-0048 Phase 4) reads: the device's fleet network profile and
+ * its key. The app's source is `ProfileLocalSwitchSource` (`NetworkProfileRepository` and
+ * `DeviceKeyStore`). None of these may throw except for cancellation; a failure reads as "off".
+ */
+interface LocalSwitchSource {
+    /** `features.local_switching`, or a stored profile for this device. False if unreadable. */
+    suspend fun enabled(): Boolean
+
+    /** The usable profile for this device now (before its `expires_at`); no network I/O. */
+    suspend fun profile(): NetworkProfile?
+
+    /** The forced refresh after every server of a region failed (`RefreshReason.SWITCH_FAILED`). */
+    suspend fun refreshAfterFailedSwitch(): ProfileRefreshResult
+
+    /** The key pair this device is registered with, or null. Never creates one. */
+    suspend fun deviceKey(): KeyPair?
+
+    companion object {
+        /** No local switching: every connect goes through the Core. */
+        val OFF: LocalSwitchSource = object : LocalSwitchSource {
+            override suspend fun enabled() = false
+
+            override suspend fun profile(): NetworkProfile? = null
+
+            override suspend fun refreshAfterFailedSwitch() = ProfileRefreshResult.NO_DEVICE
+
+            override suspend fun deviceKey(): KeyPair? = null
+        }
+    }
+}
+
+/**
+ * Handshakes of the running RouteVPN tunnel, per peer: how the local switch tells that a server
+ * answered. The app's probe is `RouteTunnelGateway` (the engine's statistics, as its own
+ * handshake check reads them).
+ */
+fun interface HandshakeProbe {
+    /**
+     * Wall-clock time (epoch milliseconds) of the latest handshake with [peer] on the running
+     * RouteVPN tunnel; 0 if there was none, the tunnel is down or the engine cannot say. Never
+     * throws (except cancellation).
+     */
+    suspend fun latestHandshakeMillis(peer: Key): Long
+
+    companion object {
+        /** Never sees a handshake. */
+        val NONE = HandshakeProbe { 0L }
+    }
 }

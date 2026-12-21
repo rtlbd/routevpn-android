@@ -42,6 +42,24 @@ data class CachedNetworkProfile(
     override fun toString() = "CachedNetworkProfile(profile=$profile, fetchedAtMillis=$fetchedAtMillis)"
 }
 
+/**
+ * The refresh limits of [NetworkProfileRepository] kept across process restarts (no profile data,
+ * nothing secret). Wall-clock times are epoch milliseconds; [lastCallElapsedMillis] is the
+ * monotonic clock of the same call, usable only within the same boot.
+ *
+ * @property lastCallWallMillis the last request (any outcome), or null.
+ * @property retryNotBeforeWallMillis no request before this (`Retry-After`), or null.
+ * @property callsWallMillis the requests of the last hour (the hourly budget).
+ * @property lastWasNotAvailable the last answer was `404`.
+ */
+data class RefreshLimits(
+    val lastCallWallMillis: Long?,
+    val lastCallElapsedMillis: Long?,
+    val retryNotBeforeWallMillis: Long?,
+    val callsWallMillis: List<Long>,
+    val lastWasNotAvailable: Boolean,
+)
+
 /** Where the profile is kept: [NetworkProfileStore] in the app, memory in tests. */
 interface NetworkProfileCache {
     /** The stored entry (any device), null when there is none; emits on every change. */
@@ -51,7 +69,13 @@ interface NetworkProfileCache {
 
     suspend fun save(entry: CachedNetworkProfile)
 
+    /** Removes the profile; the [RefreshLimits] stay. */
     suspend fun clear()
+
+    /** The stored refresh limits, or null. Kept by [clear] (a `404`, sign-out). */
+    suspend fun limits(): RefreshLimits? = null
+
+    suspend fun saveLimits(limits: RefreshLimits) = Unit
 }
 
 /**
@@ -59,7 +83,8 @@ interface NetworkProfileCache {
  * `AccountContainer` with [corruptionHandler]). App-private like the tunnel config, which holds the
  * same kind of values (endpoints, server keys, obfuscation parameters; never a private key).
  * Cleared on sign-out (`accountui/RouteSignOutSteps`), by a `404`, and when this phone gets another
- * Core device id.
+ * Core device id. The refresh limits ([RefreshLimits]: last call, `Retry-After`, the hour's calls)
+ * are a second key that [clear] keeps, so a restart cannot bypass them.
  *
  * The value is one versioned JSON string: `{"v":1,"etag":…,"fetched_at":…,"fetched_elapsed":…,
  * "profile":{…}}` with the profile in its wire shape. Every read checks it again with
@@ -108,6 +133,48 @@ class NetworkProfileStore(
         dataStore.edit { it.remove(KEY) }
     }
 
+    @Serializable
+    private class StoredLimits(
+        val v: Int,
+        @SerialName("last_wall") val lastWall: Long? = null,
+        @SerialName("last_elapsed") val lastElapsed: Long? = null,
+        @SerialName("retry_wall") val retryWall: Long? = null,
+        val calls: List<Long> = emptyList(),
+        @SerialName("not_available") val notAvailable: Boolean = false,
+    )
+
+    override suspend fun limits(): RefreshLimits? {
+        val value = try {
+            dataStore.data.first()[LIMITS_KEY]
+        } catch (e: IOException) {
+            log("Could not read the stored refresh limits", e)
+            null
+        } ?: return null
+        val stored = try {
+            JSON.decodeFromString(StoredLimits.serializer(), value)
+        } catch (e: SerializationException) {
+            null
+        } catch (e: IllegalArgumentException) {
+            null
+        }?.takeIf { it.v == VERSION } ?: return null
+        return RefreshLimits(stored.lastWall, stored.lastElapsed, stored.retryWall, stored.calls.take(MAX_CALLS), stored.notAvailable)
+    }
+
+    override suspend fun saveLimits(limits: RefreshLimits) {
+        val value = JSON.encodeToString(
+            StoredLimits.serializer(),
+            StoredLimits(
+                v = VERSION,
+                lastWall = limits.lastCallWallMillis,
+                lastElapsed = limits.lastCallElapsedMillis,
+                retryWall = limits.retryNotBeforeWallMillis,
+                calls = limits.callsWallMillis.takeLast(MAX_CALLS),
+                notAvailable = limits.lastWasNotAvailable,
+            ),
+        )
+        dataStore.edit { it[LIMITS_KEY] = value }
+    }
+
     private fun decode(value: String?): CachedNetworkProfile? {
         if (value == null) return null
         val stored = try {
@@ -149,6 +216,11 @@ class NetworkProfileStore(
 
         /** Preference key of the JSON value. Visible for tests. */
         internal val KEY = stringPreferencesKey("network_profile")
+
+        /** Preference key of the refresh limits ([RefreshLimits]); not removed by [clear]. */
+        internal val LIMITS_KEY = stringPreferencesKey("network_profile_limits")
+
+        private const val MAX_CALLS = 200
 
         private const val VERSION = 1
         private const val MAX_ETAG_LENGTH = 256

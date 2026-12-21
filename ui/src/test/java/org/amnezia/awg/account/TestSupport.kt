@@ -11,6 +11,7 @@ import org.amnezia.awg.account.api.ApiConfig
 import org.amnezia.awg.account.api.ApiTokenRefresher
 import org.amnezia.awg.account.network.CachedNetworkProfile
 import org.amnezia.awg.account.network.NetworkProfileCache
+import org.amnezia.awg.account.network.RefreshLimits
 import org.amnezia.awg.account.session.SessionManager
 import org.amnezia.awg.account.session.StoredSession
 import org.amnezia.awg.account.session.TokenStore
@@ -80,6 +81,15 @@ class MemoryNetworkProfileCache(initial: CachedNetworkProfile? = null) : Network
     override suspend fun clear() {
         clears++
         state.value = null
+    }
+
+    /** The stored refresh limits; [clear] keeps them, as the DataStore does. */
+    var storedLimits: RefreshLimits? = null
+
+    override suspend fun limits() = storedLimits
+
+    override suspend fun saveLimits(limits: RefreshLimits) {
+        storedLimits = limits
     }
 }
 

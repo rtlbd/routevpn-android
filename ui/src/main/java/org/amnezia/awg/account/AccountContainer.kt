@@ -182,6 +182,7 @@ class AccountContainer private constructor(context: Context) {
                 .map { (state, id) -> if (state is SessionState.SignedIn) id else null },
             tunnel = RouteTunnelLink.flow(Application.getTunnelManager()),
             restore = { repository.restoreIfNeeded() },
+            localSwitching = appInfoRepository.localSwitching,
             log = ::warn,
         )
     }

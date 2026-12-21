@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
 /** The RouteVPN tunnel as the refresh triggers see it. */
@@ -42,6 +43,9 @@ enum class TunnelLink {
  *   show up) and then one every [periodMillis].
  * - **Network change:** [onNetworkChange], [networkSettleMillis] after the last change (the
  *   tunnel reconnects first; a burst of changes makes one call).
+ * - **Feature turned off:** [localSwitching] (`features.local_switching` of the live
+ *   `/app/config` answers) going from true to false refreshes once ([RefreshReason.FEATURE_OFF]):
+ *   a `404` then removes the profile at once instead of at the next periodic refresh.
  *
  * Plain Kotlin, JVM-tested. Call [start] once, with the application scope.
  */
@@ -50,6 +54,7 @@ class NetworkProfileRefresher(
     private val account: Flow<String?>,
     private val tunnel: Flow<TunnelLink>,
     private val restore: suspend () -> Unit = {},
+    private val localSwitching: Flow<Boolean> = emptyFlow(),
     private val periodMillis: Long = PERIOD_MILLIS,
     private val settleMillis: Long = SETTLE_MILLIS,
     private val networkSettleMillis: Long = NETWORK_SETTLE_MILLIS,
@@ -70,6 +75,7 @@ class NetworkProfileRefresher(
         scope = own
         own.launch { guarded("account trigger") { watchAccount() } }
         own.launch { guarded("tunnel trigger") { watchTunnel(own) } }
+        own.launch { guarded("feature trigger") { watchFeature() } }
         return job
     }
 
@@ -102,6 +108,15 @@ class NetworkProfileRefresher(
                 delay(accountSettleMillis)
                 repository.refresh(RefreshReason.ACCOUNT)
             }
+        }
+    }
+
+    private suspend fun watchFeature() {
+        var previous: Boolean? = null
+        localSwitching.distinctUntilChanged().collect { on ->
+            val turnedOff = previous == true && !on
+            previous = on
+            if (turnedOff) guarded("feature trigger") { repository.refresh(RefreshReason.FEATURE_OFF) }
         }
     }
 

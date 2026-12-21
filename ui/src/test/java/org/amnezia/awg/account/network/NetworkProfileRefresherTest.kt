@@ -67,6 +67,28 @@ class NetworkProfileRefresherTest {
     }
 
     @Test
+    fun theFeatureTurnedOffRefreshesOnce() = runBlocking {
+        val feature = MutableStateFlow(false)
+        account.value = DEVICE
+        NetworkProfileRefresher(
+            repository = repository,
+            account = account,
+            tunnel = tunnel,
+            localSwitching = feature,
+            accountSettleMillis = 100,
+        ).start(scope)
+        awaitCalls(1) // app start
+        // false -> true (the first answer of a process) is not a reason to call.
+        feature.value = true
+        delay(100)
+        assertEquals(1, calls.size)
+        feature.value = false
+        awaitCalls(2)
+        delay(100)
+        assertEquals(2, calls.size)
+    }
+
+    @Test
     fun appStartSignInAndANewDeviceIdRefresh() = runBlocking {
         refresher().start(scope)
         delay(100)
