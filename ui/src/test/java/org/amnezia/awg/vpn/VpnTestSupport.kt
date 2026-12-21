@@ -3,6 +3,7 @@
  */
 package org.amnezia.awg.vpn
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +25,7 @@ import org.amnezia.awg.account.session.AccountUser
 import org.amnezia.awg.account.session.SessionState
 import org.amnezia.awg.appinfo.AppInfo
 import org.amnezia.awg.config.Config
+import org.amnezia.awg.crypto.Key
 import org.amnezia.awg.crypto.KeyPair
 import org.amnezia.awg.splittunnel.TunnelApps
 
@@ -96,6 +98,9 @@ class FakeTunnel(initial: TunnelStatus = TunnelStatus.DOWN) : TunnelGateway {
     private var real = initial
     override val status = MutableStateFlow<TunnelStatus?>(null)
     var saved: Config? = null
+
+    /** Every config saved, in order. */
+    val savedConfigs = mutableListOf<Config>()
     var saves = 0
     var ups = 0
     var downs = 0
@@ -110,9 +115,12 @@ class FakeTunnel(initial: TunnelStatus = TunnelStatus.DOWN) : TunnelGateway {
 
     override suspend fun hasSavedConfig() = saved != null
 
+    override suspend fun savedConfig() = saved
+
     override suspend fun save(config: Config) {
         saves++
         saved = config
+        savedConfigs += config
     }
 
     override suspend fun up() {
@@ -121,8 +129,12 @@ class FakeTunnel(initial: TunnelStatus = TunnelStatus.DOWN) : TunnelGateway {
         set(afterUp)
     }
 
+    /** [down] fails (returns false, the tunnel stays as it is). */
+    var downFails = false
+
     override suspend fun down(): Boolean {
         downs++
+        if (downFails) return false
         set(TunnelStatus.DOWN)
         return true
     }
@@ -130,6 +142,33 @@ class FakeTunnel(initial: TunnelStatus = TunnelStatus.DOWN) : TunnelGateway {
     fun set(value: TunnelStatus) {
         real = value
         status.value = value
+    }
+}
+
+/**
+ * The engine's per-peer handshakes for the local switch: a peer answers if its key (Base64) is in
+ * [answering] and the tunnel runs a config with that peer; [stale] peers only have a handshake
+ * from long before any switch.
+ */
+class FakeHandshakes(private val tunnel: FakeTunnel, private val wall: () -> Long) : HandshakeProbe {
+    val answering = mutableSetOf<String>()
+    val stale = mutableSetOf<String>()
+    var probes = 0
+
+    /** While set, a probe waits for it (to cancel a switch halfway). */
+    var gate: CompletableDeferred<Unit>? = null
+
+    override suspend fun latestHandshakeMillis(peer: Key): Long {
+        probes++
+        gate?.await()
+        val running = tunnel.saved?.peers?.singleOrNull()?.publicKey
+        if ((tunnel.status.value ?: TunnelStatus.DOWN) == TunnelStatus.DOWN || running != peer) return 0L
+        val key = peer.toBase64()
+        return when (key) {
+            in answering -> wall()
+            in stale -> 1L
+            else -> 0L
+        }
     }
 }
 
@@ -153,6 +192,14 @@ class Harness(scope: CoroutineScope) {
     var keys = DeviceKeySource { keyPair }
     var appInfo: Flow<AppInfo> = emptyFlow()
 
+    /** Wall clock (epoch ms) for the local switch; the monotonic one is [clock]. */
+    var wall = 1_800_000_000_000L
+
+    /** Local switching; off unless a test sets it. */
+    var localSwitch: LocalSwitchSource = LocalSwitchSource.OFF
+    val handshakes = FakeHandshakes(tunnel) { wall }
+    val logs = mutableListOf<String>()
+
     /** Split tunnelling as the controller reads it at each connect; counts the reads. */
     var tunnelApps: suspend () -> TunnelApps = { TunnelApps.All }
     var tunnelAppsReads = 0
@@ -172,6 +219,16 @@ class Harness(scope: CoroutineScope) {
                 tunnelAppsReads++
                 tunnelApps()
             },
+            localSwitch = localSwitch,
+            handshakes = handshakes,
+            wallClock = { wall },
+            // A test clock: waiting moves both clocks on at once.
+            sleep = { millis ->
+                clock += millis
+                wall += millis
+                yield()
+            },
+            log = { logs += it },
         ).also { controller -> scope.launch { controller.effects.collect { effects += it } } }
     }
 

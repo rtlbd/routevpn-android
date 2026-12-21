@@ -36,7 +36,13 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
   Retrofit `RouteApi` + `SessionManager` (token interceptor/authenticator) + `DataStoreTokenStore`;
   plus `DeviceKeyStore` (the device's WireGuard key pair, private key sealed),
   `DataStoreCoreDeviceStore` (this phone's Core device id, registered at the first connect) and
-  `SelectedLocationStore`; plus `org.amnezia.awg.appinfo` (`AppInfoRepository`, the only caller
+  `SelectedLocationStore`; plus `org.amnezia.awg.account.network` (the fleet network profile for
+  local switching, ADR-0048: `NetworkProfileRepository` = the only caller of
+  `GET /devices/{id}/network`, `current()`/`profile`/`enabled` without network I/O, `refresh(reason)`
+  single flight + 60 s floor + 30/h budget + `Retry-After`, the limits kept across restarts in the same DataStore; `profileForSwitch()` = the kill-switch-aware read for the local switch; `NetworkProfileStore` (own DataStore
+  `network_profile`), `NetworkProfileParser`, `NetworkProfileRefresher` (triggers, started by
+  `Application`) and `RouteTunnelLink` (read-only tunnel state); via
+  `Application.getAccount().networkProfiles`); plus `org.amnezia.awg.appinfo` (`AppInfoRepository`, the only caller
   of the public `GET /app/config`: version check, and the admin-set links and "about" texts kept
   in their own DataStore `app_info` as `AppInfo`; a null link means "hide that entry"). The API is the RouteVPN Core API (`docs/api/core-api.md`; its OpenAPI document in `rtlbd/routevpn-core` is the contract); `gradle.properties` sets
   `routevpnApiBaseUrl=https://api.rtlbd.com`; debug builds with it empty

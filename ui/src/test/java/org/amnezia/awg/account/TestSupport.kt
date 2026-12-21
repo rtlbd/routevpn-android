@@ -3,10 +3,15 @@
  */
 package org.amnezia.awg.account
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.Interceptor
 import org.amnezia.awg.account.api.ApiClientFactory
 import org.amnezia.awg.account.api.ApiConfig
 import org.amnezia.awg.account.api.ApiTokenRefresher
+import org.amnezia.awg.account.network.CachedNetworkProfile
+import org.amnezia.awg.account.network.NetworkProfileCache
+import org.amnezia.awg.account.network.RefreshLimits
 import org.amnezia.awg.account.session.SessionManager
 import org.amnezia.awg.account.session.StoredSession
 import org.amnezia.awg.account.session.TokenStore
@@ -52,6 +57,42 @@ class MemoryCoreDeviceStore(var device: CoreDevice? = null) : CoreDeviceStore {
     }
 }
 
+/** The stored network profile in memory; counts writes. */
+class MemoryNetworkProfileCache(initial: CachedNetworkProfile? = null) : NetworkProfileCache {
+    private val state = MutableStateFlow(initial)
+    var saves = 0
+    var clears = 0
+
+    var entry: CachedNetworkProfile?
+        get() = state.value
+        set(value) {
+            state.value = value
+        }
+
+    override val cached: Flow<CachedNetworkProfile?> = state
+
+    override suspend fun get() = state.value
+
+    override suspend fun save(entry: CachedNetworkProfile) {
+        saves++
+        state.value = entry
+    }
+
+    override suspend fun clear() {
+        clears++
+        state.value = null
+    }
+
+    /** The stored refresh limits; [clear] keeps them, as the DataStore does. */
+    var storedLimits: RefreshLimits? = null
+
+    override suspend fun limits() = storedLimits
+
+    override suspend fun saveLimits(limits: RefreshLimits) {
+        storedLimits = limits
+    }
+}
+
 class TestAccount(
     baseUrl: String,
     val store: MemoryTokenStore = MemoryTokenStore(),
@@ -64,8 +105,9 @@ class TestAccount(
     private val config = ApiConfig(baseUrl = baseUrl, userAgent = "RouteVPN/test", testInterceptor = testInterceptor)
     private val base = ApiClientFactory.baseClient(config)
     val session = SessionManager(store, ApiTokenRefresher(ApiClientFactory.refreshApi(config, base)))
+    val api = ApiClientFactory.routeApi(config, session, base)
     val repository = AccountRepository(
-        ApiClientFactory.routeApi(config, session, base),
+        api,
         session,
         { device },
         keys,

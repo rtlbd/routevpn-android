@@ -13,6 +13,7 @@ import org.amnezia.awg.BR
 import org.amnezia.awg.backend.Statistics
 import org.amnezia.awg.backend.Tunnel
 import org.amnezia.awg.config.Config
+import org.amnezia.awg.crypto.Key
 import org.amnezia.awg.model.ObservableTunnel
 import org.amnezia.awg.model.TunnelManager
 
@@ -22,9 +23,12 @@ import org.amnezia.awg.model.TunnelManager
  * restore). The status follows the tunnel's data-binding properties `state` and
  * `connectionStatus`, the same ones the classic tunnel list shows.
  *
+ * It is also the local switch's [HandshakeProbe]: the engine's per-peer statistics, read the same
+ * way as the handshake check in [refresh] (no lock: a read-only engine query).
+ *
  * Call [close] when the owner goes away (ViewModel.onCleared) to drop the property callback.
  */
-class RouteTunnelGateway(private val manager: TunnelManager) : TunnelGateway {
+class RouteTunnelGateway(private val manager: TunnelManager) : TunnelGateway, HandshakeProbe {
     private val _status = MutableStateFlow<TunnelStatus?>(null)
     override val status: StateFlow<TunnelStatus?> = _status.asStateFlow()
 
@@ -63,6 +67,31 @@ class RouteTunnelGateway(private val manager: TunnelManager) : TunnelGateway {
             Log.w(TAG, "No usable saved config: ${e.javaClass.simpleName}")
             false
         }
+    }
+
+    override suspend fun savedConfig(): Config? {
+        val tunnel = RouteTunnel.find(manager) ?: return null
+        return try {
+            tunnel.getConfigAsync()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "No usable saved config: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
+    override suspend fun latestHandshakeMillis(peer: Key): Long = try {
+        val tunnel = RouteTunnel.find(manager)
+        if (tunnel == null || tunnel.state != Tunnel.State.UP) {
+            0L
+        } else {
+            manager.getTunnelStatistics(tunnel).peer(peer)?.latestHandshakeEpochMillis ?: 0L
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        0L
     }
 
     override suspend fun save(config: Config) {

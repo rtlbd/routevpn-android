@@ -4,6 +4,7 @@
 package org.amnezia.awg.vpn
 
 import android.os.SystemClock
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +34,11 @@ class VpnViewModel : ViewModel() {
         now = SystemClock::elapsedRealtime,
         appInfo = account.appInfoRepository.appInfo,
         splitTunnel = account.splitTunnel.source,
+        localSwitch = ProfileLocalSwitchSource(account.networkProfiles, account.deviceKeys),
+        handshakes = gateway,
+        wallClock = System::currentTimeMillis,
+        // Outcome categories, counts and times only (no region, key, endpoint or config).
+        log = { message -> Log.i(TAG, message) },
     )
 
     val state: StateFlow<VpnUiState> = controller.state
@@ -53,6 +59,10 @@ class VpnViewModel : ViewModel() {
 
     override fun onCleared() {
         gateway.close()
+    }
+
+    private companion object {
+        const val TAG = "AmneziaWG/VpnController"
     }
 }
 

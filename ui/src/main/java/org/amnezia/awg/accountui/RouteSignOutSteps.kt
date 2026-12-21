@@ -9,12 +9,22 @@ import org.amnezia.awg.Application
 import org.amnezia.awg.account.AccountContainer
 import org.amnezia.awg.util.UserKnobs
 import org.amnezia.awg.vpn.RouteTunnel
+import org.amnezia.awg.vpn.VpnSessionMemory
 
 /**
  * [SignOutSteps] of the app: the RouteVPN tunnel through `TunnelManager` (via [RouteTunnel]), the
- * session through `AccountRepository`, the device key and location through the account DataStore.
+ * session through `AccountRepository`, the device key and location through the account DataStore,
+ * the fleet network profile through `NetworkProfileRepository`.
  */
 class RouteSignOutSteps(private val account: AccountContainer) : SignOutSteps {
+    override fun beginSignOut() {
+        VpnSessionMemory.process.signingOut = true
+    }
+
+    override fun endSignOut() {
+        VpnSessionMemory.process.signingOut = false
+    }
+
     override suspend fun stopTunnel(): Boolean = RouteTunnel.down()
 
     override suspend fun endSession() {
@@ -52,6 +62,11 @@ class RouteSignOutSteps(private val account: AccountContainer) : SignOutSteps {
 
     override suspend fun clearSelectedLocation() {
         account.selectedLocation.clear()
+    }
+
+    override suspend fun clearNetworkProfile() {
+        // Through the repository when there is one, so an answer still in flight is dropped too.
+        if (account.isAvailable) account.networkProfiles.clear() else account.networkProfileStore.clear()
     }
 
     companion object {

@@ -16,6 +16,15 @@ import org.amnezia.awg.account.api.ErrorCodes
  */
 interface SignOutSteps {
     /**
+     * Called first: from here until [endSignOut] the VPN screen applies no config (a connect or
+     * local switch in flight cannot bring the tunnel up again while the session ends).
+     */
+    fun beginSignOut() = Unit
+
+    /** Called last, whatever happened. */
+    fun endSignOut() = Unit
+
+    /**
      * Brings the RouteVPN tunnel DOWN through `TunnelManager.setTunnelState` and returns once the
      * engine has stopped it. True if it is down (or was never up).
      */
@@ -35,6 +44,9 @@ interface SignOutSteps {
 
     /** Forgets the chosen server location (back to AUTO). */
     suspend fun clearSelectedLocation()
+
+    /** Removes the stored fleet network profile (`account/network`). */
+    suspend fun clearNetworkProfile()
 }
 
 /**
@@ -50,11 +62,13 @@ class SignOutUseCase(
     private val steps: SignOutSteps,
     private val log: (String, Throwable?) -> Unit = { _, _ -> },
 ) {
-    /** Log out: tunnel down, server logout, tokens, tunnel config, device key, location. */
+    /** Log out: tunnel down, server logout, tokens, tunnel config, device key, location, network profile. */
     suspend fun signOut(): Unit = withContext(NonCancellable) {
-        run("stop tunnel") { steps.stopTunnel() }
-        run("end session") { steps.endSession() }
-        clearLocal()
+        signingOut {
+            run("stop tunnel") { steps.stopTunnel() }
+            run("end session") { steps.endSession() }
+            clearLocal()
+        }
     }
 
     /**
@@ -62,8 +76,19 @@ class SignOutUseCase(
      * then the same local cleanup as [signOut].
      */
     suspend fun afterAccountDeleted(): Unit = withContext(NonCancellable) {
-        run("stop tunnel") { steps.stopTunnel() }
-        clearLocal()
+        signingOut {
+            run("stop tunnel") { steps.stopTunnel() }
+            clearLocal()
+        }
+    }
+
+    private suspend fun signingOut(block: suspend () -> Unit) {
+        steps.beginSignOut()
+        try {
+            block()
+        } finally {
+            steps.endSignOut()
+        }
     }
 
     private suspend fun clearLocal() {
@@ -71,6 +96,7 @@ class SignOutUseCase(
         run("forget tunnel state") { steps.forgetTunnelState() }
         run("clear device key") { steps.clearDeviceKey() }
         run("clear location") { steps.clearSelectedLocation() }
+        run("clear network profile") { steps.clearNetworkProfile() }
     }
 
     private suspend fun run(name: String, step: suspend () -> Any?) {

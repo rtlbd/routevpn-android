@@ -7,12 +7,27 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import org.amnezia.awg.account.CoreDevice
 import org.amnezia.awg.account.CoreDeviceStore
+import java.io.IOException
 
 /** [CoreDeviceStore] in the account DataStore. */
 class DataStoreCoreDeviceStore(private val dataStore: DataStore<Preferences>) : CoreDeviceStore {
+    /**
+     * This phone's Core device id (null when not registered), emitting on every change:
+     * registration, re-registration with a new key, removal, sign-out. Used by the network
+     * profile (`account/network`), which belongs to one device id.
+     */
+    val deviceId: Flow<String?> = dataStore.data
+        .map<Preferences, String?> { prefs -> prefs[ID]?.takeIf { prefs[PUBLIC_KEY] != null } }
+        .catch { e -> if (e is IOException) emit(null) else throw e }
+        .distinctUntilChanged()
+
     override suspend fun get(): CoreDevice? {
         val prefs = dataStore.data.first()
         val id = prefs[ID] ?: return null

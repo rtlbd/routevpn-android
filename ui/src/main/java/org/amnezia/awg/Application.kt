@@ -33,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import java.lang.ref.WeakReference
 import java.util.Locale
 
@@ -79,6 +80,15 @@ class Application : android.app.Application() {
         // Tunnels from the removed classic screens (QR/file imports) are deleted once loaded;
         // only the RouteVPN-owned "RouteVPN" tunnel stays.
         LegacyTunnelCleanup.start(coroutineScope)
+        // RouteVPN: keeps the fleet network profile fresh (account/network); reads only, never
+        // changes the tunnel.
+        coroutineScope.launch(Dispatchers.Default) {
+            try {
+                getAccount().networkProfileRefresher?.start(coroutineScope + Dispatchers.Default)
+            } catch (e: Throwable) {
+                Log.e(TAG, "Network profile refresh not started: ${e.javaClass.simpleName}")
+            }
+        }
 
         // Initialize network state monitor for auto-reconnection
         networkState = NetworkState(applicationContext) { oldType, newType ->
@@ -118,6 +128,15 @@ class Application : android.app.Application() {
         if (newType == NetworkType.NONE) {
             Log.i(TAG, "Network lost, waiting for new connection...")
             return
+        }
+
+        // RouteVPN: refresh the fleet network profile once the new network has settled.
+        coroutineScope.launch(Dispatchers.Default) {
+            try {
+                getAccount().networkProfileRefresher?.onNetworkChange()
+            } catch (e: Throwable) {
+                Log.e(TAG, "Network profile refresh failed: ${e.javaClass.simpleName}")
+            }
         }
 
         coroutineScope.launch {

@@ -8,6 +8,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- Switching region is faster: once your phone has connected once, choosing another location (or
+  connecting to a chosen location) goes straight to a server of that region without waiting for
+  the RouteVPN servers to set up a new connection. If none of the region's servers answers within
+  a few seconds each, the app falls back to the usual connect. AUTO connects as before. The
+  connection still restarts briefly while it switches. If the service turns this off, the app
+  goes back to the usual connect within 15 minutes.
+
+### Added
+- Groundwork for switching servers without reconnecting through the Core (data layer only,
+  nothing visible yet): the app reads the device's network profile (`GET
+  /devices/{id}/network`) and the `features.local_switching` flag of `/app/config`, checks the
+  profile, and keeps it in its own private storage with its `ETag`. It refreshes at start, after
+  sign-in or registration, when the VPN connects, every 15 minutes while connected and after a
+  network change, at most once a minute and 30 times an hour, honouring `Retry-After`, also
+  across app restarts; a `404` removes it, and signing out or a new device registration clears
+  it. The debug mock serves a
+  sample profile.
+
 ## [1.1.3]
 
 ### Changed
