@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.3.0]
+
 ### Changed
 - Switching region is faster: once your phone has connected once, choosing another location (or
   connecting to a chosen location) goes straight to a server of that region without waiting for
