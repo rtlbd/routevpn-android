@@ -90,6 +90,17 @@ interface RouteApi {
     @GET("vpn/connections/{id}")
     suspend fun connection(@Path("id") id: String): Envelope<ConnectionDto>
 
+    /**
+     * The device's fleet network profile. Answers `304` with no body when [ifNoneMatch] (the stored
+     * `ETag`, left out when null) still matches. Call it only through
+     * `org.amnezia.awg.account.network.NetworkProfileRepository` (single flight, rate budget).
+     */
+    @GET("devices/{id}/network")
+    suspend fun deviceNetwork(
+        @Path("id") deviceId: String,
+        @Header("If-None-Match") ifNoneMatch: String?,
+    ): Response<Envelope<NetworkProfileDto>>
+
     /** Public. Call it only through `org.amnezia.awg.appinfo.AppInfoRepository` (TTL, single flight). */
     @GET("app/config")
     suspend fun appConfig(@Query("platform") platform: String): Envelope<AppConfigDto>

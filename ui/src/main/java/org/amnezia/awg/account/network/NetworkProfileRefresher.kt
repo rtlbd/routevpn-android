@@ -1,0 +1,139 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package org.amnezia.awg.account.network
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+
+/** The RouteVPN tunnel as the refresh triggers see it. */
+enum class TunnelLink {
+    /** No RouteVPN tunnel, or it is down. */
+    DOWN,
+
+    /** Up, waiting for (or between) handshakes. */
+    CONNECTING,
+
+    /** Up with a handshake. */
+    CONNECTED,
+}
+
+/**
+ * Drives [NetworkProfileRepository.refresh] from the app's lifecycle. It only reads: it never
+ * starts, stops or reconfigures the tunnel, and every trigger goes through `refresh`, so the
+ * repository's interval, hourly budget and `Retry-After` apply to all of them.
+ *
+ * Triggers:
+ * - **App start / account:** [account] (this phone's Core device id while signed in, null when
+ *   signed out or not registered). An id known at start refreshes at once
+ *   ([RefreshReason.APP_START]); a later new id (sign-in, registration) refreshes
+ *   [accountSettleMillis] later ([RefreshReason.ACCOUNT]), after the connect that usually
+ *   follows a registration. When the id changes or goes away, the stored profile is cleared
+ *   first. [restore] reads the stored session once at start, as the screens do.
+ * - **Tunnel:** [tunnel] turning [TunnelLink.CONNECTED] refreshes; while it is not
+ *   [TunnelLink.DOWN], one refresh after [settleMillis] (servers installed after the first connect
+ *   show up) and then one every [periodMillis].
+ * - **Network change:** [onNetworkChange], [networkSettleMillis] after the last change (the
+ *   tunnel reconnects first; a burst of changes makes one call).
+ *
+ * Plain Kotlin, JVM-tested. Call [start] once, with the application scope.
+ */
+class NetworkProfileRefresher(
+    private val repository: NetworkProfileRepository,
+    private val account: Flow<String?>,
+    private val tunnel: Flow<TunnelLink>,
+    private val restore: suspend () -> Unit = {},
+    private val periodMillis: Long = PERIOD_MILLIS,
+    private val settleMillis: Long = SETTLE_MILLIS,
+    private val networkSettleMillis: Long = NETWORK_SETTLE_MILLIS,
+    private val accountSettleMillis: Long = ACCOUNT_SETTLE_MILLIS,
+    private val log: (String, Throwable?) -> Unit = { _, _ -> },
+) {
+    private var scope: CoroutineScope? = null
+    private var job: Job? = null
+    private var networkJob: Job? = null
+
+    /** Starts the triggers in a child of [parent]'s scope; a second call returns the same job. */
+    @Synchronized
+    fun start(parent: CoroutineScope): Job {
+        job?.let { return it }
+        val job = SupervisorJob(parent.coroutineContext[Job])
+        val own = CoroutineScope(parent.coroutineContext + job)
+        this.job = job
+        scope = own
+        own.launch { guarded("account trigger") { watchAccount() } }
+        own.launch { guarded("tunnel trigger") { watchTunnel(own) } }
+        return job
+    }
+
+    /** The phone moved to another network (not called for "no network"). Ignored before [start]. */
+    @Synchronized
+    fun onNetworkChange() {
+        val own = scope ?: return
+        networkJob?.cancel()
+        networkJob = own.launch {
+            delay(networkSettleMillis)
+            guarded("network trigger") { repository.refresh(RefreshReason.NETWORK_CHANGED) }
+        }
+    }
+
+    private suspend fun watchAccount() {
+        restore()
+        var previous: String? = null
+        var first = true
+        account.distinctUntilChanged().collectLatest { id ->
+            if (previous != null && id != previous) repository.clear()
+            previous = id
+            val atStart = first
+            first = false
+            if (id == null) return@collectLatest
+            if (atStart) {
+                repository.refresh(RefreshReason.APP_START)
+            } else {
+                // A registration is followed by the connect that gives the device its fleet
+                // address: asking at once would only answer 404 and use up the interval.
+                delay(accountSettleMillis)
+                repository.refresh(RefreshReason.ACCOUNT)
+            }
+        }
+    }
+
+    private suspend fun watchTunnel(own: CoroutineScope) {
+        tunnel.distinctUntilChanged().collectLatest { link ->
+            if (link == TunnelLink.DOWN) return@collectLatest
+            if (link == TunnelLink.CONNECTED) {
+                // Not cancelled when the link changes again right away.
+                own.launch { guarded("tunnel trigger") { repository.refresh(RefreshReason.TUNNEL_CONNECTED) } }
+            }
+            delay(settleMillis)
+            while (true) {
+                guarded("periodic refresh") { repository.refresh(RefreshReason.PERIODIC) }
+                delay(periodMillis)
+            }
+        }
+    }
+
+    private suspend fun guarded(name: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Network profile $name failed", e)
+        }
+    }
+
+    companion object {
+        const val PERIOD_MILLIS = 15 * 60_000L
+        const val SETTLE_MILLIS = 2 * 60_000L
+        const val NETWORK_SETTLE_MILLIS = 5_000L
+        const val ACCOUNT_SETTLE_MILLIS = 30_000L
+    }
+}

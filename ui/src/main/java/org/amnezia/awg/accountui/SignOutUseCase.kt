@@ -35,6 +35,9 @@ interface SignOutSteps {
 
     /** Forgets the chosen server location (back to AUTO). */
     suspend fun clearSelectedLocation()
+
+    /** Removes the stored fleet network profile (`account/network`). */
+    suspend fun clearNetworkProfile()
 }
 
 /**
@@ -50,7 +53,7 @@ class SignOutUseCase(
     private val steps: SignOutSteps,
     private val log: (String, Throwable?) -> Unit = { _, _ -> },
 ) {
-    /** Log out: tunnel down, server logout, tokens, tunnel config, device key, location. */
+    /** Log out: tunnel down, server logout, tokens, tunnel config, device key, location, network profile. */
     suspend fun signOut(): Unit = withContext(NonCancellable) {
         run("stop tunnel") { steps.stopTunnel() }
         run("end session") { steps.endSession() }
@@ -71,6 +74,7 @@ class SignOutUseCase(
         run("forget tunnel state") { steps.forgetTunnelState() }
         run("clear device key") { steps.clearDeviceKey() }
         run("clear location") { steps.clearSelectedLocation() }
+        run("clear network profile") { steps.clearNetworkProfile() }
     }
 
     private suspend fun run(name: String, step: suspend () -> Any?) {

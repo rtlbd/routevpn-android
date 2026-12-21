@@ -1,0 +1,362 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package org.amnezia.awg.account.network
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** Why [NetworkProfileRepository.refresh] was called (logs, and [force]). */
+enum class RefreshReason(val force: Boolean = false) {
+    /** First time in this process the app knows it is signed in with a device id. */
+    APP_START,
+
+    /** Sign-in, or this phone registered as a device (a new device id). */
+    ACCOUNT,
+
+    /** The RouteVPN tunnel completed its first handshake. */
+    TUNNEL_CONNECTED,
+
+    /** The phone moved to another network. */
+    NETWORK_CHANGED,
+
+    /** While the tunnel is up (shortly after it came up, then every 15 minutes). */
+    PERIODIC,
+
+    /**
+     * A local switch to a server of the profile failed (part 2): skips the 60 s floor (still at
+     * most one call per [RefreshPolicy.forceMinIntervalMillis], within the hourly budget and never
+     * before a `Retry-After`).
+     */
+    SWITCH_FAILED(force = true),
+}
+
+/** What [NetworkProfileRepository.refresh] did. */
+enum class ProfileRefreshResult {
+    /** `200`: a profile was stored (it may have no servers yet). */
+    UPDATED,
+
+    /** `304`: the stored profile is current; its fetch time was updated. */
+    UNCHANGED,
+
+    /** `404`: no profile for this device now; the stored one was removed. Not an error. */
+    NOT_AVAILABLE,
+
+    /** No call: not signed in, or this phone has no Core device id yet. */
+    NO_DEVICE,
+
+    /** No call: too soon (interval, hourly budget, or a `Retry-After` still running). */
+    THROTTLED,
+
+    /** `429` or `503`: no call before its `Retry-After`; the stored profile is kept. */
+    RATE_LIMITED,
+
+    /** `401` after the session manager's own refresh: the stored profile is kept. */
+    UNAUTHENTICATED,
+
+    /** No answer: the stored profile is kept. */
+    NETWORK_ERROR,
+
+    /** Any other answer, or the profile could not be stored: the stored profile is kept. */
+    FAILED,
+}
+
+/**
+ * Limits on profile requests. The Core allows 120 an hour per device (`304` and `404` included);
+ * with these defaults the app sends at most [budget] an hour whatever the triggers do (network
+ * flapping included).
+ */
+data class RefreshPolicy(
+    /** Least time between two calls (any outcome), except for a forced refresh. */
+    val minIntervalMillis: Long = 60_000L,
+    /** Least time between two calls when the caller forces one ([RefreshReason.force]). */
+    val forceMinIntervalMillis: Long = 5_000L,
+    /**
+     * Least time between calls after a `404` while `features.local_switching` is off: the fleet
+     * is probably not offered to this account, so most calls would only answer `404` again.
+     */
+    val notAvailableIntervalMillis: Long = 15 * 60_000L,
+    /** At most this many calls in any [budgetWindowMillis]. */
+    val budget: Int = 30,
+    val budgetWindowMillis: Long = 60 * 60_000L,
+    /** Wait after a `429`/`503` without a usable `Retry-After`. */
+    val defaultRetryAfterMillis: Long = 60_000L,
+    /** A longer `Retry-After` is cut to this (the wait is in memory; a restart ends it anyway). */
+    val maxRetryAfterMillis: Long = 60 * 60_000L,
+)
+
+/**
+ * The device's fleet network profile (ADR-0048 Phase 4), for the local region switch and the UI.
+ * The only caller of `GET /devices/{id}/network`. Plain Kotlin, JVM-tested.
+ *
+ * - **Reading** ([current], [profile]) never calls the network. A profile is returned only if it
+ *   belongs to this phone's current Core device id ([deviceId]) and the wall clock is before its
+ *   `expires_at`; otherwise null.
+ * - **Refreshing** ([refresh]): one call at a time (callers that arrive while a call runs wait and
+ *   get its result), at most one call per [RefreshPolicy.minIntervalMillis] (failures count), at
+ *   most [RefreshPolicy.budget] per hour, never before a `Retry-After`. Sends the stored `ETag` in
+ *   `If-None-Match`. `200` stores the profile, `304` keeps it and records the fetch time, `404`
+ *   removes it (normal: the fleet is off for the account, or the device has no fleet address
+ *   yet), `401` is left to `SessionManager` (which already refreshed the session or ended it),
+ *   `429`/`503` and network errors keep it.
+ * - **Device changes:** a stored profile of another device id is removed before the next call and
+ *   is never returned; [clear] removes it at once (sign-out, re-registration).
+ * - **[enabled]:** `features.local_switching` from `GET /app/config`, or a stored profile for this
+ *   device (the last call answered `200`, or `304` after it): staff can get a profile while the
+ *   feature is off for everyone else.
+ *
+ * Nothing of a profile is logged: messages are fixed text with counts.
+ *
+ * @param fetch the call ([NetworkProfileApi.fetch]): device id and the `ETag` to send, or null.
+ * @param deviceId this phone's Core device id, null before it registers (and after sign-out).
+ * @param signedIn whether a session exists now (no call without one).
+ * @param localSwitching `features.local_switching` (`AppInfoRepository.localSwitching`).
+ * @param elapsedClock monotonic milliseconds (`SystemClock.elapsedRealtime`).
+ * @param wallClock epoch milliseconds (`System.currentTimeMillis`).
+ */
+class NetworkProfileRepository(
+    private val fetch: suspend (deviceId: String, etag: String?) -> NetworkProfileAnswer,
+    private val cache: NetworkProfileCache,
+    private val deviceId: Flow<String?>,
+    private val signedIn: () -> Boolean,
+    private val localSwitching: Flow<Boolean>,
+    private val elapsedClock: () -> Long,
+    private val wallClock: () -> Long = System::currentTimeMillis,
+    private val policy: RefreshPolicy = RefreshPolicy(),
+    private val log: (String, Throwable?) -> Unit = { _, _ -> },
+) {
+    private class Completed(val sequence: Long, val result: ProfileRefreshResult)
+
+    /** Single flight: one refresh (check, call, store) at a time. */
+    private val lock = Mutex()
+
+    /** Every write to [cache]; [clear] takes only this one, so it never waits for a call. */
+    private val writeLock = Mutex()
+
+    // The fields below are read and written while holding [lock], except [generation] (also under [writeLock]).
+    @Volatile
+    private var sequence = 0L
+
+    @Volatile
+    private var lastCompleted: Completed? = null
+
+    @Volatile
+    private var generation = 0L
+
+    private var lastCallAt: Long? = null
+    private var restoredLastCall = false
+    private var retryNotBefore: Long? = null
+    private var lastWasNotAvailable = false
+    private val calls = ArrayDeque<Long>()
+
+    /** The stored entry when it belongs to the current device id (expired or not). */
+    private val ownEntry: Flow<CachedNetworkProfile?> = combine(cache.cached, deviceId) { entry, id ->
+        entry?.takeIf { id != null && it.deviceId.equals(id, ignoreCase = true) }
+    }.distinctUntilChanged()
+
+    /**
+     * The usable profile: for this device, not expired; null otherwise. Emits on every change and
+     * turns to null when the profile expires. Never calls the network.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val profile: Flow<NetworkProfile?> = ownEntry
+        .map { it?.profile }
+        .distinctUntilChanged()
+        .transformLatest { profile ->
+            val left = if (profile == null) 0L else profile.expiresAtMillis - wallClock()
+            if (profile == null || left <= 0L) {
+                emit(null)
+            } else {
+                emit(profile)
+                delay(left)
+                emit(null)
+            }
+        }
+        .distinctUntilChanged()
+
+    /** Whether local switching may be offered: the app config flag, or a stored profile for this device. */
+    val enabled: Flow<Boolean> = combine(localSwitching, ownEntry) { flag, entry -> flag || entry != null }
+        .distinctUntilChanged()
+
+    /** The usable profile now (see [profile]); null when there is none. No network I/O. */
+    suspend fun current(): NetworkProfile? {
+        val entry = readOwnEntry() ?: return null
+        return entry.profile.takeIf { it.isUsableAt(wallClock()) }
+    }
+
+    /** Wall-clock time of the last `200`/`304` for this device's stored profile, or null. */
+    suspend fun lastFetchedAtMillis(): Long? = readOwnEntry()?.fetchedAtMillis
+
+    /**
+     * Asks the Core for the profile if the policy allows a call now (see the class comment) and
+     * stores the outcome. Never throws (except cancellation); every trigger goes through here.
+     */
+    suspend fun refresh(reason: RefreshReason): ProfileRefreshResult {
+        val seen = sequence
+        return lock.withLock {
+            // A call finished while this caller waited: its answer is as fresh as a new one.
+            lastCompleted?.takeIf { it.sequence != seen }?.let { return@withLock it.result }
+            if (!signedIn()) return@withLock ProfileRefreshResult.NO_DEVICE
+            val id = readDeviceId() ?: return@withLock ProfileRefreshResult.NO_DEVICE
+            var entry = readEntry()
+            if (entry != null && !entry.deviceId.equals(id, ignoreCase = true)) {
+                // Stored for another device id (re-registration): never sent, never returned.
+                clear()
+                entry = null
+            }
+            val now = elapsedClock()
+            restoreLastCall(entry, now)
+            if (!mayCall(reason, now)) return@withLock ProfileRefreshResult.THROTTLED
+            lastCallAt = now
+            calls.addLast(now)
+            val writes = generation
+            val answer = try {
+                fetch(id, entry?.etag)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("Network profile request failed", e)
+                NetworkProfileAnswer.Failed(null)
+            }
+            val result = apply(answer, id, entry, writes)
+            sequence += 1
+            lastCompleted = Completed(sequence, result)
+            result
+        }
+    }
+
+    /** Removes the stored profile (sign-out, a new device id). Does not wait for a call in flight; its answer is dropped. */
+    suspend fun clear() {
+        writeLock.withLock {
+            generation += 1
+            try {
+                cache.clear()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("Could not clear the stored network profile", e)
+            }
+        }
+    }
+
+    private suspend fun apply(answer: NetworkProfileAnswer, id: String, entry: CachedNetworkProfile?, writes: Long): ProfileRefreshResult =
+        when (answer) {
+            is NetworkProfileAnswer.Fresh -> {
+                lastWasNotAvailable = false
+                if (answer.droppedServers > 0) log("Network profile: ${answer.droppedServers} server(s) dropped by the checks", null)
+                val stored = store(writes, id) {
+                    CachedNetworkProfile(answer.profile, answer.etag, wallClock(), elapsedClock())
+                }
+                if (stored) ProfileRefreshResult.UPDATED else ProfileRefreshResult.FAILED
+            }
+            NetworkProfileAnswer.NotModified -> {
+                lastWasNotAvailable = false
+                if (entry == null) {
+                    ProfileRefreshResult.FAILED
+                } else {
+                    val stored = store(writes, id) {
+                        entry.copy(fetchedAtMillis = wallClock(), fetchedAtElapsedMillis = elapsedClock())
+                    }
+                    if (stored) ProfileRefreshResult.UNCHANGED else ProfileRefreshResult.FAILED
+                }
+            }
+            NetworkProfileAnswer.NotAvailable -> {
+                lastWasNotAvailable = true
+                clear()
+                ProfileRefreshResult.NOT_AVAILABLE
+            }
+            NetworkProfileAnswer.Unauthenticated -> ProfileRefreshResult.UNAUTHENTICATED
+            is NetworkProfileAnswer.RetryLater -> {
+                val wait = (answer.retryAfterMillis ?: policy.defaultRetryAfterMillis).coerceIn(0L, policy.maxRetryAfterMillis)
+                retryNotBefore = elapsedClock() + wait
+                log("Network profile: refused with ${answer.status}; waiting ${wait / 1000} s", null)
+                ProfileRefreshResult.RATE_LIMITED
+            }
+            is NetworkProfileAnswer.NetworkError -> ProfileRefreshResult.NETWORK_ERROR
+            is NetworkProfileAnswer.Failed -> {
+                log("Network profile: unusable answer (${answer.status ?: "no status"})", null)
+                ProfileRefreshResult.FAILED
+            }
+        }
+
+    /**
+     * Writes [entry] unless [clear] ran since the call started ([writes]) or the device id changed
+     * (sign-out or re-registration while the call ran). True if written.
+     */
+    private suspend fun store(writes: Long, id: String, entry: () -> CachedNetworkProfile): Boolean = writeLock.withLock {
+        if (generation != writes || readDeviceId()?.equals(id, ignoreCase = true) != true) return@withLock false
+        try {
+            cache.save(entry())
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Could not store the network profile", e)
+            false
+        }
+    }
+
+    private suspend fun mayCall(reason: RefreshReason, now: Long): Boolean {
+        retryNotBefore?.let { if (now < it) return false }
+        while (calls.isNotEmpty() && now - calls.first() >= policy.budgetWindowMillis) calls.removeFirst()
+        if (calls.size >= policy.budget) return false
+        val last = lastCallAt ?: return true
+        val interval = when {
+            reason.force -> policy.forceMinIntervalMillis
+            lastWasNotAvailable && !localSwitchingNow() -> policy.notAvailableIntervalMillis
+            else -> policy.minIntervalMillis
+        }
+        return now - last >= interval
+    }
+
+    /**
+     * Once per process: a profile fetched earlier in this boot (before a process restart) counts
+     * as the last call, so restarts cannot bypass the interval.
+     */
+    private fun restoreLastCall(entry: CachedNetworkProfile?, now: Long) {
+        if (restoredLastCall) return
+        restoredLastCall = true
+        val at = entry?.fetchedAtElapsedMillis ?: return
+        if (lastCallAt == null && at in 1..now) lastCallAt = at
+    }
+
+    private suspend fun localSwitchingNow(): Boolean = try {
+        localSwitching.first()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
+
+    private suspend fun readOwnEntry(): CachedNetworkProfile? {
+        val id = readDeviceId() ?: return null
+        return readEntry()?.takeIf { it.deviceId.equals(id, ignoreCase = true) }
+    }
+
+    private suspend fun readDeviceId(): String? = try {
+        deviceId.first()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log("Could not read the device id", e)
+        null
+    }
+
+    private suspend fun readEntry(): CachedNetworkProfile? = try {
+        cache.get()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log("Could not read the stored network profile", e)
+        null
+    }
+}

@@ -245,6 +245,9 @@ data class CardRedemptionDto(val subscription: CoreSubscriptionDto? = null)
  * They stay raw JSON here and are checked field by field by `AppInfoParser`, so a malformed block
  * can never make the whole response fail (which would also skip the forced-update check). Null
  * means the Core did not send the block (a Core older than these keys).
+ *
+ * [features] (optional in the contract) is read the same way by `AppFeatures`: absent, null or
+ * malformed means every feature is off.
  */
 @Serializable
 data class AppConfigDto(
@@ -253,9 +256,51 @@ data class AppConfigDto(
     @SerialName("update_url") val updateUrl: String? = null,
     val links: JsonElement? = null,
     val about: JsonElement? = null,
+    val features: JsonElement? = null,
 ) {
     // Links and texts are public, but full responses are never logged (secure-config-storage).
     override fun toString() = "AppConfigDto(min_version_code=$minVersionCode, latest_version_code=$latestVersionCode)"
+}
+
+/**
+ * `GET /devices/{id}/network`: the device's fleet network profile (ADR-0048). No private key: the
+ * app adds the device's own. Every field is optional here so that one missing or malformed value
+ * never fails the whole answer; `org.amnezia.awg.account.network.NetworkProfileParser` checks
+ * them and drops the servers it cannot use. Also the stored shape (`NetworkProfileStore`).
+ */
+@Serializable
+data class NetworkProfileDto(
+    @SerialName("device_id") val deviceId: String? = null,
+    val address: String? = null,
+    @SerialName("address_v6") val addressV6: String? = null,
+    val dns: List<String>? = null,
+    val mtu: Int? = null,
+    @SerialName("persistent_keepalive") val persistentKeepalive: Int? = null,
+    @SerialName("allowed_ips") val allowedIps: List<String>? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
+    val servers: List<NetworkServerDto>? = null,
+) {
+    // Addresses, endpoints, keys and obfuscation values never reach a log.
+    override fun toString() = "NetworkProfileDto(servers=${servers?.size ?: 0})"
+}
+
+/** One fleet server of a [NetworkProfileDto]. */
+@Serializable
+data class NetworkServerDto(
+    @SerialName("region_code") val regionCode: String? = null,
+    @SerialName("country_code") val countryCode: String? = null,
+    val city: String? = null,
+    val endpoint: String? = null,
+    @SerialName("server_public_key") val serverPublicKey: String? = null,
+    val obfuscation: List<EngineParamDto>? = null,
+) {
+    override fun toString() = "NetworkServerDto(region=$regionCode)"
+}
+
+/** An AmneziaWG interface parameter (`Jc`, `S1`, `H1`, `I1`, …) as a config-file key and value. */
+@Serializable
+data class EngineParamDto(val key: String? = null, val value: String? = null) {
+    override fun toString() = "EngineParamDto(key=$key)"
 }
 
 @Serializable

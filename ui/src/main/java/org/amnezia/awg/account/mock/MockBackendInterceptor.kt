@@ -16,9 +16,11 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import okio.ByteString.Companion.decodeBase64
+import okio.ByteString.Companion.toByteString
 import org.amnezia.awg.account.CardNumber
 import org.amnezia.awg.crypto.Key
 import org.amnezia.awg.crypto.KeyPair
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -52,7 +54,14 @@ import java.util.UUID
  *
  * `/app/config` sends sample `links` (all six, `https://example.com/…`, see [SAMPLE_LINKS]) and
  * `about` (an English and a Bengali tagline, company "Route Technologies"), so debug builds and the
- * emulator show the full account menu.
+ * emulator show the full account menu, and `features.local_switching: true`.
+ *
+ * `GET /devices/{id}/network` (fleet network profile, ADR-0048) answers `404` until the device's
+ * first connect, and while the subscription is not current; then a fixed profile: address
+ * `10.200.0.<n>/32`, the plan's regions except `us` (no server) and `nl` (not in the plan), two
+ * Singapore servers ([NETWORK_SERVERS]), sample obfuscation values, endpoints on TEST-NET-3 and
+ * server keys derived from fixed text (no real server). It sends an `ETag` (quoted SHA-256 of the
+ * body) and answers `304` to a matching `If-None-Match`.
  *
  * @param keyFactory makes a random Base64 key (server public key, preshared key).
  * @param minVersionCode the `min_version_code` that `/app/config` reports.
@@ -70,7 +79,10 @@ class MockBackendInterceptor(
 
     private class MockSubscription(var active: Boolean, var plan: String?, var endsAt: Instant?, val deviceLimit: Int = 3)
 
-    private class MockDevice(val id: String, val name: String, val publicKey: String?, var lastSeenAt: Instant?, val ip: Int)
+    private class MockDevice(val id: String, val name: String, val publicKey: String?, var lastSeenAt: Instant?, val ip: Int) {
+        /** Set by the first connect: the device then has a fleet address and a network profile. */
+        var fleetAddress = false
+    }
 
     private class MockConnection(val id: String, val device: MockDevice, val region: Region, var status: String)
 
@@ -223,6 +235,9 @@ class MockBackendInterceptor(
                 if (user.devices.removeAll { it.id == id }) empty(request)
                 else error(request, 404, "not_found", "resource not found")
             }
+            route.startsWith("GET devices/") && route.endsWith("/network") -> withCaller(request) { user ->
+                networkProfile(request, user, route.removePrefix("GET devices/").removeSuffix("/network"))
+            }
             route.startsWith("GET vpn/connections/") -> withCaller(request) { user ->
                 val connection = connections[route.removePrefix("GET vpn/connections/")]
                     ?.takeIf { it.device in user.devices }
@@ -332,6 +347,7 @@ class MockBackendInterceptor(
             region.code == "us" -> error(request, 503, "no_server_available", "no VPN server is available right now; retry later")
             else -> {
                 device.lastSeenAt = Instant.now().truncatedTo(ChronoUnit.SECONDS)
+                device.fleetAddress = true
                 val connection = MockConnection("conn-${UUID.randomUUID()}", device, region, STATUS_PROVISIONING)
                 connections.values.removeAll { it.device === device }
                 connections[connection.id] = connection
@@ -346,8 +362,44 @@ class MockBackendInterceptor(
         val links = SAMPLE_LINKS.entries.joinToString(",", "{", "}") { (key, url) -> "\"$key\":${url.quoted()}" }
         val about = """{"tagline":{"en":${SAMPLE_TAGLINE_EN.quoted()},"bn":${SAMPLE_TAGLINE_BN.quoted()}},""" +
             """"company":${SAMPLE_COMPANY.quoted()}}"""
-        return """$versions,"links":$links,"about":$about}"""
+        return """$versions,"links":$links,"about":$about,"features":{"local_switching":true}}"""
     }
+
+    /**
+     * Like the Core: one `404` for every "no profile" case (another account's device, no connect
+     * yet, no current subscription); otherwise the profile with its `ETag`, or `304`.
+     */
+    private fun networkProfile(request: Request, user: MockUser, deviceId: String): Response {
+        val device = user.devices.firstOrNull { it.id == deviceId }
+        val endsAt = user.subscription.endsAt
+        if (device == null || !device.fleetAddress || !user.subscription.isCurrent() || endsAt == null) {
+            return error(request, 404, "not_found", "resource not found")
+        }
+        val servers = NETWORK_SERVERS.joinToString(",", "[", "]") { server ->
+            val region = REGIONS.first { it.code == server.region }
+            val obfuscation = server.obfuscation.joinToString(",", "[", "]") { (key, value) -> """{"key":"$key","value":"$value"}""" }
+            """{"region_code":"${region.code}","country_code":"${region.country}","city":"${region.city}",""" +
+                """"endpoint":"${server.endpoint}","server_public_key":"${mockServerKey(server.endpoint)}","obfuscation":$obfuscation}"""
+        }
+        val data = """{"device_id":"${device.id}","address":"10.200.0.${device.ip}/32","address_v6":null,""" +
+            """"dns":["1.1.1.1","1.0.0.1"],"mtu":1280,"persistent_keepalive":25,"allowed_ips":["0.0.0.0/0","::/0"],""" +
+            """"expires_at":"$endsAt","servers":$servers}"""
+        val etag = "\"" + MessageDigest.getInstance("SHA-256").digest(data.toByteArray()).joinToString("") { "%02x".format(it) } + "\""
+        val sent = request.header("If-None-Match")
+        val matches = sent != null && sent.split(',').map { it.trim().removePrefix("W/") }.any { it == "*" || it == etag }
+        val builder = Response.Builder()
+            .request(request).protocol(Protocol.HTTP_1_1).message("Mock")
+            .header("ETag", etag).header("Cache-Control", "private, no-store").header("Vary", "Authorization")
+        return if (matches) {
+            builder.code(304).body("".toResponseBody(null)).build()
+        } else {
+            builder.code(200).body("""{"data":$data}""".toResponseBody(JSON)).build()
+        }
+    }
+
+    /** A fixed, valid-looking server public key for [seed] (SHA-256 of it): no real server holds it. */
+    private fun mockServerKey(seed: String): String =
+        MessageDigest.getInstance("SHA-256").digest("routevpn-mock-server:$seed".toByteArray()).toByteString().base64()
 
     private fun connectionJson(connection: MockConnection): String {
         val region = connection.region
@@ -504,6 +556,21 @@ class MockBackendInterceptor(
             Region("nl", "NL", "Amsterdam", allowed = false),
             Region("us", "US", "New York"),
             Region("us-west", "US", "Los Angeles"),
+        )
+        private class NetworkServer(val region: String, val endpoint: String, val obfuscation: List<Pair<String, String>>)
+
+        private fun obfuscation(jc: Int, s1: Int, h: Long) = listOf(
+            "Jc" to "$jc", "Jmin" to "40", "Jmax" to "70", "S1" to "$s1", "S2" to "88",
+            "H1" to "${h + 1}", "H2" to "${h + 2}", "H3" to "${h + 3}", "H4" to "${h + 4}",
+        )
+
+        /** The mock's fleet: two Singapore servers, then one in each other region the plan includes (not `us`). */
+        private val NETWORK_SERVERS = listOf(
+            NetworkServer("sg", "203.0.113.1:51820", obfuscation(4, 52, 1_418_453_080L)),
+            NetworkServer("sg", "203.0.113.2:51820", obfuscation(5, 60, 1_518_453_080L)),
+            NetworkServer("in", "203.0.113.3:51820", obfuscation(4, 52, 1_618_453_080L)),
+            NetworkServer("de", "203.0.113.4:51820", obfuscation(6, 44, 1_718_453_080L)),
+            NetworkServer("us-west", "203.0.113.5:51820", obfuscation(4, 52, 1_818_453_080L)),
         )
         private val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
         private val JSON = "application/json".toMediaType()

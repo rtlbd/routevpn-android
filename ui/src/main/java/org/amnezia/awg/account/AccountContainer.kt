@@ -11,14 +11,24 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import org.amnezia.awg.Application
 import org.amnezia.awg.BuildConfig
 import org.amnezia.awg.account.api.ApiClientFactory
 import org.amnezia.awg.account.api.ApiConfig
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.ApiTokenRefresher
+import org.amnezia.awg.account.api.RouteApi
 import org.amnezia.awg.account.mock.MockBackendInterceptor
+import org.amnezia.awg.account.network.NetworkProfileApi
+import org.amnezia.awg.account.network.NetworkProfileRefresher
+import org.amnezia.awg.account.network.NetworkProfileRepository
+import org.amnezia.awg.account.network.NetworkProfileStore
+import org.amnezia.awg.account.network.RouteTunnelLink
 import org.amnezia.awg.account.session.SessionManager
+import org.amnezia.awg.account.session.SessionState
 import org.amnezia.awg.account.store.DataStoreCoreDeviceStore
 import org.amnezia.awg.account.store.DataStoreTokenStore
 import org.amnezia.awg.account.store.DeviceKeyStore
@@ -55,6 +65,16 @@ class AccountContainer private constructor(context: Context) {
             appContext.preferencesDataStoreFile(AppInfoStore.DATASTORE_NAME)
         }
 
+    /**
+     * Its own file: the fleet network profile is a cache of server data (cleared on sign-out, by a
+     * `404` and when the device id changes). A damaged file is replaced; the next refresh fetches
+     * the profile again.
+     */
+    private val networkProfileDataStore: DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(corruptionHandler = NetworkProfileStore.corruptionHandler(log = ::warn)) {
+            appContext.preferencesDataStoreFile(NetworkProfileStore.DATASTORE_NAME)
+        }
+
     private val useMock = BuildConfig.DEBUG && BuildConfig.API_BASE_URL.isEmpty()
 
     val isAvailable: Boolean = useMock || BuildConfig.API_BASE_URL.isNotEmpty()
@@ -69,6 +89,12 @@ class AccountContainer private constructor(context: Context) {
 
     /** Whether the "RouteVPN" tunnel in the tunnel list was created by the RouteVPN screens. */
     val tunnelOwnership: TunnelOwnershipStore by lazy { TunnelOwnershipStore(dataStore) }
+
+    /** This phone's Core device id (registered at the first connect), in the account DataStore. */
+    private val coreDevices: DataStoreCoreDeviceStore by lazy { DataStoreCoreDeviceStore(dataStore) }
+
+    /** The stored fleet network profile (its own DataStore `network_profile`). */
+    val networkProfileStore: NetworkProfileStore by lazy { NetworkProfileStore(networkProfileDataStore, log = ::warn) }
 
     /** The last links and about texts from `GET /app/config` (kept across sign-out). */
     val appInfoStore: AppInfoStore by lazy { AppInfoStore(appInfoDataStore, log = ::warn) }
@@ -95,7 +121,10 @@ class AccountContainer private constructor(context: Context) {
         )
     }
 
-    val repository: AccountRepository by lazy {
+    /** The API client and its session, shared by [repository] and [networkProfiles]. */
+    private class Client(val api: RouteApi, val session: SessionManager)
+
+    private val client: Client by lazy {
         check(isAvailable) { "this build has no RouteVPN API address" }
         val config = ApiConfig(
             baseUrl = if (useMock) MOCK_BASE_URL else BuildConfig.API_BASE_URL,
@@ -106,13 +135,54 @@ class AccountContainer private constructor(context: Context) {
         val base = ApiClientFactory.baseClient(config)
         val store = DataStoreTokenStore(dataStore, box, ApiClientFactory.json, log = ::warn)
         val session = SessionManager(store, ApiTokenRefresher(ApiClientFactory.refreshApi(config, base)), ::warn)
+        Client(ApiClientFactory.routeApi(config, session, base), session)
+    }
+
+    val repository: AccountRepository by lazy {
         AccountRepository(
-            ApiClientFactory.routeApi(config, session, base),
-            session,
+            client.api,
+            client.session,
             ::deviceIdentity,
             deviceKeys,
-            DataStoreCoreDeviceStore(dataStore),
+            coreDevices,
             ApiClientFactory.json,
+        )
+    }
+
+    /**
+     * The fleet network profile for local switching (ADR-0048): read with `current()`/`profile`,
+     * refreshed only through `refresh()`. Needs an API address ([isAvailable]).
+     */
+    val networkProfiles: NetworkProfileRepository by lazy {
+        NetworkProfileRepository(
+            fetch = NetworkProfileApi(client.api, ApiClientFactory.json)::fetch,
+            cache = networkProfileStore,
+            deviceId = coreDevices.deviceId,
+            signedIn = { client.session.state.value is SessionState.SignedIn },
+            localSwitching = appInfoRepository.localSwitching,
+            elapsedClock = SystemClock::elapsedRealtime,
+            wallClock = System::currentTimeMillis,
+            log = ::warn,
+        )
+    }
+
+    /**
+     * The refresh triggers of [networkProfiles] (app start, sign-in and registration, tunnel
+     * connected, every 15 minutes while it is up, network change). Started once by `Application`;
+     * null in a build without an API address.
+     */
+    val networkProfileRefresher: NetworkProfileRefresher? by lazy {
+        if (!isAvailable) return@lazy null
+        val session = client.session
+        NetworkProfileRefresher(
+            repository = networkProfiles,
+            // The device id while signed in; nothing until the stored session has been read.
+            account = combine(session.state, coreDevices.deviceId) { state, id -> state to id }
+                .filter { (state, _) -> state !is SessionState.Unknown }
+                .map { (state, id) -> if (state is SessionState.SignedIn) id else null },
+            tunnel = RouteTunnelLink.flow(Application.getTunnelManager()),
+            restore = { repository.restoreIfNeeded() },
+            log = ::warn,
         )
     }
 

@@ -133,6 +133,66 @@ Devices screen: `GET devices` (this phone is marked by the stored id), `DELETE d
 | `404 not_found`, `409 conflict` | This phone was removed or revoked elsewhere: the stored id is cleared, the phone registers again with a new key and the connect is tried once more. |
 | still `provisioning` after 30 s, or `failed` | `app_connection_not_ready`, Retry. |
 
+## Network profile
+
+For local switching (ADR-0048 Phase 4) the app keeps the device's **fleet network profile**:
+one interface address that works on every fleet server the device is installed on, and those
+servers, so a later version can switch servers by reconfiguring the tunnel without asking the
+Core. This release only fetches and stores it (`account/network`); connecting still uses
+`POST vpn/connect`.
+
+- `GET devices/{device_id}/network` (the stored Core device id), optional
+  `If-None-Match: <stored ETag>` → `200 {data: NetworkProfile}` with a strong quoted `ETag`, or
+  `304` with no body. Both are `Cache-Control: private, no-store`; the app keeps the profile
+  itself.
+- `NetworkProfile`: `device_id`, `address` (IPv4 with prefix, `10.200.0.2/32`), `address_v6`
+  (null today), `dns[]`, `mtu`, `persistent_keepalive`, `allowed_ips[]`, `expires_at` (RFC 3339,
+  the subscription end), `servers[]` of `{region_code, country_code, city, endpoint ("host:port"),
+  server_public_key (Base64), obfuscation[] ({key, value}: AmneziaWG `Jc`, `Jmin`, `Jmax`,
+  `S1`–`S4`, `H1`–`H4`, `I1`–`I5` and the 3.1 keys, per server)}`. No private key: the tunnel adds
+  the device's own. `servers` can be empty or partial with a `200` (right after the first connect
+  or a key rotation the other servers follow within seconds).
+- **Checks** (`NetworkProfileParser`): the profile is refused if the device id, the IPv4 address,
+  `expires_at`, every DNS server or every route is unusable, or if `device_id` is not the device
+  asked for. A server is dropped (the others kept) for a region code that is not a Core region
+  code, a country code that is not two letters, an endpoint that is not `host:port` (domain,
+  IPv4, or `[IPv6]`, port 1–65535), a key that is not Base64 of 32 bytes, or an obfuscation list
+  with an unknown or repeated key, more than 32 entries, or a value that is empty, longer than
+  2048 characters, outside printable ASCII, padded with spaces or containing `#`. Obfuscation
+  stays an ordered list of key/value pairs.
+
+| Answer | App |
+|---|---|
+| `200` | Stored with its `ETag` and fetch time. |
+| `304` | Kept; the fetch time is updated. |
+| `404` (one body for every "not available": fleet off or excluding the account, no fleet address yet, inactive account/device/key/subscription, data used up, reclaim) | The stored profile is removed. A normal outcome, not an error. |
+| `401` | Left to `SessionManager` (refresh, or the session ends); the stored profile is kept. |
+| `429`, `503 service_unavailable` | No request before `Retry-After` (seconds; 60 s when missing, cut to 1 hour), forced or not; the stored profile is kept. |
+| `400`, other status, unusable body, no answer | The stored profile is kept. |
+
+- **Storage:** `NetworkProfileStore`, its own DataStore `network_profile` (one versioned JSON
+  value, checked again on every read; a damaged file is replaced). It holds the device id the
+  profile belongs to, the `ETag`, and the fetch time (wall clock for display, monotonic for the
+  interval). App-private like the tunnel config, which holds the same kind of values. Cleared on
+  sign-out (`RouteSignOutSteps.clearNetworkProfile`), by a `404`, and when the device id changes
+  (re-registration); a profile of another device id is never returned or sent.
+- **Reading** (`NetworkProfileRepository.current()`, `.profile`) never calls the network and
+  returns the profile only for the current device id and before `expires_at`.
+- **Requests** go through `NetworkProfileRepository.refresh(reason)` only: one at a time (callers
+  that arrive during a call share its result), at most one a minute (failures count), at most 30
+  an hour, and after a `404` while `features.local_switching` is off at most one every 15
+  minutes. The Core allows 120 an hour per device and 600 per account (`304` and `404` count).
+  A forced refresh (`RefreshReason.SWITCH_FAILED`, for a failed local switch) waits only 5 s
+  but keeps the hourly budget and `Retry-After`. No request without a session or a device id.
+- **Triggers** (`NetworkProfileRefresher`, started by `Application`): app start (signed in with
+  a device id), a new device id while signed in (sign-in, registration; 30 s later, after the
+  connect that gives the device its fleet address), the RouteVPN tunnel reaching its first
+  handshake, 2 minutes after it comes up and then every 15 minutes while it is up, and 5 s after
+  a network change (`Application.onNetworkChange`). They never change the tunnel.
+- **Enabled:** `NetworkProfileRepository.enabled` is `features.local_switching` (`GET
+  app/config`, below) or a stored profile for this device: the Core can give staff accounts a
+  profile while the flag is false.
+
 ## Account deletion
 
 `POST profile/delete` with `{password}` for e-mail accounts (wrong: `401 invalid_credentials`)
@@ -142,7 +202,7 @@ or `{card_code}` (a card the account redeemed) for card accounts (wrong: `422 in
 ## App config
 
 `GET app/config?platform=android` → `{platform, min_version_code, latest_version_code,
-update_url, links, about}`:
+update_url, links, about, features?}`:
 
 ```json
 {"data": {"platform": "android", "min_version_code": 10, "latest_version_code": 12, "update_url": "https://…",
@@ -177,6 +237,11 @@ update_url, links, about}`:
   forced update); a block that is not an object counts as not sent. The Core sends `"links":
   null` and `"about": null` when it cannot read its record ("not available now"): the app then
   keeps its stored copy, while a null member inside a block ("not set") hides that entry.
+- **Features.** `features.local_switching` (optional; `true` only when the Core runs
+  `VPN_FLEET_MODE=all`) is read like the links (`appinfo/AppFeatures`): a missing or malformed
+  block, a missing key or anything but a JSON `true` means false, and never fails the response.
+  `AppInfoRepository.localSwitching` holds the value of the last successful answer in memory
+  (false at process start).
 - **Stored copy.** A success that carries a block replaces that block in the DataStore
   `app_info` (`appinfo/AppInfoStore`, one versioned JSON value, checked again on every read; a
   field null in the answer becomes null). A damaged file is replaced by an empty one
@@ -197,6 +262,11 @@ Outcomes the app makes itself, never sent by the Core (prefix `app_`): `app_inva
 
 Debug builds with an empty `routevpnApiBaseUrl` use `MockBackendInterceptor`, which follows this
 page (envelopes, codes, the device and connect flow, sample `app/config` links and texts on
-`example.com`). Its KDoc lists the test accounts. JVM tests
+`example.com`, `features.local_switching: true`). `GET devices/{id}/network` answers `404` until
+the device's first connect (and for another account's device or without a current
+subscription), then a fixed profile: address `10.200.0.<n>/32`, two Singapore servers and one
+each in `in`, `de` and `us-west`, sample obfuscation values that differ between servers,
+endpoints on TEST-NET-3 and server keys derived from fixed text, with an `ETag` and `304` for a
+matching `If-None-Match`. Its KDoc lists the test accounts. JVM tests
 run the whole client stack against it (`MockBackendInterceptorTest`, `AuthFlowMockBackendTest`,
 `VpnMockBackendTest`).

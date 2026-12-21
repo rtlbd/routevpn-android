@@ -57,13 +57,15 @@ class SignOutUseCaseTest {
         override suspend fun clearDeviceKey() = record(KEY)
 
         override suspend fun clearSelectedLocation() = record(LOCATION)
+
+        override suspend fun clearNetworkProfile() = record(PROFILE)
     }
 
     @Test
     fun signOutBringsTheTunnelDownBeforeLogoutAndCleanup() = runBlocking {
         val steps = FakeSteps()
         SignOutUseCase(steps).signOut()
-        assertEquals(listOf(STOP, END, DELETE, FORGET, KEY, LOCATION), steps.calls)
+        assertEquals(listOf(STOP, END, DELETE, FORGET, KEY, LOCATION, PROFILE), steps.calls)
     }
 
     @Test
@@ -76,7 +78,7 @@ class SignOutUseCaseTest {
         gate.complete(Unit)
         job.await()
         assertEquals(STOP, steps.calls.first())
-        assertEquals(6, steps.calls.size)
+        assertEquals(7, steps.calls.size)
     }
 
     @Test
@@ -84,7 +86,7 @@ class SignOutUseCaseTest {
         val logged = mutableListOf<String>()
         val steps = FakeSteps(failing = setOf(STOP, END, DELETE))
         SignOutUseCase(steps) { message, _ -> logged += message }.signOut()
-        assertEquals(listOf(STOP, END, DELETE, FORGET, KEY, LOCATION), steps.calls)
+        assertEquals(listOf(STOP, END, DELETE, FORGET, KEY, LOCATION, PROFILE), steps.calls)
         assertEquals(3, logged.size)
     }
 
@@ -98,14 +100,14 @@ class SignOutUseCaseTest {
             job.await()
         } catch (_: kotlinx.coroutines.CancellationException) {
         }
-        assertEquals(listOf(STOP, END, DELETE, FORGET, KEY, LOCATION), steps.calls)
+        assertEquals(listOf(STOP, END, DELETE, FORGET, KEY, LOCATION, PROFILE), steps.calls)
     }
 
     @Test
     fun afterAccountDeletedSkipsTheServerLogout() = runBlocking {
         val steps = FakeSteps()
         SignOutUseCase(steps).afterAccountDeleted()
-        assertEquals(listOf(STOP, DELETE, FORGET, KEY, LOCATION), steps.calls)
+        assertEquals(listOf(STOP, DELETE, FORGET, KEY, LOCATION, PROFILE), steps.calls)
     }
 
     @Test
@@ -122,7 +124,7 @@ class SignOutUseCaseTest {
 
         val accepted = DeleteAccountUseCase({ confirmations += it; ApiResult.Success(Unit) }, SignOutUseCase(steps))
         assertTrue(accepted("right") is ApiResult.Success)
-        assertEquals(listOf(STOP, DELETE, FORGET, KEY, LOCATION), steps.calls)
+        assertEquals(listOf(STOP, DELETE, FORGET, KEY, LOCATION, PROFILE), steps.calls)
         assertEquals(listOf("wrong", "right"), confirmations)
     }
 
@@ -144,7 +146,7 @@ class SignOutUseCaseTest {
         SignOutUseCase(steps).signOut()
         assertEquals(SessionState.SignedOut, repository.state.value)
         assertNull(store.stored)
-        assertEquals(listOf(STOP, END, DELETE, FORGET, KEY, LOCATION), steps.calls)
+        assertEquals(listOf(STOP, END, DELETE, FORGET, KEY, LOCATION, PROFILE), steps.calls)
 
         // Delete account: card accounts confirm with their card number.
         assertTrue(repository.signInWithCard("4000 0000 0003") is ApiResult.Success)
@@ -154,7 +156,7 @@ class SignOutUseCaseTest {
         assertTrue(deleteSteps.calls.isEmpty())
         assertTrue(delete("4000-0000-0003") is ApiResult.Success)
         assertEquals(SessionState.SignedOut, repository.state.value)
-        assertEquals(listOf(STOP, DELETE, FORGET, KEY, LOCATION), deleteSteps.calls)
+        assertEquals(listOf(STOP, DELETE, FORGET, KEY, LOCATION, PROFILE), deleteSteps.calls)
     }
 
     private companion object {
@@ -164,5 +166,6 @@ class SignOutUseCaseTest {
         const val FORGET = "forgetTunnelState"
         const val KEY = "clearDeviceKey"
         const val LOCATION = "clearSelectedLocation"
+        const val PROFILE = "clearNetworkProfile"
     }
 }

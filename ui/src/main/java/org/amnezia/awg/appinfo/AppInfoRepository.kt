@@ -5,6 +5,9 @@ package org.amnezia.awg.appinfo
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.amnezia.awg.account.api.ApiResult
@@ -25,6 +28,9 @@ import org.amnezia.awg.account.api.AppConfigDto
  *   in [store] (a field null in the answer becomes null); an answer without them (a Core older
  *   than these keys) or with them null (the Core could not read its record) keeps the stored
  *   copy. [appInfo] shows the stored copy.
+ * - **Features:** [localSwitching] follows `features.local_switching` of the last successful
+ *   answer in this process ([AppFeatures]: absent or malformed means false). It is not stored:
+ *   it starts false at every process start until the first answer.
  * - **Failures never lock anyone out:** an exception from [fetch] becomes
  *   [ApiResult.UnexpectedResponse]; a store failure is logged (fixed text) and the live result is
  *   still returned.
@@ -50,6 +56,14 @@ class AppInfoRepository(
 
     @Volatile
     private var last: Fetched? = null
+
+    private val mutableLocalSwitching = MutableStateFlow(false)
+
+    /**
+     * `features.local_switching` of the last successful answer (false until one arrives, and when
+     * the Core does not send it). A failure keeps the previous value.
+     */
+    val localSwitching: StateFlow<Boolean> = mutableLocalSwitching.asStateFlow()
 
     /** The stored links and texts (validated); [AppInfo.EMPTY] until a Core sends them. */
     val appInfo: Flow<AppInfo> = store.appInfo
@@ -100,6 +114,7 @@ class AppInfoRepository(
     }
 
     private suspend fun persist(config: AppConfigDto) {
+        mutableLocalSwitching.value = AppFeatures.localSwitching(config.features)
         try {
             store.update(config.links, config.about)
         } catch (e: CancellationException) {

@@ -3,12 +3,20 @@
  */
 package org.amnezia.awg.account
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import org.amnezia.awg.account.api.ApiClientFactory
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.ErrorCodes
 import org.amnezia.awg.account.mock.MockBackendInterceptor
+import org.amnezia.awg.account.network.NetworkProfileAnswer
+import org.amnezia.awg.account.network.NetworkProfileApi
+import org.amnezia.awg.account.network.NetworkProfileRepository
+import org.amnezia.awg.account.network.ProfileRefreshResult
+import org.amnezia.awg.account.network.RefreshReason
 import org.amnezia.awg.account.session.AccountKind
 import org.amnezia.awg.account.session.SessionState
+import org.amnezia.awg.appinfo.AppFeatures
 import org.amnezia.awg.appinfo.AppInfo
 import org.amnezia.awg.appinfo.AppInfoParser
 import org.amnezia.awg.appinfo.AppLink
@@ -258,5 +266,71 @@ class MockBackendInterceptorTest {
         val config = TestAccount("https://mock.routevpn.invalid/", testInterceptor = mock).repository.appConfig().value()
         assertNull(config.links)
         assertNull(config.about)
+        assertFalse(AppFeatures.localSwitching(config.features))
+    }
+
+    @Test
+    fun appConfigOffersLocalSwitching() = runBlocking {
+        assertTrue(AppFeatures.localSwitching(account().repository.appConfig().value().features))
+    }
+
+    @Test
+    fun networkProfileAfterTheFirstConnect() = runBlocking {
+        val devices = MemoryCoreDeviceStore()
+        val card = account(devices = devices)
+        // A card sign-in registers the phone without connecting: no fleet address yet.
+        assertTrue(card.repository.signInWithCard("4000 0000 0003") is ApiResult.Success)
+        val id = requireNotNull(devices.device).id
+        val api = NetworkProfileApi(card.api, ApiClientFactory.json)
+        assertEquals(NetworkProfileAnswer.NotAvailable, api.fetch(id, null))
+
+        assertTrue(card.repository.vpnConfig("auto") is ApiResult.Success)
+        val fresh = api.fetch(id, null) as NetworkProfileAnswer.Fresh
+        val profile = fresh.profile
+        assertEquals(0, fresh.droppedServers)
+        assertEquals(id, profile.deviceId)
+        assertTrue(profile.address.startsWith("10.200.0."))
+        assertEquals(listOf("sg", "in", "de", "us-west"), profile.regions)
+        assertEquals("two Singapore servers", 2, profile.serversIn("sg").size)
+        assertTrue(profile.servers.all { it.obfuscation.map { p -> p.key }.containsAll(listOf("Jc", "S1", "H1")) })
+        assertTrue("servers differ in their parameters", profile.serversIn("sg").map { it.obfuscation }.distinct().size == 2)
+        assertTrue(profile.isUsableAt(System.currentTimeMillis()))
+
+        // Deterministic: the same profile and tag again; the tag gives 304.
+        val etag = requireNotNull(fresh.etag)
+        assertEquals(fresh, api.fetch(id, null))
+        assertEquals(NetworkProfileAnswer.NotModified, api.fetch(id, etag))
+        assertEquals(NetworkProfileAnswer.NotModified, api.fetch(id, "W/$etag"))
+        assertTrue(api.fetch(id, "\"other\"") is NetworkProfileAnswer.Fresh)
+
+        // Another account's device: the same 404.
+        val rahim = signedIn()
+        assertEquals(NetworkProfileAnswer.NotAvailable, NetworkProfileApi(rahim.api, ApiClientFactory.json).fetch(id, null))
+    }
+
+    @Test
+    fun networkProfileThroughTheRepository() = runBlocking {
+        val devices = MemoryCoreDeviceStore()
+        val rahim = signedIn(account = account(devices = devices))
+        val deviceId = MutableStateFlow<String?>(null)
+        val cache = MemoryNetworkProfileCache()
+        var elapsed = 1_000_000L
+        val profiles = NetworkProfileRepository(
+            fetch = NetworkProfileApi(rahim.api, ApiClientFactory.json)::fetch,
+            cache = cache,
+            deviceId = deviceId,
+            signedIn = { rahim.repository.state.value is SessionState.SignedIn },
+            localSwitching = MutableStateFlow(true),
+            elapsedClock = { elapsed },
+        )
+        assertEquals(ProfileRefreshResult.NO_DEVICE, profiles.refresh(RefreshReason.APP_START))
+        assertTrue(rahim.repository.vpnConfig("sg") is ApiResult.Success)
+        deviceId.value = devices.device?.id
+        assertEquals(ProfileRefreshResult.UPDATED, profiles.refresh(RefreshReason.TUNNEL_CONNECTED))
+        assertEquals(2, profiles.current()?.serversIn("sg")?.size)
+        elapsed += 60_000
+        assertEquals(ProfileRefreshResult.UNCHANGED, profiles.refresh(RefreshReason.PERIODIC))
+        rahim.repository.signOut()
+        assertEquals(ProfileRefreshResult.NO_DEVICE, profiles.refresh(RefreshReason.PERIODIC))
     }
 }

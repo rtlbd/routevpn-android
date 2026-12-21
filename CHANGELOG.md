@@ -8,6 +8,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Groundwork for switching servers without reconnecting through the Core (data layer only,
+  nothing visible yet): the app reads the device's network profile (`GET
+  /devices/{id}/network`) and the `features.local_switching` flag of `/app/config`, checks the
+  profile, and keeps it in its own private storage with its `ETag`. It refreshes at start, after
+  sign-in or registration, when the VPN connects, every 15 minutes while connected and after a
+  network change, at most once a minute and 30 times an hour, honouring `Retry-After`; a `404`
+  removes it, and signing out or a new device registration clears it. The debug mock serves a
+  sample profile.
+
 ## [1.1.3]
 
 ### Changed
