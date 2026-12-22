@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.3.1]
+
 ### Changed
 - The app remembers your plan, its end date, the server locations and the server you last used.
   The VPN screen and the menu show them straight away when the app opens, also without an
