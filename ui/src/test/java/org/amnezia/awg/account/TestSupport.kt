@@ -15,6 +15,8 @@ import org.amnezia.awg.account.network.RefreshLimits
 import org.amnezia.awg.account.session.SessionManager
 import org.amnezia.awg.account.session.StoredSession
 import org.amnezia.awg.account.session.TokenStore
+import org.amnezia.awg.account.store.AccountSnapshot
+import org.amnezia.awg.account.store.AccountSnapshotCache
 import org.amnezia.awg.crypto.KeyPair
 
 /** Stored session kept in memory; counts writes so tests can check rotation. */
@@ -101,6 +103,8 @@ class TestAccount(
     val keys: MemoryDeviceKeys = MemoryDeviceKeys(),
     val devices: MemoryCoreDeviceStore = MemoryCoreDeviceStore(),
     pollTimeoutMillis: Long = 1_000,
+    val snapshot: MemorySnapshotCache = MemorySnapshotCache(),
+    wallClock: () -> Long = { 1_800_000_000_000L },
 ) {
     private val config = ApiConfig(baseUrl = baseUrl, userAgent = "RouteVPN/test", testInterceptor = testInterceptor)
     private val base = ApiClientFactory.baseClient(config)
@@ -115,7 +119,32 @@ class TestAccount(
         ApiClientFactory.json,
         pollIntervalMillis = 10,
         pollTimeoutMillis = pollTimeoutMillis,
+        snapshot = snapshot,
+        wallClock = wallClock,
     )
+}
+
+/** The account snapshot in memory; [failing] makes every call throw (a broken store). */
+class MemorySnapshotCache(var stored: AccountSnapshot? = null) : AccountSnapshotCache {
+    var failing = false
+    var clears = 0
+
+    override suspend fun get(): AccountSnapshot? {
+        if (failing) throw java.io.IOException("broken store")
+        return stored
+    }
+
+    override suspend fun update(accountId: String, change: (AccountSnapshot) -> AccountSnapshot) {
+        if (failing) throw java.io.IOException("broken store")
+        val current = stored?.takeIf { it.accountId == accountId } ?: AccountSnapshot(accountId)
+        stored = change(current).copy(accountId = accountId)
+    }
+
+    override suspend fun clear() {
+        if (failing) throw java.io.IOException("broken store")
+        clears++
+        stored = null
+    }
 }
 
 /** `{"data": …}`, as every Core success body. */

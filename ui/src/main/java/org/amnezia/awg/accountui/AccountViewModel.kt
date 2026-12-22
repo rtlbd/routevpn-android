@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.amnezia.awg.account.AccountContainer
+import org.amnezia.awg.account.StoredPlan
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.session.AccountKind
 import org.amnezia.awg.account.session.SessionState
@@ -29,8 +30,11 @@ import org.amnezia.awg.util.applicationScope
 
 /**
  * State of the menu (AccountActivity): who is signed in, the subscription, the server's links,
- * and log out / delete account. Sign-out and deletion run on the application scope so the cleanup finishes even
- * if the screen goes away; the screen only waits for them to navigate.
+ * and log out / delete account. The plan stored at the last load is shown at once (also offline)
+ * and replaced by the Core's answer; a failed refresh keeps it instead of showing an error. The
+ * profile (name, e-mail) is stored with the session and refreshed quietly in the background.
+ * Sign-out and deletion run on the application scope so the cleanup finishes even if the screen
+ * goes away; the screen only waits for them to navigate.
  */
 class AccountViewModel(private val account: AccountContainer) : ViewModel() {
     sealed interface SubscriptionState {
@@ -82,6 +86,9 @@ class AccountViewModel(private val account: AccountContainer) : ViewModel() {
         viewModelScope.launch {
             repository.restoreIfNeeded()
             loadSubscription()
+            // Name or e-mail changed elsewhere (web dashboard): the stored copy follows. Failures
+            // keep it; the header updates through the session state.
+            launch { repository.refreshProfile() }
             repository.state.collect { session -> onSession(session) }
         }
     }
@@ -99,18 +106,35 @@ class AccountViewModel(private val account: AccountContainer) : ViewModel() {
         }
     }
 
+    /**
+     * Shows the stored plan (or a progress bar when there is none), then the Core's answer. When
+     * the Core cannot be reached and a plan is shown, it stays; the error shows only with nothing
+     * else to show.
+     */
     fun loadSubscription() {
         if (subscriptionJob?.isActive == true) return
-        _state.update { it.copy(subscription = SubscriptionState.Loading) }
         subscriptionJob = viewModelScope.launch {
+            if (_state.value.subscription !is SubscriptionState.Loaded) {
+                val stored = storedSummary()
+                _state.update {
+                    it.copy(subscription = stored?.let(SubscriptionState::Loaded) ?: SubscriptionState.Loading)
+                }
+            }
             val result = repository.subscription()
             _state.update {
-                it.copy(
-                    subscription = if (result is ApiResult.Success) SubscriptionState.Loaded(SubscriptionSummary.of(result.value))
-                    else SubscriptionState.Failed(result),
-                )
+                when {
+                    result is ApiResult.Success -> it.copy(subscription = SubscriptionState.Loaded(SubscriptionSummary.of(result.value)))
+                    it.subscription is SubscriptionState.Loaded -> it
+                    else -> it.copy(subscription = SubscriptionState.Failed(result))
+                }
             }
         }
+    }
+
+    /** The plan stored at the last load, as it reads now; null if none or unreadable. */
+    private suspend fun storedSummary(): SubscriptionSummary? {
+        val stored = repository.cachedSubscription() ?: return null
+        return SubscriptionSummary.of(StoredPlan.asOf(stored, System.currentTimeMillis()))
     }
 
     /** Tunnel down, server logout, local cleanup, then the login screen. */

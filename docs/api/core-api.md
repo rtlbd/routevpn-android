@@ -27,6 +27,13 @@ the app never uses.
   not know.
 - Unknown JSON fields are ignored (`ignoreUnknownKeys`): the Core adds fields within v1.
   The Core itself rejects unknown fields in requests, so the app sends only fields of the spec.
+- Retries: OkHttp's own retry is off (`retryOnConnectionFailure(false)`), so no `POST` is ever
+  sent twice. A `GET` that fails on the connection (reset, closed, timed out; not TLS) is sent
+  once more after the pooled connections are dropped (`GetRetryInterceptor`), within the same
+  40 s call timeout. The pool is also dropped when the network changes and when the RouteVPN
+  tunnel goes up or down (`AccountContainer.dropApiConnections`, from `Application`): a
+  connection opened on the previous network would otherwise fail the next request, which the
+  screens showed as "No internet connection" although the phone was online.
 
 ## Sessions
 
@@ -87,6 +94,23 @@ also refuses a password equal to the e-mail address or one repeated character
   `data: null`.
 - With `null`, `GET subscriptions?limit=1` → the newest one (also expired), shown as expired; an
   empty list means the account never had one.
+- The last answer is stored for the signed-in account (`AccountSnapshotStore`, below) and shown
+  at once on the VPN screen and in the menu, also offline. A stored plan whose end date has passed
+  on the phone's clock is shown as ended (`StoredPlan`). It is display only: a stored "ended"
+  plan never disables Connect; only the Core's `subscription_required` does.
+
+### Stored copies for the screens
+
+`account/store/AccountSnapshotStore` (own DataStore `account_snapshot`, one versioned JSON value)
+keeps, for one account id: the last plan (`GET subscriptions/current`), the last region list
+(`GET vpn/servers`) and the server of the config the tunnel was given last (Core connect or local
+switch). The screens show it first and then load from the Core; while something is shown, a
+failed refresh stays quiet (no error banner) and is tried again when the screen comes back or the
+tunnel connects (Always-on lockdown lets the API through only then). It holds no secret (plan
+name, end date, device counts, region and country codes, city names), is read only for the
+signed-in account, and is cleared on sign-in, sign-out and account deletion. The profile (name,
+e-mail) is stored with the session (`SessionManager`) and refreshed quietly when the menu opens
+(`GET profile`).
 
 ## This phone as a Core device
 
@@ -116,7 +140,7 @@ Devices screen: `GET devices` (this phone is marked by the stored id), `DELETE d
 ## Locations and connect
 
 - `GET vpn/servers` → `[{region_code, country_code, cities, load, allowed}]`. The app lists the
-  regions with `allowed: true`, plus AUTO. Region codes are lower case (`sg`, `us-east`); when a
+  regions with `allowed: true`, plus AUTO (the stored list until the Core answers). Region codes are lower case (`sg`, `us-east`); when a
   country has more than one region, the city is shown with the country.
 - `POST vpn/connect {device_id, region_code?}` (no `region_code` for AUTO) → `201` new or `200`
   existing connection `{id, status, server, config?}`.

@@ -8,6 +8,7 @@ import org.amnezia.awg.account.AccountRepository
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.AppConfigDto
 import org.amnezia.awg.account.api.LocationDto
+import org.amnezia.awg.account.api.ServerDto
 import org.amnezia.awg.account.api.SubscriptionDto
 import org.amnezia.awg.account.api.VpnConfigDto
 import org.amnezia.awg.account.network.NetworkProfile
@@ -42,6 +43,18 @@ interface VpnAccountSource {
 
     /** `GET /app/config`, live (for the version check), from `AppInfoRepository`. */
     suspend fun appConfig(): ApiResult<AppConfigDto>
+
+    /** The plan [subscription] answered last for this account (stored), or null. No network. */
+    suspend fun cachedSubscription(): SubscriptionDto? = null
+
+    /** The regions [locations] answered last for this account (stored), or null. No network. */
+    suspend fun cachedLocations(): List<LocationDto>? = null
+
+    /** The server of the config the tunnel was given last (stored), or null. No network. */
+    suspend fun lastServer(): ServerDto? = null
+
+    /** Stores the server of the config just given to the tunnel. */
+    suspend fun rememberServer(server: ServerDto?) = Unit
 }
 
 /**
@@ -67,6 +80,14 @@ class RepositoryVpnAccountSource(
     override suspend fun vpnConfig(location: String) = repository.vpnConfig(location)
 
     override suspend fun appConfig() = appConfig.invoke()
+
+    override suspend fun cachedSubscription() = repository.cachedSubscription()
+
+    override suspend fun cachedLocations() = repository.cachedLocations()
+
+    override suspend fun lastServer() = repository.lastServer()
+
+    override suspend fun rememberServer(server: ServerDto?) = repository.rememberServer(server)
 }
 
 /** This device's WireGuard key pair (created once, private key sealed at rest; never logged). */
