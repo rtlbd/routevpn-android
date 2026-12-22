@@ -77,9 +77,13 @@ class FakeAccount : VpnAccountSource {
         restores++
     }
 
+    /** While set, [subscription] waits for it (the Core has not answered yet). */
+    var subscriptionGate: CompletableDeferred<Unit>? = null
+
     override suspend fun subscription(): ApiResult<SubscriptionDto> {
         subscriptionCalls++
         onSubscription()
+        subscriptionGate?.await()
         return subscription
     }
 
@@ -92,6 +96,23 @@ class FakeAccount : VpnAccountSource {
     }
 
     override suspend fun appConfig() = appConfig
+
+    /** The stored copies (`AccountRepository.cached*`); none unless a test sets them. */
+    var storedSubscription: SubscriptionDto? = null
+    var storedLocations: List<LocationDto>? = null
+    var storedServer: ServerDto? = null
+    val rememberedServers = mutableListOf<ServerDto?>()
+
+    override suspend fun cachedSubscription() = storedSubscription
+
+    override suspend fun cachedLocations() = storedLocations
+
+    override suspend fun lastServer() = storedServer
+
+    override suspend fun rememberServer(server: ServerDto?) {
+        rememberedServers += server
+        storedServer = server
+    }
 }
 
 class FakeTunnel(initial: TunnelStatus = TunnelStatus.DOWN) : TunnelGateway {

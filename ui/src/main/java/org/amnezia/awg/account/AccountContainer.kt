@@ -14,6 +14,7 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import okhttp3.OkHttpClient
 import org.amnezia.awg.Application
 import org.amnezia.awg.BuildConfig
 import org.amnezia.awg.account.api.ApiClientFactory
@@ -29,6 +30,7 @@ import org.amnezia.awg.account.network.NetworkProfileStore
 import org.amnezia.awg.account.network.RouteTunnelLink
 import org.amnezia.awg.account.session.SessionManager
 import org.amnezia.awg.account.session.SessionState
+import org.amnezia.awg.account.store.AccountSnapshotStore
 import org.amnezia.awg.account.store.DataStoreCoreDeviceStore
 import org.amnezia.awg.account.store.DataStoreTokenStore
 import org.amnezia.awg.account.store.DeviceKeyStore
@@ -73,6 +75,16 @@ class AccountContainer private constructor(context: Context) {
     private val networkProfileDataStore: DataStore<Preferences> =
         PreferenceDataStoreFactory.create(corruptionHandler = NetworkProfileStore.corruptionHandler(log = ::warn)) {
             appContext.preferencesDataStoreFile(NetworkProfileStore.DATASTORE_NAME)
+        }
+
+    /**
+     * Its own file: what the screens showed last for the signed-in account (plan, regions, last
+     * server), shown again at once and offline. Cleared by the repository on sign-in and sign-out.
+     * A damaged file is replaced; the next answers fill it again.
+     */
+    private val snapshotDataStore: DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(corruptionHandler = AccountSnapshotStore.corruptionHandler(log = ::warn)) {
+            appContext.preferencesDataStoreFile(AccountSnapshotStore.DATASTORE_NAME)
         }
 
     private val useMock = BuildConfig.DEBUG && BuildConfig.API_BASE_URL.isEmpty()
@@ -122,9 +134,9 @@ class AccountContainer private constructor(context: Context) {
     }
 
     /** The API client and its session, shared by [repository] and [networkProfiles]. */
-    private class Client(val api: RouteApi, val session: SessionManager)
+    private class Client(val api: RouteApi, val session: SessionManager, val http: OkHttpClient)
 
-    private val client: Client by lazy {
+    private val clientLazy = lazy {
         check(isAvailable) { "this build has no RouteVPN API address" }
         val config = ApiConfig(
             baseUrl = if (useMock) MOCK_BASE_URL else BuildConfig.API_BASE_URL,
@@ -135,7 +147,18 @@ class AccountContainer private constructor(context: Context) {
         val base = ApiClientFactory.baseClient(config)
         val store = DataStoreTokenStore(dataStore, box, ApiClientFactory.json, log = ::warn)
         val session = SessionManager(store, ApiTokenRefresher(ApiClientFactory.refreshApi(config, base)), ::warn)
-        Client(ApiClientFactory.routeApi(config, session, base), session)
+        Client(ApiClientFactory.routeApi(config, session, base), session, base)
+    }
+
+    private val client: Client by clientLazy
+
+    /**
+     * Closes the API's pooled connections. Called when the network or the RouteVPN tunnel changes:
+     * a connection opened on the previous network would fail the next request although the phone
+     * is online. Cheap; does nothing before the first API call.
+     */
+    fun dropApiConnections() {
+        if (clientLazy.isInitialized()) client.http.connectionPool.evictAll()
     }
 
     val repository: AccountRepository by lazy {
@@ -146,6 +169,8 @@ class AccountContainer private constructor(context: Context) {
             deviceKeys,
             coreDevices,
             ApiClientFactory.json,
+            snapshot = AccountSnapshotStore(snapshotDataStore, log = ::warn),
+            log = ::warn,
         )
     }
 

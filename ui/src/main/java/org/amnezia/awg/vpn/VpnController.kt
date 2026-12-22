@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.amnezia.awg.account.StoredPlan
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.ServerDto
 import org.amnezia.awg.account.api.SubscriptionDto
@@ -40,8 +41,11 @@ import java.util.Locale
 
 /**
  * What outlives one VPN screen inside the process: the server of the last config, when the
- * tunnel connected, and the last connects for measuring ([switches]). Not persisted (no secrets
- * either way).
+ * tunnel connected, and the last connects for measuring ([switches]). The tunnel runs in this
+ * process, so the memory lives as long as it does; [connectedSince] is kept by [ConnectionClock]
+ * whoever started the tunnel. The server is also stored for the account
+ * (`VpnAccountSource.rememberServer`), for a tunnel the tile, Always-on or boot restore started
+ * from the saved config in a new process. No secrets either way.
  */
 class VpnSessionMemory {
     @Volatile
@@ -97,6 +101,13 @@ class VpnSessionMemory {
  * the clock starts again at the new server's first CONNECTED, for a local switch and a Core one
  * alike.
  *
+ * Offline and at once: the screen first shows the plan, the regions and the last server stored at
+ * the previous load ([VpnAccountSource.cachedSubscription] and friends), then loads them from the
+ * Core. While something is shown, a failed load stays quiet (no "No internet connection" over a
+ * screen that has its data) and is tried again when the screen comes back or the tunnel connects
+ * (Always-on lockdown lets the API through only then). A stored plan never stops a connect
+ * ([VpnUiState.subscriptionStored]): the Core decides.
+ *
  * All work runs in [scope] (the ViewModel's, on the main thread); the gateway and the account
  * layer move blocking work off it themselves.
  *
@@ -143,6 +154,12 @@ class VpnController(
     private var connectJob: Job? = null
     private var lastLoadAt: Long? = null
     private var pendingConnect = false
+
+    /** The location list holds the Core's regions (stored or loaded), not only AUTO. */
+    private var locationsKnown = false
+
+    /** The last load failed: the next CONNECTED loads again. */
+    private var lastLoadFailed = false
 
     /** True once the tunnel was seen down or a connect started here: the next CONNECTED starts the clock. */
     private var timeNextConnect = false
@@ -225,8 +242,7 @@ class VpnController(
         if (!mayTouchTunnel()) return
         try {
             origin.config?.let { tunnel.save(it) }
-            memory.server = origin.server
-            _state.update { it.copy(server = origin.server) }
+            setServer(origin.server)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -287,6 +303,7 @@ class VpnController(
         }
         if (account.session.value is SessionState.SignedOut) return
         scope.launch { refreshTunnel() }
+        showStored()
         load()
         scope.launch { checkAppVersion() }
         if (pendingConnect) {
@@ -300,6 +317,29 @@ class VpnController(
         loadJob = scope.launch { runLoad() }
     }
 
+    /** The copies stored at the last load, shown until the Core answers (no network). */
+    private suspend fun showStored() {
+        val subscription = readLocal(null) { account.cachedSubscription() }
+        val locations = readLocal(null) { account.cachedLocations() }
+        val server = if (memory.server == null) readLocal(null) { account.lastServer() } else null
+        if (server != null && memory.server == null) memory.server = server
+        if (!locations.isNullOrEmpty()) locationsKnown = true
+        _state.update { s ->
+            val plan = if (s.subscription == null && subscription != null) StoredPlan.asOf(subscription, wallClock()) else null
+            s.copy(
+                subscription = plan ?: s.subscription,
+                access = plan?.let(SubscriptionAccess::of) ?: s.access,
+                subscriptionStored = if (plan != null) true else s.subscriptionStored,
+                locations = if (!locations.isNullOrEmpty() && s.locations == listOf(LocationOption.AUTO)) {
+                    LocationOption.options(locations)
+                } else {
+                    s.locations
+                },
+                server = s.server ?: server,
+            )
+        }
+    }
+
     private suspend fun runLoad() {
         _state.update { it.copy(loading = it.access == SubscriptionAccess.UNKNOWN && it.subscription == null) }
         val (subscription, locations) = coroutineScope {
@@ -309,6 +349,7 @@ class VpnController(
             subscription.await() to locations.await()
         }
         if (locations is ApiResult.Success) {
+            locationsKnown = true
             _state.update { it.copy(locations = LocationOption.options(locations.value)) }
         }
         val failure = subscription.takeIf { it !is ApiResult.Success } ?: locations.takeIf { it !is ApiResult.Success }
@@ -318,14 +359,19 @@ class VpnController(
             onSignedOut()
             return
         }
-        _state.update { it.copy(loading = false, loadError = failure?.let { f -> ConnectErrorRouting.shown(f, signedOut) }) }
+        // With a plan and regions on screen (stored or from an earlier load), a failed refresh
+        // stays quiet: it is tried again later, and the screen keeps what it has.
+        val haveSubscription = subscription is ApiResult.Success || _state.value.subscription != null
+        val shownFailure = failure?.takeUnless { haveSubscription && locationsKnown }
+        _state.update { it.copy(loading = false, loadError = shownFailure?.let { f -> ConnectErrorRouting.shown(f, signedOut) }) }
+        lastLoadFailed = failure != null
         if (failure == null) lastLoadAt = now()
         if (subscription is ApiResult.Success) applySubscription(subscription.value)
     }
 
     private suspend fun applySubscription(dto: SubscriptionDto) {
         val access = SubscriptionAccess.of(dto)
-        _state.update { it.copy(access = access, subscription = dto) }
+        _state.update { it.copy(access = access, subscription = dto, subscriptionStored = false) }
         if (access == SubscriptionAccess.ACTIVE) return
         // The plan ended while the tunnel runs (e.g. started by Always-on): stop it and say why.
         val running = connectJob?.takeIf { it.isActive }
@@ -560,8 +606,7 @@ class VpnController(
                 tunnel.save(before.config)
                 tunnel.up()
             }
-            memory.server = before.server
-            _state.update { it.copy(server = before.server) }
+            setServer(before.server)
         } catch (e: Exception) {
             log("Local switch: could not put the previous config back (${e.javaClass.simpleName})")
         }
@@ -576,6 +621,16 @@ class VpnController(
         throw e
     } catch (e: Exception) {
         fallback
+    }
+
+    /**
+     * The server of the config just saved: shown, kept for the process and stored for the account
+     * (in the background, so a connect never waits for the write).
+     */
+    private fun setServer(server: ServerDto?) {
+        memory.server = server
+        _state.update { it.copy(server = server) }
+        scope.launch { readLocal(Unit) { account.rememberServer(server) } }
     }
 
     private fun NetworkServer.toServerDto() = ServerDto(regionCode, countryCode, city.ifEmpty { null })
@@ -608,8 +663,7 @@ class VpnController(
         try {
             if (!mayTouchTunnel()) return@withContext ApplyResult.SessionEnded
             tunnel.save(config)
-            memory.server = server
-            _state.update { it.copy(server = server) }
+            setServer(server)
             if (!mayTouchTunnel()) return@withContext ApplyResult.SessionEnded
             tunnel.up()
             ApplyResult.Applied
@@ -641,7 +695,8 @@ class VpnController(
                 } else {
                     SubscriptionAccess.EXPIRED
                 }
-                _state.update { it.copy(access = access) }
+                // The Core said so: no longer only the stored copy.
+                _state.update { it.copy(access = access, subscriptionStored = false) }
                 load()
             }
             ConnectRoute.DEVICE_LIMIT -> {
@@ -720,6 +775,8 @@ class VpnController(
                     pendingRecord = null
                     remember(pending.copy(tapToHandshakeMillis = now() - pendingTapAt))
                 }
+                // A load that failed (offline, or Always-on lockdown with the tunnel down) can work now.
+                if (lastLoadFailed && ready && !sessionEnded) load()
             }
         }
         _state.update { it.copy(tunnel = status, connectedSince = memory.connectedSince) }

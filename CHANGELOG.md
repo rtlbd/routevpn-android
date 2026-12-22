@@ -8,6 +8,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- The app remembers your plan, its end date, the server locations and the server you last used.
+  The VPN screen and the menu show them straight away when the app opens, also without an
+  internet connection, and update them in the background. The menu also picks up a name or
+  e-mail changed on the website.
+- A VPN started from the Quick Settings tile, by Always-on VPN or after a restart now shows its
+  connection time and the server it uses on the VPN screen.
+
+### Fixed
+- "No internet connection" no longer appears on the VPN screen or in the menu when the phone is
+  online but the network or the VPN has just changed: the app retries such a request once on a
+  fresh connection. Sending a connect, a card or a payment is never repeated. While the screen
+  has your plan and locations, a failed refresh no longer shows an error; the app tries again
+  later and when the VPN connects.
+
 ## [1.3.0]
 
 ### Changed

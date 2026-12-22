@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.StrictMode
 import android.os.StrictMode.ThreadPolicy
 import android.os.StrictMode.VmPolicy
+import android.os.SystemClock
 import android.util.Log
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.datastore.core.DataStore
@@ -17,6 +18,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import org.amnezia.awg.account.AccountContainer
+import org.amnezia.awg.account.network.RouteTunnelLink
 import org.amnezia.awg.backend.Backend
 import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.configStore.FileConfigStore
@@ -25,8 +27,10 @@ import org.amnezia.awg.splittunnel.InstalledAppsConfigStore
 import org.amnezia.awg.util.NetworkState
 import org.amnezia.awg.util.NetworkType
 import org.amnezia.awg.util.applicationScope
+import org.amnezia.awg.vpn.ConnectionClock
 import org.amnezia.awg.vpn.LegacyTunnelCleanup
 import org.amnezia.awg.vpn.RouteTunnel
+import org.amnezia.awg.vpn.VpnSessionMemory
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +94,17 @@ class Application : android.app.Application() {
             }
         }
 
+        // RouteVPN: the connection time of the RouteVPN tunnel whoever started it, and fresh API
+        // connections whenever the tunnel goes up or down.
+        val clock = ConnectionClock(VpnSessionMemory.process, SystemClock::elapsedRealtime) { dropApiConnections() }
+        coroutineScope.launch {
+            try {
+                RouteTunnelLink.flow(tunnelManager).collect(clock::onLink)
+            } catch (e: Throwable) {
+                Log.e(TAG, "Connection clock stopped: ${e.javaClass.simpleName}")
+            }
+        }
+
         // Initialize network state monitor for auto-reconnection
         networkState = NetworkState(applicationContext) { oldType, newType ->
             Log.i(TAG, "NetworkState callback: Network changed: $oldType -> $newType")
@@ -112,6 +127,15 @@ class Application : android.app.Application() {
         }
     }
 
+    /** Closes the RouteVPN API's pooled connections (see `AccountContainer.dropApiConnections`). */
+    private fun dropApiConnections() {
+        try {
+            getAccount().dropApiConnections()
+        } catch (e: Throwable) {
+            Log.w(TAG, "Could not drop API connections: ${e.javaClass.simpleName}")
+        }
+    }
+
     override fun onTerminate() {
         networkState.unbindNetworkListener()
         coroutineScope.cancel()
@@ -124,7 +148,9 @@ class Application : android.app.Application() {
      */
     private fun onNetworkChange(oldType: NetworkType, newType: NetworkType) {
         Log.i(TAG, "onNetworkChange called: $oldType -> $newType")
-        
+        // RouteVPN: connections opened on the previous network would fail the next API request.
+        dropApiConnections()
+
         if (newType == NetworkType.NONE) {
             Log.i(TAG, "Network lost, waiting for new connection...")
             return

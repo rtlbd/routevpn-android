@@ -106,6 +106,12 @@ data class VpnUiState(
     val loadError: ApiResult<*>? = null,
     val access: SubscriptionAccess = SubscriptionAccess.UNKNOWN,
     val subscription: SubscriptionDto? = null,
+    /**
+     * [subscription] and [access] come from the copy stored at the last load and have not been
+     * confirmed by the Core yet in this screen (offline, or the load still running). Shown, but they
+     * never stop a connect: the Core decides.
+     */
+    val subscriptionStored: Boolean = false,
     val locations: List<LocationOption> = listOf(LocationOption.AUTO),
     /** AUTO or a region code. */
     val selected: String = LocationOption.AUTO_CODE,
@@ -139,9 +145,12 @@ data class VpnUiState(
             VpnLook.EXPIRED -> ConnectAction.NONE
         }
 
-    /** False when the subscription is known to have ended or never existed. */
+    /**
+     * False when the Core said the subscription has ended or never existed. A stored copy that says
+     * so ([subscriptionStored]) does not stop a connect.
+     */
     val canConnect: Boolean
-        get() = access != SubscriptionAccess.EXPIRED && access != SubscriptionAccess.NONE
+        get() = subscriptionStored || (access != SubscriptionAccess.EXPIRED && access != SubscriptionAccess.NONE)
 
     /** The selected entry; a remembered region missing from the list is shown by its code. */
     val selectedOption: LocationOption

@@ -3,6 +3,7 @@
  */
 package org.amnezia.awg.account
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +46,8 @@ import org.amnezia.awg.account.session.AccountUser
 import org.amnezia.awg.account.session.SessionManager
 import org.amnezia.awg.account.session.SessionState
 import org.amnezia.awg.account.session.toAccountUser
+import org.amnezia.awg.account.store.AccountSnapshot
+import org.amnezia.awg.account.store.AccountSnapshotCache
 import java.util.Locale
 
 /** How this phone registers itself: a name for the device list and the app version. */
@@ -67,6 +70,12 @@ enum class OtpPurpose(val wire: String) {
  *
  * Signing out does not touch the tunnel: the caller brings the tunnel down first through
  * `TunnelManager` (vpn-lifecycle rules), then calls [signOut].
+ *
+ * The last plan and regions ([subscription], [locations]) and the server of the last config
+ * ([rememberServer]) are kept in [snapshot] for the signed-in account, so the screens can show
+ * them at once and offline ([cachedSubscription], [cachedLocations], [lastServer]). Only for
+ * display: connects always ask the Core. Cleared on every sign-in, sign-out and account deletion;
+ * a failure to read or write it never fails an API call.
  */
 class AccountRepository(
     private val api: RouteApi,
@@ -77,6 +86,9 @@ class AccountRepository(
     private val json: Json,
     private val pollIntervalMillis: Long = POLL_INTERVAL_MILLIS,
     private val pollTimeoutMillis: Long = POLL_TIMEOUT_MILLIS,
+    private val snapshot: AccountSnapshotCache = AccountSnapshotCache.NONE,
+    private val wallClock: () -> Long = System::currentTimeMillis,
+    private val log: (String, Throwable?) -> Unit = { _, _ -> },
 ) {
     val state: StateFlow<SessionState> = session.state
 
@@ -222,8 +234,25 @@ class AccountRepository(
                 apiCall(json) { api.subscriptions(1).data.firstOrNull() }
                     .map { last -> last?.toSubscription(active = false) ?: SubscriptionDto(active = false) }
             }
+        }.also { result ->
+            if (result is ApiResult.Success) {
+                val at = wallClock()
+                remember { it.copy(subscription = result.value, subscriptionAtMillis = at) }
+            }
         }
     }
+
+    /** The plan [subscription] answered last for the signed-in account, or null. No network. */
+    suspend fun cachedSubscription(): SubscriptionDto? = mine()?.subscription
+
+    /** The regions [locations] answered last for the signed-in account, or null. No network. */
+    suspend fun cachedLocations(): List<LocationDto>? = mine()?.locations
+
+    /** The server of the config the tunnel was given last ([rememberServer]), or null. No network. */
+    suspend fun lastServer(): ServerDto? = mine()?.lastServer
+
+    /** Remembers the server of the config just given to the tunnel (null: unknown). */
+    suspend fun rememberServer(server: ServerDto?) = remember { it.copy(lastServer = server) }
 
     /** Adds a prepaid card's time to this account. The number is checked on the phone first, as for sign-in. */
     suspend fun redeemCard(input: String): ApiResult<SubscriptionDto> {
@@ -259,6 +288,8 @@ class AccountRepository(
             servers.filter { it.allowed }.map {
                 LocationDto(it.regionCode.lowercase(Locale.ROOT), it.countryCode.uppercase(Locale.ROOT), it.cities)
             }
+        }.also { result ->
+            if (result is ApiResult.Success) remember { it.copy(locations = result.value) }
         }
     }
 
@@ -322,9 +353,36 @@ class AccountRepository(
     private suspend fun endLocally() {
         try {
             devices.clear()
+            forgetSnapshot()
         } finally {
             session.end()
         }
+    }
+
+    /** The stored snapshot when it belongs to the signed-in account. */
+    private suspend fun mine(): AccountSnapshot? {
+        val id = currentUser?.id ?: return null
+        return guarded("read") { snapshot.get() }?.takeIf { it.accountId == id }
+    }
+
+    /** Changes the signed-in account's snapshot; nothing when signed out. */
+    private suspend fun remember(change: (AccountSnapshot) -> AccountSnapshot) {
+        val id = currentUser?.id ?: return
+        guarded("write") { snapshot.update(id, change) }
+    }
+
+    private suspend fun forgetSnapshot() {
+        guarded("clear") { snapshot.clear() }
+    }
+
+    /** A snapshot step: its failure is logged (class name only) and ignored. */
+    private suspend fun <T> guarded(what: String, block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log("Account snapshot: $what failed", e)
+        null
     }
 
     /**
@@ -335,6 +393,8 @@ class AccountRepository(
         val profile = apiCall(json) { api.profileWith(BEARER + tokens.accessToken).data }
         if (profile !is ApiResult.Success) return profile.map { it.toAccountUser() }
         devices.clear()
+        // Another account may have used this phone (a session that ended without sign-out).
+        forgetSnapshot()
         var user = session.start(tokens, profile.value.toAccountUser())
         val name = pendingName
         if (name != null && email != null && name.first == email) {

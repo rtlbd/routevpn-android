@@ -52,9 +52,13 @@ object ApiClientFactory {
         retrofit(config, base.newBuilder().withUserAgent(config).withTestInterceptor(config).build())
             .create(RefreshApi::class.java)
 
-    /** The API, with [session] adding the access token and refreshing it on 401. */
+    /**
+     * The API, with [session] adding the access token and refreshing it on 401. A `GET` that fails
+     * on a stale connection is sent once more ([GetRetryInterceptor]); other methods never are.
+     */
     fun routeApi(config: ApiConfig, session: SessionManager, base: OkHttpClient = baseClient(config)): RouteApi {
         val client = base.newBuilder()
+            .addInterceptor(GetRetryInterceptor(base.connectionPool))
             .withUserAgent(config)
             .addInterceptor(session)
             .authenticator(session)
@@ -63,7 +67,10 @@ object ApiClientFactory {
         return retrofit(config, client).create(RouteApi::class.java)
     }
 
-    /** Timeouts and pinning shared by every client (one connection pool). */
+    /**
+     * Timeouts and pinning shared by every client (one connection pool). OkHttp's own retry stays
+     * off so that no `POST` is ever sent twice; `GET`s get one retry from [GetRetryInterceptor].
+     */
     fun baseClient(config: ApiConfig): OkHttpClient {
         val builder = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)

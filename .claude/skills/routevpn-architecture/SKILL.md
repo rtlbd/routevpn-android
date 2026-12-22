@@ -35,8 +35,10 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
   `Application.getAccount()`) → `AccountRepository` (plain Kotlin, every call of the contract) →
   Retrofit `RouteApi` + `SessionManager` (token interceptor/authenticator) + `DataStoreTokenStore`;
   plus `DeviceKeyStore` (the device's WireGuard key pair, private key sealed),
-  `DataStoreCoreDeviceStore` (this phone's Core device id, registered at the first connect) and
-  `SelectedLocationStore`; plus `org.amnezia.awg.account.network` (the fleet network profile for
+  `DataStoreCoreDeviceStore` (this phone's Core device id, registered at the first connect),
+  `SelectedLocationStore` and `AccountSnapshotStore` (own DataStore `account_snapshot`: the last
+  plan, regions and server per account, shown first by the VPN screen and the menu; display only,
+  cleared on sign-in/out); plus `org.amnezia.awg.account.network` (the fleet network profile for
   local switching, ADR-0048: `NetworkProfileRepository` = the only caller of
   `GET /devices/{id}/network`, `current()`/`profile`/`enabled` without network I/O, `refresh(reason)`
   single flight + 60 s floor + 30/h budget + `Retry-After`, the limits kept across restarts in the same DataStore; `profileForSwitch()` = the kill-switch-aware read for the local switch; `NetworkProfileStore` (own DataStore
