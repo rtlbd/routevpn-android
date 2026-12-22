@@ -19,19 +19,24 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import java.io.IOException
+import java.net.InetAddress
 
 /** A `GET` that fails on the connection is sent once more; nothing else ever is. */
 class GetRetryInterceptorTest {
     private val server = MockWebServer()
 
+    // One fixed address: "localhost" can also resolve to ::1 (CI runners), and OkHttp tries
+    // another address of the host after a failed connection, where nothing listens.
     @Before
-    fun start() = server.start()
+    fun start() = server.start(InetAddress.getByName("127.0.0.1"), 0)
 
     @After
     fun stop() = server.shutdown()
 
+    private fun url(path: String) = server.url(path).newBuilder().host("127.0.0.1").build()
+
     private fun client(): OkHttpClient {
-        val base = ApiClientFactory.baseClient(ApiConfig(baseUrl = server.url("/").toString(), userAgent = "test"))
+        val base = ApiClientFactory.baseClient(ApiConfig(baseUrl = url("/").toString(), userAgent = "test"))
         return base.newBuilder().addInterceptor(GetRetryInterceptor(base.connectionPool)).build()
     }
 
@@ -41,7 +46,7 @@ class GetRetryInterceptorTest {
     fun aGetThatLostItsConnectionIsSentOnceMore() {
         server.enqueue(dropped())
         server.enqueue(MockResponse().setBody("ok"))
-        val response = client().newCall(Request.Builder().url(server.url("/api/v1/profile")).build()).execute()
+        val response = client().newCall(Request.Builder().url(url("/api/v1/profile")).build()).execute()
         assertEquals("ok", response.body?.string())
         assertEquals(2, server.requestCount)
     }
@@ -52,7 +57,7 @@ class GetRetryInterceptorTest {
         server.enqueue(dropped())
         server.enqueue(MockResponse().setBody("never"))
         try {
-            client().newCall(Request.Builder().url(server.url("/api/v1/profile")).build()).execute()
+            client().newCall(Request.Builder().url(url("/api/v1/profile")).build()).execute()
             fail("expected an IOException")
         } catch (e: IOException) {
             // The second failure is the caller's.
@@ -66,7 +71,7 @@ class GetRetryInterceptorTest {
         server.enqueue(MockResponse().setBody("never"))
         val body = "{}".toRequestBody("application/json".toMediaType())
         try {
-            client().newCall(Request.Builder().url(server.url("/api/v1/vpn/connect")).post(body).build()).execute()
+            client().newCall(Request.Builder().url(url("/api/v1/vpn/connect")).post(body).build()).execute()
             fail("expected an IOException")
         } catch (e: IOException) {
             // Reported, not repeated.
@@ -78,7 +83,7 @@ class GetRetryInterceptorTest {
     fun anHttpErrorIsNotRetried() {
         server.enqueue(MockResponse().setResponseCode(503))
         server.enqueue(MockResponse().setBody("never"))
-        val response = client().newCall(Request.Builder().url(server.url("/api/v1/profile")).build()).execute()
+        val response = client().newCall(Request.Builder().url(url("/api/v1/profile")).build()).execute()
         assertEquals(503, response.code)
         assertEquals(1, server.requestCount)
     }
