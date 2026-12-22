@@ -51,7 +51,26 @@
 
     <!-- Server location -->
     <string name="vpn_location_label">Server location</string>
-    <string name="vpn_location_choose">CHOOSE A LOCATION</string>
+    <!-- Location sheet: title, search, sections. -->
+    <string name="vpn_location_choose">Choose a location</string>
+    <string name="vpn_location_close">Close</string>
+    <string name="vpn_location_search">Search country or city</string>
+    <string name="vpn_location_recent">RECENT</string>
+    <string name="vpn_location_all">ALL LOCATIONS</string>
+    <!-- %1$s: the search text. -->
+    <string name="vpn_location_no_match">No location matches “%1$s”</string>
+    <!-- Under a country with several cities. -->
+    <plurals name="vpn_location_cities">
+        <item quantity="one">%d city</item>
+        <item quantity="other">%d cities</item>
+    </plurals>
+    <!-- TalkBack state of a country with several cities. -->
+    <string name="vpn_location_expanded">Expanded</string>
+    <string name="vpn_location_collapsed">Collapsed</string>
+    <!-- How busy a server is (from the server list). -->
+    <string name="vpn_load_low">Low load</string>
+    <string name="vpn_load_medium">Medium load</string>
+    <string name="vpn_load_high">High load</string>
     <!-- TalkBack for the location field: %1$s selected location. -->
     <string name="vpn_location_description">Server location: %1$s</string>
     <string name="vpn_use_auto">Use AUTO</string>

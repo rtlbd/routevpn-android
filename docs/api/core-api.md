@@ -142,6 +142,13 @@ Devices screen: `GET devices` (this phone is marked by the stored id), `DELETE d
 - `GET vpn/servers` → `[{region_code, country_code, cities, load, allowed}]`. The app lists the
   regions with `allowed: true`, plus AUTO (the stored list until the Core answers). Region codes are lower case (`sg`, `us-east`); when a
   country has more than one region, the city is shown with the country.
+  The location sheet (`vpn/LocationSheet`, rows from `vpn/LocationList`) groups the regions by
+  `country_code` (one row per country with its flag, sorted by the country's name in the app's
+  language; a country with several regions opens to list them by `cities`) and shows `load`
+  (`low`, `medium`, `high`; anything else is not shown). Give each region its own country: the Core
+  takes a region's country from its first node, so a region whose nodes are in two countries
+  appears under one of them. A country connect ("fastest in Bangladesh") needs the Core to accept a
+  country code as a region; until then the user picks a city.
 - `POST vpn/connect {device_id, region_code?}` (no `region_code` for AUTO) → `201` new or `200`
   existing connection `{id, status, server, config?}`.
 - While `status` is `provisioning`, the app polls `GET vpn/connections/{id}` (every second, up to

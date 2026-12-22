@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Location sheet row for AUTO, a recent region or a country: round flag (or the AUTO bolt, or the
+     code when there is no flag), name and detail, load, check mark, and a chevron for a country with
+     several cities. Highlighted (activated) when it holds the selection. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/vpn_bg_location_item"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:minHeight="60dp"
+    android:orientation="horizontal"
+    android:paddingStart="12dp"
+    android:paddingEnd="8dp">
+
+    <FrameLayout
+        android:id="@+id/location_row_badge"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:background="@drawable/vpn_bg_badge_round">
+
+        <ImageView
+            android:id="@+id/location_row_auto"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            android:src="@drawable/vpn_ic_bolt"
+            app:tint="@color/routevpn_link" />
+
+        <TextView
+            android:id="@+id/location_row_code"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:textColor="@color/routevpn_on_chip"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            tools:text="SG" />
+
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/location_row_flag"
+            style="@style/Widget.RouteVPN.Flag"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
+
+        <TextView
+            android:id="@+id/location_row_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/routevpn_text_primary"
+            android:textSize="15sp"
+            tools:text="Bangladesh" />
+
+        <TextView
+            android:id="@+id/location_row_detail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.RouteVPN.Caption"
+            tools:text="2 cities" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/location_row_load"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:textSize="11sp"
+        android:visibility="gone"
+        tools:text="Low load"
+        tools:textColor="@color/routevpn_success_text"
+        tools:visibility="visible" />
+
+    <ImageView
+        android:id="@+id/location_row_check"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_marginStart="8dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/vpn_ic_check"
+        android:visibility="gone"
+        app:tint="@color/routevpn_link" />
+
+    <ImageView
+        android:id="@+id/location_row_chevron"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:importantForAccessibility="no"
+        android:padding="10dp"
+        android:src="@drawable/vpn_ic_chevron_down"
+        android:visibility="gone"
+        app:tint="@color/routevpn_text_secondary" />
+</LinearLayout>

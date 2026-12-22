@@ -36,7 +36,7 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
   Retrofit `RouteApi` + `SessionManager` (token interceptor/authenticator) + `DataStoreTokenStore`;
   plus `DeviceKeyStore` (the device's WireGuard key pair, private key sealed),
   `DataStoreCoreDeviceStore` (this phone's Core device id, registered at the first connect),
-  `SelectedLocationStore` and `AccountSnapshotStore` (own DataStore `account_snapshot`: the last
+  `SelectedLocationStore` (chosen location + the last 3 regions picked) and `AccountSnapshotStore` (own DataStore `account_snapshot`: the last
   plan, regions and server per account, shown first by the VPN screen and the menu; display only,
   cleared on sign-in/out); plus `org.amnezia.awg.account.network` (the fleet network profile for
   local switching, ADR-0048: `NetworkProfileRepository` = the only caller of
@@ -138,7 +138,8 @@ Compose is **not set up yet**. Before adding it:
 - Material 3 for new Compose screens; match the existing RouteVPN theme colours
   (`colors_routevpn.xml`, brand in `docs/brand`) so XML and Compose screens look consistent.
 - State hoisting, stateless composables with previews, `Modifier` as the first optional param.
-- Accessibility: content descriptions on the connect button and country flags; touch targets
+- Accessibility: content descriptions on the connect button; a country flag next to the
+  country's name is decorative (`Widget.RouteVPN.Flag`, not read by TalkBack); touch targets
   ≥ 48 dp; the connect state must not rely on colour alone.
 - After Compose lands, the Google `jetpack-compose-performance` skill (not vendored yet) becomes
   relevant.

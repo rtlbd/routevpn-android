@@ -273,4 +273,33 @@
         <item name="android:textSize">13sp</item>
         <item name="android:textStyle">bold</item>
     </style>
+
+    <!-- Round country flag (CountryFlags) with a faint ring so white parts show on dark rows. -->
+    <style name="Widget.RouteVPN.Flag" parent="">
+        <item name="android:scaleType">centerCrop</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:padding">0.5dp</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.RouteVPN.Circle</item>
+        <item name="strokeColor">@color/routevpn_flag_ring</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+
+    <style name="ShapeAppearance.RouteVPN.Circle" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
+    </style>
+
+    <!-- Location sheet: rounded top corners on the surface colour. -->
+    <style name="Widget.RouteVPN.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@color/routevpn_surface</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.RouteVPN.SheetTop</item>
+    </style>
+
+    <style name="ShapeAppearance.RouteVPN.SheetTop" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">20dp</item>
+        <item name="cornerSizeTopRight">20dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
 </resources>

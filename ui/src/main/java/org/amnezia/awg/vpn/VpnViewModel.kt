@@ -71,4 +71,6 @@ private class StoreLocationPreference(private val store: SelectedLocationStore) 
     override suspend fun get(): String = store.get()
 
     override suspend fun set(code: String) = store.set(code)
+
+    override suspend fun recent(): List<String> = store.recent()
 }

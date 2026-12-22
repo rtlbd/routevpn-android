@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Location sheet: a city (region) under an open country, indented to the country's name; load
+     and a check mark when selected (activated). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="58dp"
+    android:background="@drawable/vpn_bg_location_item"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:minHeight="48dp"
+    android:orientation="horizontal"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp">
+
+    <TextView
+        android:id="@+id/location_city_name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="@color/routevpn_text_primary"
+        android:textSize="15sp"
+        tools:text="Dhaka" />
+
+    <TextView
+        android:id="@+id/location_city_load"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:textSize="11sp"
+        android:visibility="gone"
+        tools:text="Low load"
+        tools:textColor="@color/routevpn_success_text"
+        tools:visibility="visible" />
+
+    <ImageView
+        android:id="@+id/location_city_check"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_marginStart="8dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/vpn_ic_check"
+        android:visibility="invisible"
+        app:tint="@color/routevpn_link" />
+</LinearLayout>

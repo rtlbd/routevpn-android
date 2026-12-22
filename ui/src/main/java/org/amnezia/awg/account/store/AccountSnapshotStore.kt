@@ -89,6 +89,7 @@ class AccountSnapshotStore(
         val code: String,
         val country: String,
         val cities: List<String> = emptyList(),
+        val load: String? = null,
     )
 
     @Serializable
@@ -139,7 +140,7 @@ class AccountSnapshotStore(
                 StoredSubscription(it.active, it.plan, it.expiresAt, it.deviceLimit, it.devicesUsed)
             },
             subscriptionAt = snapshot.subscriptionAtMillis,
-            locations = snapshot.locations?.take(MAX_LOCATIONS)?.map { StoredLocation(it.code, it.countryCode, it.cities) },
+            locations = snapshot.locations?.take(MAX_LOCATIONS)?.map { StoredLocation(it.code, it.countryCode, it.cities, it.load) },
             lastServer = snapshot.lastServer?.let { StoredServer(it.regionCode, it.countryCode, it.city) },
         ),
     )
@@ -166,7 +167,7 @@ class AccountSnapshotStore(
             locations = stored.locations
                 ?.filter { it.code.isNotBlank() && it.country.isNotBlank() }
                 ?.take(MAX_LOCATIONS)
-                ?.map { LocationDto(it.code, it.country, it.cities) },
+                ?.map { LocationDto(it.code, it.country, it.cities, it.load) },
             lastServer = stored.lastServer
                 ?.takeIf { it.region.isNotBlank() && it.country.isNotBlank() }
                 ?.let { ServerDto(it.region, it.country, it.city) },

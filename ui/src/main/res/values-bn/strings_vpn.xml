@@ -38,6 +38,20 @@
 
     <string name="vpn_location_label">সার্ভার লোকেশন</string>
     <string name="vpn_location_choose">লোকেশন বেছে নিন</string>
+    <string name="vpn_location_close">বন্ধ করুন</string>
+    <string name="vpn_location_search">দেশ বা শহর খুঁজুন</string>
+    <string name="vpn_location_recent">সাম্প্রতিক</string>
+    <string name="vpn_location_all">সব লোকেশন</string>
+    <string name="vpn_location_no_match">“%1$s” এর সাথে মেলে এমন কোনো লোকেশন নেই</string>
+    <plurals name="vpn_location_cities">
+        <item quantity="one">%d টি শহর</item>
+        <item quantity="other">%d টি শহর</item>
+    </plurals>
+    <string name="vpn_location_expanded">খোলা</string>
+    <string name="vpn_location_collapsed">বন্ধ</string>
+    <string name="vpn_load_low">কম লোড</string>
+    <string name="vpn_load_medium">মাঝারি লোড</string>
+    <string name="vpn_load_high">বেশি লোড</string>
     <string name="vpn_location_description">সার্ভার লোকেশন: %1$s</string>
     <string name="vpn_use_auto">AUTO ব্যবহার করুন</string>
 

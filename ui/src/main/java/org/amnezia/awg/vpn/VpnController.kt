@@ -260,7 +260,7 @@ class VpnController(
     fun selectLocation(code: String) {
         val value = LocationOption.normalize(code)
         if (value == _state.value.selected) return
-        _state.update { it.copy(selected = value) }
+        _state.update { it.copy(selected = value, recent = LocationPreference.pushRecent(it.recent, value)) }
         scope.launch {
             try {
                 locationPreference.set(value)
@@ -296,7 +296,14 @@ class VpnController(
         } catch (e: Exception) {
             LocationOption.AUTO_CODE
         }
-        _state.update { it.copy(selected = selected) }
+        val recent = try {
+            locationPreference.recent()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+        _state.update { it.copy(selected = selected, recent = recent) }
         ready = true
         scope.launch {
             account.session.collect { if (it is SessionState.SignedOut) onSignedOut() }

@@ -164,6 +164,8 @@ data class VpnServerDto(
     @SerialName("region_code") val regionCode: String,
     @SerialName("country_code") val countryCode: String,
     val cities: List<String> = emptyList(),
+    /** `low`, `medium` or `high`: share of the region's capacity in use. */
+    val load: String? = null,
     val allowed: Boolean = true,
 )
 

@@ -33,16 +33,32 @@ enum class SubscriptionAccess {
     }
 }
 
+/** How busy a region is (`GET /vpn/servers` `load`). */
+enum class ServerLoad {
+    LOW, MEDIUM, HIGH;
+
+    companion object {
+        /** `low`, `medium` or `high` (any case); null for anything else. */
+        fun of(value: String?): ServerLoad? = when (value?.trim()?.lowercase(Locale.ROOT)) {
+            "low" -> LOW
+            "medium" -> MEDIUM
+            "high" -> HIGH
+            else -> null
+        }
+    }
+}
+
 /**
- * One entry of the location dropdown: AUTO or a region from `GET /vpn/servers`. [code] is the
- * region code sent with connect; [countryCode] is ISO alpha-2 (upper case) for the name and badge.
- * [withCity] is set when several regions share the country, so their names show the city.
+ * One location: AUTO or a region from `GET /vpn/servers`. [code] is the region code sent with
+ * connect; [countryCode] is ISO alpha-2 (upper case) for the name, flag and badge. [withCity] is
+ * set when several regions share the country, so their names show the city.
  */
 data class LocationOption(
     val code: String,
     val countryCode: String = "",
     val cities: List<String> = emptyList(),
     val withCity: Boolean = false,
+    val load: ServerLoad? = null,
 ) {
     val isAuto: Boolean
         get() = code == AUTO_CODE
@@ -51,13 +67,14 @@ data class LocationOption(
     val badge: String
         get() = countryCode.ifEmpty { code.uppercase(Locale.ROOT) }
 
+    /** The region's cities ("New York, Newark"), or its code in capitals when the Core sent none. */
+    val cityLabel: String
+        get() = cities.filter { it.isNotBlank() }.joinToString(", ").ifEmpty { code.uppercase(Locale.ROOT) }
+
     /** "Singapore", or "United States · New York" when [withCity]; empty for AUTO. */
     fun name(locale: Locale): String {
         if (isAuto) return ""
-        val country = countryCode.takeIf { it.length == 2 }
-            ?.let { Locale("", it).getDisplayCountry(locale) }
-            ?.takeIf { it.isNotBlank() && !it.equals(countryCode, ignoreCase = true) }
-            ?: badge
+        val country = countryName(countryCode, locale) ?: badge
         val city = cities.firstOrNull()?.takeIf { withCity && it.isNotBlank() } ?: return country
         return "$country · $city"
     }
@@ -76,6 +93,11 @@ data class LocationOption(
         fun unlisted(code: String): LocationOption =
             if (code == AUTO_CODE) AUTO else LocationOption(code, code.take(2).uppercase(Locale.ROOT))
 
+        /** The name of [countryCode] (ISO alpha-2) in [locale], or null when the platform has none. */
+        fun countryName(countryCode: String, locale: Locale): String? = countryCode.takeIf { it.length == 2 }
+            ?.let { Locale("", it).getDisplayCountry(locale) }
+            ?.takeIf { it.isNotBlank() && !it.equals(countryCode, ignoreCase = true) }
+
         /** AUTO first, then the server's regions in its order (bad or repeated codes skipped). */
         fun options(locations: List<LocationDto>): List<LocationOption> {
             val seen = HashSet<String>()
@@ -86,7 +108,13 @@ data class LocationOption(
             val perCountry = regions.groupingBy { it.countryCode.uppercase(Locale.ROOT) }.eachCount()
             return listOf(AUTO) + regions.map { dto ->
                 val country = dto.countryCode.uppercase(Locale.ROOT)
-                LocationOption(normalize(dto.code), country, dto.cities, withCity = (perCountry[country] ?: 0) > 1)
+                LocationOption(
+                    normalize(dto.code),
+                    country,
+                    dto.cities,
+                    withCity = (perCountry[country] ?: 0) > 1,
+                    load = ServerLoad.of(dto.load),
+                )
             }
         }
     }
@@ -115,6 +143,8 @@ data class VpnUiState(
     val locations: List<LocationOption> = listOf(LocationOption.AUTO),
     /** AUTO or a region code. */
     val selected: String = LocationOption.AUTO_CODE,
+    /** Regions picked before, newest first (at most [LocationPreference.RECENT_MAX]); may include [selected]. */
+    val recent: List<String> = emptyList(),
     val tunnel: TunnelStatus = TunnelStatus.DOWN,
     /** A connect is running (fetching the config, starting the tunnel). */
     val working: Boolean = false,

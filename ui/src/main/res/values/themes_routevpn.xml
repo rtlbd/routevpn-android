@@ -61,6 +61,16 @@
 
     <style name="Theme.RouteVPN.Launch" parent="Base.Theme.RouteVPN.Launch" />
 
+    <!-- Location sheet (LocationSheet): dark surface, drawn behind the navigation bar. -->
+    <style name="ThemeOverlay.RouteVPN.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.RouteVPN.BottomSheet</item>
+        <item name="colorOnSurface">@color/routevpn_text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/routevpn_text_secondary</item>
+        <item name="enableEdgeToEdge">true</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+    </style>
+
     <style name="ThemeOverlay.RouteVPN.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
         <item name="colorSurface">@color/routevpn_surface_raised</item>
         <item name="colorSurfaceContainerHigh">@color/routevpn_surface_raised</item>

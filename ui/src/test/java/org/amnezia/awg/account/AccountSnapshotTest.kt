@@ -52,7 +52,7 @@ class AccountSnapshotTest {
         account.repository.locations()
 
         assertEquals(plan, account.repository.cachedSubscription())
-        assertEquals(listOf(LocationDto("sg", "SG", listOf("Singapore"))), account.repository.cachedLocations())
+        assertEquals(listOf(LocationDto("sg", "SG", listOf("Singapore"), load = "low")), account.repository.cachedLocations())
         assertEquals("u1", account.snapshot.stored?.accountId)
         assertEquals(1_800_000_000_000L, account.snapshot.stored?.subscriptionAtMillis)
     }

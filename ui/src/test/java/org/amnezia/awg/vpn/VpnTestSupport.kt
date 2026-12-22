@@ -194,11 +194,16 @@ class FakeHandshakes(private val tunnel: FakeTunnel, private val wall: () -> Lon
 }
 
 class FakeLocationPreference(var value: String = LocationOption.AUTO_CODE) : LocationPreference {
+    var recentValue: List<String> = emptyList()
+
     override suspend fun get() = value
 
     override suspend fun set(code: String) {
         value = code
+        recentValue = LocationPreference.pushRecent(recentValue, code)
     }
+
+    override suspend fun recent() = recentValue
 }
 
 class Harness(scope: CoroutineScope) {
