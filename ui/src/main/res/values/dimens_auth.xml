@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Login step 1 sizes. Default: a phone on its side, where height is short. -->
+<resources>
+    <dimen name="auth_identify_max_width">420dp</dimen>
+    <dimen name="auth_identify_field_height">56dp</dimen>
+    <dimen name="auth_identify_logo">44dp</dimen>
+    <dimen name="auth_identify_wordmark">22sp</dimen>
+    <dimen name="auth_identify_wordmark_top">6dp</dimen>
+    <dimen name="auth_identify_form_top">14dp</dimen>
+    <dimen name="auth_identify_padding_top">12dp</dimen>
+    <dimen name="auth_identify_padding_bottom">8dp</dimen>
+    <dimen name="auth_identify_divider_top">14dp</dimen>
+    <dimen name="auth_identify_sign_up_top">0dp</dimen>
+</resources>

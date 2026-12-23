@@ -58,6 +58,8 @@ class AuthViewModel : ViewModel() {
 
     fun resendSecondsLeft(): Int = flow.resendSecondsLeft()
 
+    fun openRegister() = flow.openRegister()
+
     fun openForgot() = flow.openForgot()
 
     fun changeEmail() = flow.changeEmail()

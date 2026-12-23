@@ -177,11 +177,18 @@ class AccountRepository(
     suspend fun register(email: String, password: String, name: String): ApiResult<Unit> {
         val address = normalizeEmail(email)
         val result = apiCall(json) { api.register(Credentials(address, password)) }
-        if (result is ApiResult.Success) {
-            pendingName = name.trim().takeIf { it.isNotEmpty() }?.let { address to it }
-            pendingPassword = address to password
-        }
+        if (result is ApiResult.Success) rememberRegistration(address, password, name)
         return result
+    }
+
+    /**
+     * Keeps the name and password (in memory only) that [verifyEmail] applies to [email]. For a
+     * sign-up with an address that is registered but not confirmed: it needs only a new code.
+     */
+    fun rememberRegistration(email: String, password: String, name: String) {
+        val address = normalizeEmail(email)
+        pendingName = name.trim().takeIf { it.isNotEmpty() }?.let { address to it }
+        pendingPassword = address to password
     }
 
     /**

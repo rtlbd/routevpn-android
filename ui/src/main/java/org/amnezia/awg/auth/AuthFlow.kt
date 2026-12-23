@@ -21,6 +21,8 @@ interface AuthBackend {
     suspend fun signIn(email: String, password: String): ApiResult<AccountUser>
     suspend fun signInWithCard(input: String): ApiResult<AccountUser>
     suspend fun register(email: String, password: String, name: String): ApiResult<Unit>
+    /** Keeps the form for [verifyEmail] without a request: the address is registered but not confirmed. */
+    fun rememberRegistration(email: String, password: String, name: String)
     /** Null: the address is confirmed, but the account signs in with its password. */
     suspend fun verifyEmail(email: String, code: String): ApiResult<AccountUser?>
     suspend fun resendOtp(email: String, purpose: OtpPurpose): ApiResult<Unit>
@@ -33,6 +35,8 @@ class RepositoryAuthBackend(private val repository: AccountRepository) : AuthBac
     override suspend fun signIn(email: String, password: String) = repository.signIn(email, password)
     override suspend fun signInWithCard(input: String) = repository.signInWithCard(input)
     override suspend fun register(email: String, password: String, name: String) = repository.register(email, password, name)
+    override fun rememberRegistration(email: String, password: String, name: String) =
+        repository.rememberRegistration(email, password, name)
     override suspend fun verifyEmail(email: String, code: String) = repository.verifyEmail(email, code)
     override suspend fun resendOtp(email: String, purpose: OtpPurpose) = repository.resendOtp(email, purpose)
     override suspend fun forgotPassword(email: String) = repository.forgotPassword(email)
@@ -48,7 +52,7 @@ sealed interface AuthScreen {
     /** Step 2 for an existing, verified email (Password design). */
     data class Password(val email: String) : AuthScreen
 
-    /** No account for this email yet (Register design). */
+    /** Create an account (Register design). [email] has none yet; empty when opened with "Sign up". */
     data class Register(val email: String) : AuthScreen
 
     /** 6-digit code to confirm the email (Otp design). */
@@ -80,6 +84,9 @@ enum class AuthNotice {
     SESSION_EXPIRED,
     ACCOUNT_DELETED,
     CODE_SENT,
+
+    /** "Sign up" with an address that already has an account. */
+    EMAIL_HAS_ACCOUNT,
     PASSWORD_CHANGED,
 
     /** The code confirmed the address; the account signs in with its password. */
@@ -167,6 +174,12 @@ class AuthFlow(
         }
     }
 
+    /** "Sign up" on step 1: the registration form with an empty email. */
+    fun openRegister() {
+        current<AuthScreen.Identify>() ?: return
+        push(AuthScreen.Register(""))
+    }
+
     // Step 2
 
     suspend fun submitPassword(password: String) {
@@ -191,7 +204,7 @@ class AuthFlow(
     // Registration and email code
 
     suspend fun submitRegistration(name: String, email: String, password: String, confirmation: String) {
-        current<AuthScreen.Register>() ?: return
+        val screen = current<AuthScreen.Register>() ?: return
         if (busy()) return
         val errors = listOfNotNull(
             AuthValidator.nameProblem(name)?.let { AuthError(AuthField.NAME, AuthMessage.Invalid(it)) },
@@ -201,6 +214,21 @@ class AuthFlow(
         )
         if (errors.isNotEmpty()) return mutableState.update { it.copy(errors = errors) }
         val normalized = requireNotNull(AuthValidator.email(email)) { "validated above" }
+        // Step 1 already asked about its own address. Any other one is checked first: for an address
+        // with an account the Core answers "accepted" but e-mails no code (see below).
+        if (normalized != screen.email) {
+            val known = request { backend.identify(normalized) } ?: return
+            when {
+                known !is ApiResult.Success -> return failApi(null, known)
+                !known.value.exists -> Unit
+                known.value.emailVerified -> return openPassword(normalized, AuthNotice.EMAIL_HAS_ACCOUNT)
+                else -> {
+                    // The code then sets the password typed here, as after a first registration.
+                    backend.rememberRegistration(normalized, password, name.trim())
+                    return openVerification(normalized, sendCode = true)
+                }
+            }
+        }
         when (val result = request { backend.register(normalized, password, name.trim()) } ?: return) {
             // The Core answers the same for an address that already has an account (it e-mails
             // the owner instead), so the code screen opens either way.
@@ -217,9 +245,7 @@ class AuthFlow(
             is ApiResult.Success -> if (result.value != null) {
                 signedIn()
             } else {
-                reset(AuthScreen.Identify(screen.email), null)
-                push(AuthScreen.Password(screen.email))
-                mutableState.update { it.copy(notice = AuthNotice.EMAIL_CONFIRMED) }
+                openPassword(screen.email, AuthNotice.EMAIL_CONFIRMED)
             }
             else -> failApi(codeField(result), result)
         }
@@ -310,6 +336,13 @@ class AuthFlow(
     }
 
     // Internals
+
+    /** The password step for [email], with step 1 (that email filled in) below it. */
+    private fun openPassword(email: String, notice: AuthNotice) {
+        reset(AuthScreen.Identify(email), null)
+        push(AuthScreen.Password(email))
+        mutableState.update { it.copy(notice = notice) }
+    }
 
     private suspend fun openVerification(email: String, sendCode: Boolean) {
         if (!sendCode) return push(AuthScreen.VerifyEmail(email), codeSentAt = clock())

@@ -31,6 +31,7 @@ object AuthMessages {
     fun forNotice(notice: AuthNotice): Int = when (notice) {
         AuthNotice.SESSION_EXPIRED -> R.string.api_error_session_expired
         AuthNotice.ACCOUNT_DELETED -> R.string.auth_notice_account_deleted
+        AuthNotice.EMAIL_HAS_ACCOUNT -> R.string.auth_notice_email_has_account
         AuthNotice.CODE_SENT -> R.string.auth_notice_code_sent
         AuthNotice.PASSWORD_CHANGED -> R.string.auth_notice_password_changed
         AuthNotice.EMAIL_CONFIRMED -> R.string.auth_notice_email_confirmed

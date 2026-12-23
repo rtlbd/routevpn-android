@@ -65,6 +65,26 @@ class AuthFlowMockBackendTest {
     }
 
     @Test
+    fun signUpButtonRegistersVerifiesAndSignsIn() = runBlocking {
+        flow.openRegister()
+        flow.submitRegistration("Someone", "someone.new@example.com", "password1234", "password1234")
+        assertEquals(AuthScreen.VerifyEmail("someone.new@example.com"), state.screen)
+        flow.submitCode(MockBackendInterceptor.OTP)
+        assertTrue(state.signedIn)
+    }
+
+    @Test
+    fun signUpWithAnUnconfirmedEmailKeepsTheTypedPassword() = runBlocking {
+        flow.openRegister()
+        flow.submitRegistration("Someone", "unverified@example.com", "password1234", "password1234")
+        assertEquals(AuthScreen.VerifyEmail("unverified@example.com"), state.screen)
+        flow.submitCode(MockBackendInterceptor.OTP)
+        assertTrue(state.signedIn)
+        assertEquals("Someone", (account.repository.state.value as SessionState.SignedIn).user.name)
+        assertTrue(account.repository.signIn("unverified@example.com", "password1234") is ApiResult.Success)
+    }
+
+    @Test
     fun twoFactorAccountIsRefused() = runBlocking {
         flow.submitIdentifier("staff@example.com")
         flow.submitPassword(MockBackendInterceptor.TEST_PASSWORD)

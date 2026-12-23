@@ -21,7 +21,7 @@ release, infrastructure or testing work. Status as of the removal of the inherit
 
 ### VPN
 - [x] One-button Connect / Cancel / Disconnect, with clear states (off, connecting, on, expired, no plan).
-- [x] Locations: **AUTO** (best server) or a country/city (Core regions; regions outside the plan are hidden).
+- [x] Locations: **AUTO** (best server) or a country/city (Core regions; regions outside the plan are hidden). Location sheet with round country flags (bundled, no network), countries opening to their cities, search in English and Bengali, the last 3 picks under "Recent" and the server load (#37).
 - [x] Connected time and server shown while connected.
 - [x] AmneziaWG engine (WireGuard with traffic obfuscation), built with Go 1.26.12.
 - [x] The phone's own WireGuard key: the private key is generated and kept on the phone; the server never sends one.
@@ -87,7 +87,9 @@ release, infrastructure or testing work. Status as of the removal of the inherit
 
 ### 🟡 Should have (what makes a VPN feel complete)
 - [ ] **Auto-connect rules** (App): connect on untrusted Wi-Fi, on mobile data, or always on app start; trusted Wi-Fi list.
-- [ ] **Better server list** (App + Backend): ping/latency or load per location, favourites, search, recently used.
+- [ ] **Better server list** (App + Backend): load, search and recently used are done (#37). Still open:
+  - **"Fastest in <country>" row** (App; the Core side is done in routevpn-core#135, deploy pending). In a country with 2+ cities, a first row above the cities: "⚡ Fastest in United States · Best of 2 cities" (bn: "বাংলাদেশে সবচেয়ে দ্রুত · ২ টি শহরের মধ্যে সেরা"). Picking it connects with `POST /vpn/connect` `country_code` instead of `region_code`; the Core picks the nearest, least loaded server among the country's regions. The home card shows the flag, the country and "⚡ Fastest server" (optionally the city the server gave once connected); Recent keeps "United States · Fastest". No row for a one-city country. Shown only when `GET /app/config` reports `features.country_connect` (an older Core answers 422 to the field); otherwise the sheet stays as it is. To build: a country choice in `SelectedLocationStore` and `RouteTunnel`, the local fleet switch over all the country's servers, strings in en/bn, `LocationList` + `VpnController` tests. Open decision: what load the country row shows in Recent (the lowest of its cities, or none). Design mock-up from 2026-12-23 (three screens: English sheet, home card, Bengali sheet).
+  - Ping/latency per location, favourites.
 - [ ] **Traffic statistics** (App): download/upload totals and current speed (the engine reports rx/tx bytes).
 - [ ] **DNS options** (Backend + App): ad, tracker and malware blocking through the server's DNS; custom DNS for advanced users.
 - [ ] **In-app payment and renewal** (App + Backend): bKash/Nagad and/or Google Play Billing, plan comparison, receipts; reminders before the plan expires.

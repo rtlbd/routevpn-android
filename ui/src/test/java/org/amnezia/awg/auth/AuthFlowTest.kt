@@ -49,6 +49,10 @@ private class FakeAuthBackend : AuthBackend {
     override suspend fun signIn(email: String, password: String) = answer("signIn $email", signIn)
     override suspend fun signInWithCard(input: String) = answer("card", card)
     override suspend fun register(email: String, password: String, name: String) = answer("register $email $name", register)
+    override fun rememberRegistration(email: String, password: String, name: String) {
+        calls += "remember $email $name"
+    }
+
     override suspend fun verifyEmail(email: String, code: String) = answer("verify $email $code", verify)
     override suspend fun resendOtp(email: String, purpose: OtpPurpose) = answer("resend $email $purpose", resend)
     override suspend fun forgotPassword(email: String) = answer("forgot $email", forgot)
@@ -159,7 +163,7 @@ class AuthFlowTest {
         assertTrue((error?.message as AuthMessage.Api).result is ApiResult.NetworkError)
         assertTrue(state.screen is AuthScreen.Identify)
         assertFalse(state.busy)
-        // Retry: pressing Next again sends the request again.
+        // Retry: pressing Log in again sends the request again.
         backend.identify = ApiResult.Success(IdentifyResponse(exists = true, emailVerified = true))
         flow.submitIdentifier("rahim@example.com")
         assertEquals(AuthScreen.Password("rahim@example.com"), state.screen)
@@ -334,6 +338,71 @@ class AuthFlowTest {
         flow.submitRegistration("Rahim", "new@example.com", "password1234", "password1234")
         assertEquals(ErrorCodes.RATE_LIMITED, state.generalError.code())
         assertTrue(state.screen is AuthScreen.Register)
+    }
+
+    @Test
+    fun signUpOpensAnEmptyForm() = runBlocking {
+        flow.openRegister()
+        assertEquals(AuthScreen.Register(""), state.screen)
+        assertTrue(backend.calls.isEmpty())
+        flow.openRegister()
+        assertTrue("back returns to step 1", flow.back())
+        assertTrue(state.screen is AuthScreen.Identify)
+        assertFalse("a second tap adds no second form", flow.back())
+    }
+
+    @Test
+    fun signUpWithANewEmailRegisters() = runBlocking {
+        backend.identify = ApiResult.Success(IdentifyResponse(exists = false, emailVerified = false))
+        flow.openRegister()
+        flow.submitRegistration("Rahim", "New@example.com", "password1234", "password1234")
+        assertEquals(listOf("identify new@example.com", "register new@example.com Rahim"), backend.calls)
+        assertEquals(AuthScreen.VerifyEmail("new@example.com"), state.screen)
+    }
+
+    @Test
+    fun signUpWithAnExistingEmailAsksForItsPassword() = runBlocking {
+        flow.openRegister()
+        flow.submitRegistration("Rahim", "rahim@example.com", "password1234", "password1234")
+        assertEquals("no code would come", listOf("identify rahim@example.com"), backend.calls)
+        assertEquals(AuthScreen.Password("rahim@example.com"), state.screen)
+        assertEquals(AuthNotice.EMAIL_HAS_ACCOUNT, state.notice)
+        assertTrue(flow.back())
+        assertEquals(AuthScreen.Identify("rahim@example.com"), state.screen)
+    }
+
+    @Test
+    fun signUpWithAnUnconfirmedEmailSendsACode() = runBlocking {
+        backend.identify = ApiResult.Success(IdentifyResponse(exists = true, emailVerified = false))
+        flow.openRegister()
+        flow.submitRegistration(" Rahim ", "unverified@example.com", "password1234", "password1234")
+        assertEquals(
+            listOf("identify unverified@example.com", "remember unverified@example.com Rahim", "resend unverified@example.com VERIFY_EMAIL"),
+            backend.calls,
+        )
+        assertEquals(AuthScreen.VerifyEmail("unverified@example.com"), state.screen)
+        assertEquals(60, flow.resendSecondsLeft())
+    }
+
+    @Test
+    fun signUpThatCannotCheckTheEmailStaysOnTheForm() = runBlocking {
+        backend.identify = ApiResult.NetworkError(IOException("offline"))
+        flow.openRegister()
+        flow.submitRegistration("Rahim", "new@example.com", "password1234", "password1234")
+        assertEquals(listOf("identify new@example.com"), backend.calls)
+        assertTrue((state.generalError?.message as AuthMessage.Api).result is ApiResult.NetworkError)
+        assertTrue(state.screen is AuthScreen.Register)
+        assertFalse(state.busy)
+    }
+
+    @Test
+    fun emailChangedOnTheFormIsCheckedToo() = runBlocking {
+        backend.identify = ApiResult.Success(IdentifyResponse(exists = false, emailVerified = false))
+        flow.submitIdentifier("new@example.com")
+        backend.calls.clear()
+        backend.identify = ApiResult.Success(IdentifyResponse(exists = true, emailVerified = true))
+        flow.submitRegistration("Rahim", "rahim@example.com", "password1234", "password1234")
+        assertEquals(AuthScreen.Password("rahim@example.com"), state.screen)
     }
 
     @Test

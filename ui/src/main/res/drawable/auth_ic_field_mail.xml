@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Envelope in the login field (tinted by the field). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp"
+    android:height="22dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M5,5L19,5A2,2 0,0 1,21 7L21,17A2,2 0,0 1,19 19L5,19A2,2 0,0 1,3 17L3,7A2,2 0,0 1,5 5Z"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/routevpn_text_secondary"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M3.5,7.5L12,13L20.5,7.5"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/routevpn_text_secondary"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
