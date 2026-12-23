@@ -286,7 +286,7 @@ class AccountRepository(
     suspend fun locations(): ApiResult<List<LocationDto>> = whenSignedIn {
         apiCall(json) { api.servers().data }.map { servers ->
             servers.filter { it.allowed }.map {
-                LocationDto(it.regionCode.lowercase(Locale.ROOT), it.countryCode.uppercase(Locale.ROOT), it.cities)
+                LocationDto(it.regionCode.lowercase(Locale.ROOT), it.countryCode.uppercase(Locale.ROOT), it.cities, it.load)
             }
         }.also { result ->
             if (result is ApiResult.Success) remember { it.copy(locations = result.value) }

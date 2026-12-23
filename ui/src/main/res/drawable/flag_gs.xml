@@ -1,0 +1,39 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:fillColor="#FF0052B4"
+        android:pathData="M256 0h256v512H0V256Z"/>
+    <path
+        android:fillColor="#FFEEEEEE"
+        android:pathData="M0 0v32l32 32L0 96v160h32l32-32 32 32h32v-83l83 83h45l-8-16 8-15v-14l-83-83h83V96l-32-32 32-32V0H96L64 32 32 0Z"/>
+    <path
+        android:fillColor="#FFD80027"
+        android:pathData="M32 0v32H0v64h32v160h64V96h160V32H96V0Zm96 128l128 128v-31l-97-97z"/>
+    <path
+        android:fillColor="#FF6DA544"
+        android:pathData="M336 272c0-8.84 7.16-16 16-16h32c8.84 0 16 7.16 16 16v0c0 8.84-7.16 16-16 16h-32c-8.84 0-16-7.16-16-16z"/>
+    <path
+        android:fillColor="#FFFF9811"
+        android:pathData="M336 96a32 32 0 1 0 64 0 32 32 0 1 0-64 0z"/>
+    <path
+        android:fillColor="#FFACABB1"
+        android:pathData="M320 144a48 48 0 1 0 96 0 48 48 0 1 0-96 0z"/>
+    <path
+        android:fillColor="#FF338AF3"
+        android:pathData="M320 144v77c0 36 48 48 48 48s48-12 48-48v-77z"/>
+    <path
+        android:fillColor="#FF333333"
+        android:pathData="M288 144c0-8.84 7.16-16 16-16h0c8.84 0 16 7.16 16 16v96c0 8.84-7.16 16-16 16h0c-8.84 0-16-7.16-16-16z"/>
+    <path
+        android:fillColor="#FF333333"
+        android:pathData="M416 144c0-8.84 7.16-16 16-16h0c8.84 0 16 7.16 16 16v96c0 8.84-7.16 16-16 16h0c-8.84 0-16-7.16-16-16z"/>
+    <path
+        android:fillColor="#FF6DA544"
+        android:pathData="M320 144l48 112 48-112z"/>
+    <path
+        android:fillColor="#FFFFDA44"
+        android:pathData="M288 288v32h32v8h96v-8h32v-32h-32v8h-96v-8z"/>
+</vector>

@@ -36,15 +36,15 @@ import org.amnezia.awg.ui.UpdatePrompt
 import org.amnezia.awg.util.ErrorMessages
 
 /**
- * VPN home (Vpn / Connecting / Connected / Expired / Countries designs): the round connect
- * button, status, plan, and the server location dropdown. Logic lives in [VpnController]
+ * VPN home (Vpn / Connecting / Connected / Expired designs): the round connect button, status,
+ * plan, and the server location field, which opens the location sheet ([LocationSheet]). Logic lives in [VpnController]
  * (through [VpnViewModel]); this class draws [VpnUiState], asks for VPN consent the way
  * `TunnelToggleActivity` does, and carries out [VpnEffect]s.
  */
 class VpnActivity : RouteVpnActivity() {
     private lateinit var binding: ActivityVpnBinding
     private val viewModel: VpnViewModel by viewModels()
-    private lateinit var locationPopup: LocationPopup
+    private lateinit var locationSheet: LocationSheet
     private var lastStyle: ButtonStyle? = null
 
     /** `/app/config` asked for an update; kept across recreation so the prompt comes back. */
@@ -71,9 +71,8 @@ class VpnActivity : RouteVpnActivity() {
         updateRequired = savedInstanceState?.getBoolean(STATE_UPDATE_REQUIRED) ?: false
         updateUrl = savedInstanceState?.getString(STATE_UPDATE_URL)
 
-        locationPopup = LocationPopup(
+        locationSheet = LocationSheet(
             context = this,
-            anchor = binding.vpnLocation,
             onPick = { viewModel.selectLocation(it.code) },
             onShownChanged = ::showLocationOpen,
         )
@@ -81,7 +80,7 @@ class VpnActivity : RouteVpnActivity() {
         binding.vpnConnect.setOnClickListener { onConnectButton() }
         binding.vpnLocation.setOnClickListener {
             val state = viewModel.state.value
-            locationPopup.show(state.locations, state.selected)
+            locationSheet.show(state.locations, state.selected, state.recent)
         }
         binding.vpnLoadRetry.setOnClickListener { viewModel.retryLoad() }
         binding.vpnRenew.setOnClickListener { openRenew(viewModel.state.value.renewUrl) }
@@ -109,7 +108,7 @@ class VpnActivity : RouteVpnActivity() {
     }
 
     override fun onDestroy() {
-        if (::locationPopup.isInitialized) locationPopup.dismiss()
+        if (::locationSheet.isInitialized) locationSheet.dismiss()
         updateDialog?.dismiss()
         super.onDestroy()
     }
@@ -156,7 +155,7 @@ class VpnActivity : RouteVpnActivity() {
         renderButton(state)
         renderTiles(state)
         renderLocation(state)
-        locationPopup.update(state.locations, state.selected)
+        locationSheet.update(state.locations, state.selected, state.recent)
     }
 
     private fun renderSubscription(state: VpnUiState) {
@@ -283,9 +282,7 @@ class VpnActivity : RouteVpnActivity() {
     private fun renderLocation(state: VpnUiState) {
         val option = state.selectedOption
         val name = VpnTexts.locationName(this, option)
-        binding.vpnLocationAutoIcon.isVisible = option.isAuto
-        binding.vpnLocationCode.isVisible = !option.isAuto
-        binding.vpnLocationCode.text = option.badge
+        LocationBadge.bind(binding.vpnLocationBadge, binding.vpnLocationAutoIcon, binding.vpnLocationCode, binding.vpnLocationFlag, option)
         binding.vpnLocationName.text = name
         val detail = VpnTexts.locationDetail(this, option)
         binding.vpnLocationDetail.text = detail

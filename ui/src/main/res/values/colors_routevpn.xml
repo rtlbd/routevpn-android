@@ -11,6 +11,8 @@
     <color name="routevpn_field_border">#34475C</color>
     <color name="routevpn_chip">#233A57</color>
     <color name="routevpn_on_chip">#CFE0FB</color>
+    <!-- Ring around round country flags (white at 14 %). -->
+    <color name="routevpn_flag_ring">#24FFFFFF</color>
 
     <!-- Text -->
     <color name="routevpn_text_primary">#E9EAF0</color>

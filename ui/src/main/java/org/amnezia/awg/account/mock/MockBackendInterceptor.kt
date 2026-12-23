@@ -101,7 +101,7 @@ class MockBackendInterceptor(
         val redeemed = mutableSetOf<String>()
     }
 
-    private data class Region(val code: String, val country: String, val city: String, val allowed: Boolean = true)
+    private data class Region(val code: String, val country: String, val city: String, val allowed: Boolean = true, val load: String = "low")
 
     private val users = mutableMapOf<String, MockUser>()
     private val cardOwners = mutableMapOf<String, MockUser>()
@@ -224,7 +224,7 @@ class MockBackendInterceptor(
         "GET vpn/servers" -> withCaller(request) {
             ok(request, REGIONS.joinToString(",", "[", "]") { region ->
                 """{"region_code":"${region.code}","country_code":"${region.country}","cities":["${region.city}"],""" +
-                    """"load":"low","allowed":${region.allowed}}"""
+                    """"load":"${region.load}","allowed":${region.allowed}}"""
             })
         }
         "POST vpn/connect" -> withCaller(request) { user -> connect(request, user, body) }
@@ -551,11 +551,11 @@ class MockBackendInterceptor(
         private const val STATUS_PROVISIONING = "provisioning"
         private val REGIONS = listOf(
             Region("sg", "SG", "Singapore"),
-            Region("in", "IN", "Mumbai"),
+            Region("in", "IN", "Mumbai", load = "medium"),
             Region("de", "DE", "Frankfurt"),
             Region("nl", "NL", "Amsterdam", allowed = false),
-            Region("us", "US", "New York"),
-            Region("us-west", "US", "Los Angeles"),
+            Region("us", "US", "New York", load = "high"),
+            Region("us-west", "US", "Los Angeles", load = "medium"),
         )
         private class NetworkServer(val region: String, val endpoint: String, val obfuscation: List<Pair<String, String>>)
 

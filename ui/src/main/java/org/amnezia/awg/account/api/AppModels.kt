@@ -21,12 +21,14 @@ data class SubscriptionDto(
 
 /**
  * A server region the account may use. [code] is the Core's region code (`sg`, `us-east`), sent
- * back with `POST /vpn/connect`; [countryCode] is ISO 3166 alpha-2, upper case.
+ * back with `POST /vpn/connect`; [countryCode] is ISO 3166 alpha-2, upper case. [load] is the
+ * Core's `low`, `medium` or `high` (null when not given).
  */
 data class LocationDto(
     val code: String,
     val countryCode: String,
     val cities: List<String> = emptyList(),
+    val load: String? = null,
 )
 
 /** The server of a connection. */

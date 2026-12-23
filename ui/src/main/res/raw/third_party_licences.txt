@@ -163,6 +163,10 @@ MIT LICENSE
 Full text: B
 --------------------------------
 
+circle-flags, the country flags of the location list (converted to Android vector drawables)
+https://github.com/HatScripts/circle-flags
+Copyright (c) 2026 HatScripts
+
 amneziawg-go, the tunnel engine (based on wireguard-go)
 https://github.com/amnezia-vpn/amneziawg-go
   github.com/amnezia-vpn/amneziawg-go/v3

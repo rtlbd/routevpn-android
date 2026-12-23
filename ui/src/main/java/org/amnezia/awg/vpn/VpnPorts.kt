@@ -5,6 +5,7 @@ package org.amnezia.awg.vpn
 
 import kotlinx.coroutines.flow.StateFlow
 import org.amnezia.awg.account.AccountRepository
+import org.amnezia.awg.account.RegionCode
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.AppConfigDto
 import org.amnezia.awg.account.api.LocationDto
@@ -13,6 +14,7 @@ import org.amnezia.awg.account.api.SubscriptionDto
 import org.amnezia.awg.account.api.VpnConfigDto
 import org.amnezia.awg.account.network.NetworkProfile
 import org.amnezia.awg.account.network.ProfileRefreshResult
+import org.amnezia.awg.account.store.SelectedLocationStore
 import org.amnezia.awg.account.session.SessionState
 import org.amnezia.awg.config.Config
 import org.amnezia.awg.crypto.Key
@@ -115,7 +117,19 @@ fun interface SplitTunnelSource {
 interface LocationPreference {
     suspend fun get(): String
 
+    /** Stores [code]; a region also goes to the front of [recent]. */
     suspend fun set(code: String)
+
+    /** Regions picked before, newest first, at most [RECENT_MAX]. */
+    suspend fun recent(): List<String> = emptyList()
+
+    companion object {
+        const val RECENT_MAX = SelectedLocationStore.RECENT_MAX
+
+        /** [recent] after picking [code]: AUTO leaves it as it is (same rule as the store). */
+        fun pushRecent(recent: List<String>, code: String): List<String> =
+            if (code == RegionCode.AUTO) recent else SelectedLocationStore.pushRecent(recent, code)
+    }
 }
 
 /** What the VPN screen shows about the RouteVPN tunnel. */

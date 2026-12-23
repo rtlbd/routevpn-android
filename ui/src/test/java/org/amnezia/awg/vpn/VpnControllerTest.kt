@@ -165,6 +165,20 @@ class VpnControllerTest {
     }
 
     @Test
+    fun pickedRegionsBecomeRecentAndAutoLeavesThemAlone() = vpnTest {
+        preference.recentValue = listOf("sg")
+        start()
+        settle()
+        assertEquals(listOf("sg"), state.recent)
+        controller.selectLocation("DE")
+        assertEquals(listOf("de", "sg"), state.recent)
+        controller.selectLocation("auto")
+        settle()
+        assertEquals(listOf("de", "sg"), state.recent)
+        assertEquals(listOf("de", "sg"), preference.recentValue)
+    }
+
+    @Test
     fun cancelWhileFetchingStopsAndNeverStartsTheTunnel() = vpnTest {
         val answer = CompletableDeferred<ApiResult<VpnConfigDto>>()
         account.vpnConfig = { answer.await() }

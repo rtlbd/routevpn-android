@@ -41,7 +41,7 @@ class AccountSnapshotStoreTest {
         accountId = "u1",
         subscription = SubscriptionDto(true, "Monthly", "2027-01-11T00:00:00Z", 3, 1),
         subscriptionAtMillis = 1_800_000_000_000L,
-        locations = listOf(LocationDto("sg", "SG", listOf("Singapore")), LocationDto("us-east", "US")),
+        locations = listOf(LocationDto("sg", "SG", listOf("Singapore"), load = "medium"), LocationDto("us-east", "US")),
         lastServer = ServerDto("sg", "SG", "Singapore"),
     )
 
