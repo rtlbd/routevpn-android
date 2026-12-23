@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.3.4]
+
 ### Added
 - While connected, the VPN screen shows the download and upload speed and how much data this
   connection has used.
