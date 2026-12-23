@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Price tag on the login banner (an offer). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="52dp"
+    android:height="52dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M4,4L12,4L20,12L12,20L4,12Z"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/routevpn_on_banner"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="@color/routevpn_on_banner"
+        android:pathData="M8.5,7.3A1.2,1.2 0,1 1,8.5 9.7A1.2,1.2 0,1 1,8.5 7.3Z" />
+</vector>

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Login step 1: logo, one field for an email or a card number, Log in and Sign up together in
-     the middle, the version at the bottom. The same column at every size (dimens_auth.xml). -->
+     the middle, the version at the bottom. A notice at the top and a banner above the version when
+     the Core has them (LoginNotices). The same column at every size (dimens_auth.xml). -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -8,189 +9,184 @@
     android:layout_height="match_parent"
     android:fillViewport="true">
 
-    <LinearLayout
+    <org.amnezia.awg.auth.LoginColumn
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
         android:paddingStart="@dimen/routevpn_screen_padding"
-        android:paddingTop="@dimen/auth_identify_padding_top"
+        android:paddingTop="12dp"
         android:paddingEnd="@dimen/routevpn_screen_padding"
         android:paddingBottom="@dimen/auth_identify_padding_bottom">
 
-        <Space
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
-        <ImageView
-            android:layout_width="@dimen/auth_identify_logo"
-            android:layout_height="@dimen/auth_identify_logo"
-            android:layout_gravity="center_horizontal"
-            android:importantForAccessibility="no"
-            android:src="@drawable/ic_icon" />
+        <include
+            android:id="@+id/login_top"
+            layout="@layout/auth_login_notice" />
 
         <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="@dimen/auth_identify_wordmark_top"
-            android:contentDescription="@string/app_name"
-            android:focusable="true"
-            android:orientation="horizontal">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:importantForAccessibility="no"
-                android:text="@string/auth_wordmark_route"
-                android:textAppearance="@style/TextAppearance.RouteVPN.Wordmark"
-                android:textSize="@dimen/auth_identify_wordmark"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:importantForAccessibility="no"
-                android:text="@string/auth_wordmark_vpn"
-                android:textAppearance="@style/TextAppearance.RouteVPN.Wordmark"
-                android:textColor="@color/routevpn_accent"
-                android:textSize="@dimen/auth_identify_wordmark"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Only here to cap the form's width on wide screens. -->
-        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/auth_identify_form_top">
+            android:orientation="vertical">
+
+            <ImageView
+                android:layout_width="@dimen/auth_identify_logo"
+                android:layout_height="@dimen/auth_identify_logo"
+                android:layout_gravity="center_horizontal"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_icon" />
 
             <LinearLayout
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintWidth_max="@dimen/auth_identify_max_width">
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="@dimen/auth_identify_wordmark_top"
+                android:contentDescription="@string/app_name"
+                android:focusable="true"
+                android:orientation="horizontal">
 
                 <TextView
-                    android:id="@+id/identify_notice"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="@dimen/routevpn_gap"
-                    android:accessibilityLiveRegion="polite"
-                    android:gravity="center"
-                    android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
-                    android:visibility="gone"
-                    tools:text="@string/api_error_session_expired"
-                    tools:visibility="visible" />
-
-                <FrameLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content">
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/identify_field"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        app:hintEnabled="false"
-                        app:startIconDrawable="@drawable/auth_ic_field_mail">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/identify_input"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:autofillHints="username"
-                            android:hint="@string/auth_identifier_hint"
-                            android:imeOptions="actionGo"
-                            android:inputType="textEmailAddress"
-                            android:maxLength="254"
-                            android:maxLines="1"
-                            android:minHeight="@dimen/auth_identify_field_height"
-                            tools:targetApi="o" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <TextView
-                        android:id="@+id/identify_card_label"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="7dp"
-                        android:elevation="1dp"
-                        android:importantForAccessibility="no"
-                        android:text="@string/auth_card_number_label"
-                        android:textAppearance="@style/TextAppearance.RouteVPN.Caption"
-                        android:textColor="@color/routevpn_link"
-                        android:visibility="gone" />
-                </FrameLayout>
-
-                <FrameLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/identify_log_in"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/auth_log_in" />
-
-                    <com.google.android.material.progressindicator.CircularProgressIndicator
-                        android:id="@+id/identify_progress"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center"
-                        android:elevation="8dp"
-                        android:indeterminate="true"
-                        android:visibility="gone"
-                        app:indicatorColor="@color/routevpn_on_primary"
-                        app:indicatorSize="24dp" />
-                </FrameLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginTop="@dimen/auth_identify_divider_top"
-                    android:background="@color/routevpn_surface_border" />
-
-                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="center_horizontal"
-                    android:layout_marginTop="@dimen/auth_identify_sign_up_top"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:importantForAccessibility="no"
+                    android:text="@string/auth_wordmark_route"
+                    android:textAppearance="@style/TextAppearance.RouteVPN.Wordmark"
+                    android:textSize="@dimen/auth_identify_wordmark"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:importantForAccessibility="no"
+                    android:text="@string/auth_wordmark_vpn"
+                    android:textAppearance="@style/TextAppearance.RouteVPN.Wordmark"
+                    android:textColor="@color/routevpn_accent"
+                    android:textSize="@dimen/auth_identify_wordmark"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Only here to cap the form's width on wide screens. -->
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/auth_identify_form_top">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:layout_constraintWidth_max="@dimen/auth_identify_max_width">
 
                     <TextView
-                        android:layout_width="wrap_content"
+                        android:id="@+id/identify_notice"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="@string/auth_new_here"
+                        android:layout_marginBottom="@dimen/routevpn_gap"
+                        android:accessibilityLiveRegion="polite"
+                        android:gravity="center"
                         android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
-                        android:textSize="14sp" />
+                        android:visibility="gone"
+                        tools:text="@string/api_error_session_expired"
+                        tools:visibility="visible" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/identify_sign_up"
-                        style="@style/Widget.RouteVPN.Button.Text"
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/identify_field"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            app:hintEnabled="false"
+                            app:startIconDrawable="@drawable/auth_ic_field_mail">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/identify_input"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:autofillHints="username"
+                                android:hint="@string/auth_identifier_hint"
+                                android:imeOptions="actionGo"
+                                android:inputType="textEmailAddress"
+                                android:maxLength="254"
+                                android:maxLines="1"
+                                android:minHeight="@dimen/auth_identify_field_height"
+                                tools:targetApi="o" />
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <TextView
+                            android:id="@+id/identify_card_label"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="7dp"
+                            android:elevation="1dp"
+                            android:importantForAccessibility="no"
+                            android:text="@string/auth_card_number_label"
+                            android:textAppearance="@style/TextAppearance.RouteVPN.Caption"
+                            android:textColor="@color/routevpn_link"
+                            android:visibility="gone" />
+                    </FrameLayout>
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/identify_log_in"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/auth_log_in" />
+
+                        <com.google.android.material.progressindicator.CircularProgressIndicator
+                            android:id="@+id/identify_progress"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center"
+                            android:elevation="8dp"
+                            android:indeterminate="true"
+                            android:visibility="gone"
+                            app:indicatorColor="@color/routevpn_on_primary"
+                            app:indicatorSize="24dp" />
+                    </FrameLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="@dimen/auth_identify_divider_top"
+                        android:background="@color/routevpn_surface_border" />
+
+                    <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:minWidth="48dp"
-                        android:paddingStart="6dp"
-                        android:paddingEnd="6dp"
-                        android:text="@string/auth_sign_up" />
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginTop="@dimen/auth_identify_sign_up_top"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/auth_new_here"
+                            android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+                            android:textSize="14sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/identify_sign_up"
+                            style="@style/Widget.RouteVPN.Button.Text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minWidth="48dp"
+                            android:paddingStart="6dp"
+                            android:paddingEnd="6dp"
+                            android:text="@string/auth_sign_up" />
+                    </LinearLayout>
                 </LinearLayout>
-            </LinearLayout>
-        </androidx.constraintlayout.widget.ConstraintLayout>
+            </androidx.constraintlayout.widget.ConstraintLayout>
+        </LinearLayout>
 
-        <Space
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1.2" />
-
-        <TextView
-            android:id="@+id/identify_version"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:textAppearance="@style/TextAppearance.RouteVPN.Version"
-            tools:text="Version 1.1.0" />
-    </LinearLayout>
+        <include
+            android:id="@+id/login_bottom"
+            layout="@layout/auth_login_footer" />
+    </org.amnezia.awg.auth.LoginColumn>
 </ScrollView>

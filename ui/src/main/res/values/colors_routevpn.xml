@@ -56,6 +56,13 @@
     <color name="routevpn_switch_off">#8A97A8</color>
     <color name="routevpn_disabled">#3A4A5C</color>
 
+    <!-- Login screen: the notice at the top, the banner above the version. -->
+    <color name="routevpn_notice_surface">#3D3219</color>
+    <color name="routevpn_notice_text">#FFDC94</color>
+    <color name="routevpn_banner_offer">#24503F</color>
+    <color name="routevpn_banner_news">#22395F</color>
+    <color name="routevpn_on_banner">#F2F6F9</color>
+
     <!-- Connect button halo behind the ring (state colours at low alpha) -->
     <color name="routevpn_halo_off">#1F3B82F0</color>
     <color name="routevpn_halo_connecting">#1FF5B54A</color>

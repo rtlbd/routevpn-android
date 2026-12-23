@@ -243,8 +243,9 @@ data class CardRedemptionDto(val subscription: CoreSubscriptionDto? = null)
 /**
  * `GET /app/config?platform=android`. Version codes are Android `versionCode`s; 0 means not set.
  *
- * [links] and [about] are the app's public links and "about" texts (`org.amnezia.awg.appinfo`).
- * They stay raw JSON here and are checked field by field by `AppInfoParser`, so a malformed block
+ * [links], [about] and [login] are the app's public links, "about" texts and the login screen's
+ * notice and banner (`org.amnezia.awg.appinfo`).
+ * They stay raw JSON here and are checked field by field by `AppInfoParser` and `LoginInfoParser`, so a malformed block
  * can never make the whole response fail (which would also skip the forced-update check). Null
  * means the Core did not send the block (a Core older than these keys).
  *
@@ -258,6 +259,7 @@ data class AppConfigDto(
     @SerialName("update_url") val updateUrl: String? = null,
     val links: JsonElement? = null,
     val about: JsonElement? = null,
+    val login: JsonElement? = null,
     val features: JsonElement? = null,
 ) {
     // Links and texts are public, but full responses are never logged (secure-config-storage).

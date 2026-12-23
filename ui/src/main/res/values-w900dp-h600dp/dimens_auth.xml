@@ -5,8 +5,9 @@
     <dimen name="auth_identify_wordmark">34sp</dimen>
     <dimen name="auth_identify_wordmark_top">16dp</dimen>
     <dimen name="auth_identify_form_top">36dp</dimen>
-    <dimen name="auth_identify_padding_top">32dp</dimen>
     <dimen name="auth_identify_padding_bottom">28dp</dimen>
     <dimen name="auth_identify_divider_top">28dp</dimen>
     <dimen name="auth_identify_sign_up_top">6dp</dimen>
+    <dimen name="auth_banner_height">112dp</dimen>
+    <dimen name="auth_banner_icon">52dp</dimen>
 </resources>

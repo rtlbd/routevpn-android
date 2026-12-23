@@ -326,7 +326,10 @@ update_url, links, about, features?}`:
 ```json
 {"data": {"platform": "android", "min_version_code": 10, "latest_version_code": 12, "update_url": "https://…",
   "links": {"renew": "https://…", "support": "https://…", "faq": null, "privacy": "https://…", "terms": "https://…", "website": "https://…"},
-  "about": {"tagline": {"en": "…", "bn": "…"}, "company": "Route Technologies"}}}
+  "about": {"tagline": {"en": "…", "bn": "…"}, "company": "Route Technologies"},
+  "login": {"notice": {"text": {"en": "…", "bn": "…"}, "url": null, "ends_at": "2026-12-24T21:00:00Z"},
+            "banner": {"style": "offer", "icon": "moon", "country_code": null, "title": {"en": "…", "bn": "…"},
+                       "text": {"en": "…", "bn": null}, "url": "https://…", "ends_at": null}}}}
 ```
 
 - **Public.** `SessionManager` never adds the access token to it, never refreshes for it and never
@@ -354,8 +357,17 @@ update_url, links, about, features?}`:
   becomes null without affecting the others, and texts are refused, never truncated. `links`
   and `about` are read as raw JSON, so a malformed block cannot fail the response (and skip a
   forced update); a block that is not an object counts as not sent. The Core sends `"links":
-  null` and `"about": null` when it cannot read its record ("not available now"): the app then
+  null`, `"about": null` and `"login": null` when it cannot read its record ("not available now"): the app then
   keeps its stored copy, while a null member inside a block ("not set") hides that entry.
+- **Login screen** (`login`; the Core's ADR-0050). `notice` is a line at the top, `banner` a card
+  above the version, each null for none. `appinfo/LoginInfoParser` checks them with the Core's rules
+  (texts at most 60 code points, the title 30; links as above). The app draws the banner itself:
+  `style` `offer` is green, `news` blue; `icon` is `tag`, `moon`, `flag` (of `country_code`) or
+  null. No picture is downloaded. An unknown style shows as `news` and an unknown icon as none; a
+  notice or banner whose `ends_at` cannot be read is not shown. `LoginInfo.at` hides what has ended
+  by the phone's clock, for the stored copy. The other language is shown when the app's own is not
+  set. `auth/LoginNotices` hides both on a sideways phone and while the keyboard is open, and
+  `auth/LoginColumn` keeps the form in its place when they appear.
 - **Features.** `features.local_switching` (optional; `true` only when the Core runs
   `VPN_FLEET_MODE=all`) is read like the links (`appinfo/AppFeatures`): a missing or malformed
   block, a missing key or anything but a JSON `true` means false, and never fails the response.

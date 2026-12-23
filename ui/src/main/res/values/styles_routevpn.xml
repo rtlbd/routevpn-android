@@ -284,6 +284,15 @@
         <item name="strokeWidth">1dp</item>
     </style>
 
+    <!-- Notice and banner of the login screen: flat, in one colour (set per use). -->
+    <style name="Widget.RouteVPN.LoginNotice" parent="Widget.Material3.CardView.Filled">
+        <item name="cardCornerRadius">12dp</item>
+        <item name="cardElevation">0dp</item>
+        <!-- Else taken from the theme's Widget.RouteVPN.Card. -->
+        <item name="contentPadding">0dp</item>
+        <item name="strokeWidth">0dp</item>
+    </style>
+
     <style name="ShapeAppearance.RouteVPN.Circle" parent="">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">50%</item>

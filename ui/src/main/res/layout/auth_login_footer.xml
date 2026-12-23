@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bottom of the login screen: a banner for an offer or news (LoginNotices), then the version. -->
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/login_banner"
+        style="@style/Widget.RouteVPN.LoginNotice"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:visibility="gone"
+        app:cardBackgroundColor="@color/routevpn_banner_offer"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintWidth_max="@dimen/auth_identify_max_width"
+        tools:visibility="visible">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="@dimen/auth_banner_height"
+            android:orientation="horizontal"
+            android:paddingStart="20dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="10dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/login_banner_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="@style/TextAppearance.RouteVPN.Title"
+                    android:textColor="@color/routevpn_on_banner"
+                    android:textStyle="bold"
+                    tools:text="Eid offer" />
+
+                <TextView
+                    android:id="@+id/login_banner_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:alpha="0.85"
+                    android:textAppearance="@style/TextAppearance.RouteVPN.Body"
+                    android:textColor="@color/routevpn_on_banner"
+                    android:textSize="14sp"
+                    tools:text="20% off all plans" />
+            </LinearLayout>
+
+            <!-- Decoration only: the title says what it is about. -->
+            <ImageView
+                android:id="@+id/login_banner_icon"
+                android:layout_width="@dimen/auth_banner_icon"
+                android:layout_height="@dimen/auth_banner_icon"
+                android:layout_marginStart="16dp"
+                android:importantForAccessibility="no"
+                tools:src="@drawable/auth_ic_moon" />
+
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/login_banner_flag"
+                style="@style/Widget.RouteVPN.Flag"
+                android:layout_width="@dimen/auth_banner_icon"
+                android:layout_height="@dimen/auth_banner_icon"
+                android:layout_marginStart="16dp"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <TextView
+        android:id="@+id/identify_version"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:paddingTop="12dp"
+        android:textAppearance="@style/TextAppearance.RouteVPN.Version"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/login_banner"
+        tools:text="Version 1.1.0" />
+</androidx.constraintlayout.widget.ConstraintLayout>

@@ -31,6 +31,8 @@ import kotlinx.serialization.json.put
  * A value that breaks a rule becomes null (it is refused, never truncated) and the other fields
  * are kept. Plain Kotlin, JVM-tested.
  *
+ * The `login` block has its own parser ([LoginInfoParser]).
+ *
  * Block shapes: `links` is an object with the [AppLink.key]s; `about` is
  * `{"tagline": {"en", "bn"}, "company"}`. A block that is missing, JSON null or not an object
  * counts as not sent (see [isBlock]); a key missing inside a block, or a value that is not a
@@ -47,14 +49,15 @@ object AppInfoParser {
     /** True if [block] is a block the Core sent (a JSON object). */
     fun isBlock(block: JsonElement?): Boolean = block is JsonObject
 
-    /** [AppInfo] from the two blocks; a block that was not sent leaves its fields null. */
-    fun parse(links: JsonElement?, about: JsonElement?): AppInfo = merge(AppInfo.EMPTY, links, about)
+    /** [AppInfo] from the blocks; a block that was not sent leaves its fields null. */
+    fun parse(links: JsonElement?, about: JsonElement?, login: JsonElement? = null): AppInfo =
+        merge(AppInfo.EMPTY, links, about, login)
 
     /**
      * [stored] with each block that was sent replacing its fields (a field null or invalid in the
      * response becomes null); a block that was not sent (older Core) keeps the stored fields.
      */
-    fun merge(stored: AppInfo, links: JsonElement?, about: JsonElement?): AppInfo {
+    fun merge(stored: AppInfo, links: JsonElement?, about: JsonElement?, login: JsonElement? = null): AppInfo {
         var result = stored
         if (links is JsonObject) {
             result = result.copy(
@@ -74,6 +77,7 @@ object AppInfoParser {
                 company = company(about.string(KEY_COMPANY)),
             )
         }
+        if (login is JsonObject) result = result.copy(login = LoginInfoParser.parse(login))
         return result
     }
 
@@ -88,6 +92,7 @@ object AppInfoParser {
         taglineEn = tagline(info.taglineEn),
         taglineBn = tagline(info.taglineBn),
         company = company(info.company),
+        login = LoginInfoParser.parse(LoginInfoParser.json(info.login)),
     )
 
     /** The `links` block for [info], in the wire shape (all six keys, null when unset). */
@@ -116,7 +121,8 @@ object AppInfoParser {
     /** The trimmed company name if it follows the text rule, else null. */
     fun company(raw: String?): String? = text(raw, MAX_COMPANY_CODE_POINTS)
 
-    private fun text(raw: String?, maxCodePoints: Int): String? {
+    /** The trimmed one-line text if it follows the text rule, else null. */
+    internal fun text(raw: String?, maxCodePoints: Int): String? {
         val value = raw?.let(::trimSpace)?.takeIf { it.isNotEmpty() } ?: return null
         if (!isWellFormed(value)) return null
         var count = 0

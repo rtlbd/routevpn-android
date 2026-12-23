@@ -19,6 +19,8 @@ import org.amnezia.awg.account.session.SessionState
 import org.amnezia.awg.appinfo.AppFeatures
 import org.amnezia.awg.appinfo.AppInfo
 import org.amnezia.awg.appinfo.AppInfoParser
+import org.amnezia.awg.appinfo.LoginBanner
+import org.amnezia.awg.appinfo.LoginInfoParser
 import org.amnezia.awg.appinfo.AppLink
 import org.amnezia.awg.vpn.RouteConfig
 import org.junit.Assert.assertEquals
@@ -258,6 +260,11 @@ class MockBackendInterceptorTest {
         assertEquals("every sample passes the shared rules", AppLink.entries, info.links)
         assertEquals(MockBackendInterceptor.SAMPLE_TAGLINE_BN, info.tagline(Locale("bn", "BD")))
         assertEquals(MockBackendInterceptor.SAMPLE_TAGLINE_EN, info.tagline(Locale.ENGLISH))
+
+        val login = LoginInfoParser.parse(config.login)
+        assertEquals("Maintenance tonight, 2–3 AM", login.notice?.text?.get(Locale.ENGLISH))
+        assertEquals("ঈদ অফার", login.banner?.title?.get(Locale("bn", "BD")))
+        assertEquals(LoginBanner.Icon.MOON, login.banner?.icon)
     }
 
     @Test
@@ -266,6 +273,7 @@ class MockBackendInterceptorTest {
         val config = TestAccount("https://mock.routevpn.invalid/", testInterceptor = mock).repository.appConfig().value()
         assertNull(config.links)
         assertNull(config.about)
+        assertNull(config.login)
         assertFalse(AppFeatures.localSwitching(config.features))
     }
 

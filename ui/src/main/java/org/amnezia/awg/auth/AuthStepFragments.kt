@@ -10,6 +10,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 import org.amnezia.awg.BuildConfig
 import org.amnezia.awg.R
 import org.amnezia.awg.databinding.FragmentAuthForgotBinding
@@ -19,12 +23,12 @@ import org.amnezia.awg.databinding.FragmentAuthPasswordBinding
 import org.amnezia.awg.databinding.FragmentAuthRegisterBinding
 import org.amnezia.awg.databinding.FragmentAuthResetBinding
 
-/** Step 1: email or card number, Log in, Sign up, version. */
+/** Step 1: email or card number, Log in, Sign up, version; a notice and a banner ([LoginNotices]). */
 class IdentifyFragment : AuthStepFragment(R.layout.fragment_auth_identify) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val binding = FragmentAuthIdentifyBinding.bind(view)
-        binding.identifyVersion.text = getString(R.string.routevpn_version_format, BuildConfig.VERSION_NAME)
+        binding.loginBottom.identifyVersion.text = getString(R.string.routevpn_version_format, BuildConfig.VERSION_NAME)
         if (savedInstanceState == null) {
             (currentScreen() as? AuthScreen.Identify)?.prefill?.takeIf { it.isNotEmpty() }?.let { binding.identifyInput.setText(it) }
         }
@@ -46,6 +50,12 @@ class IdentifyFragment : AuthStepFragment(R.layout.fragment_auth_identify) {
             // Every error of step 1 shows under its only field (CardError design).
             showFieldError(binding.identifyField, state.errorFor(AuthField.IDENTIFIER) ?: state.generalError)
             showNotice(binding.identifyNotice, state.notice)
+        }
+        val notices = LoginNotices(binding)
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.loginInfo.collect(notices::show)
+            }
         }
     }
 
