@@ -117,6 +117,8 @@ class VpnSessionMemory {
  * @param splitTunnel which apps use the tunnel, read at every connect (after the Core answered,
  *   just before the config is built) and passed to [buildConfig]. If it cannot be read, every app
  *   uses the VPN: split tunnelling never makes a connect fail.
+ * @param dns the user's DNS choice, put into every config just before it is saved. If it cannot be
+ *   read, the servers RouteVPN sent are used.
  */
 class VpnController(
     private val account: VpnAccountSource,
@@ -130,6 +132,7 @@ class VpnController(
     private val buildConfig: (String, Key, TunnelApps) -> Config = RouteConfig::build,
     private val appInfo: Flow<AppInfo> = emptyFlow(),
     private val splitTunnel: SplitTunnelSource = SplitTunnelSource.ALL_APPS,
+    private val dns: DnsSource = DnsSource.DEFAULT,
     private val localSwitch: LocalSwitchSource = LocalSwitchSource.OFF,
     private val handshakes: HandshakeProbe = HandshakeProbe.NONE,
     private val wallClock: () -> Long = System::currentTimeMillis,
@@ -669,7 +672,7 @@ class VpnController(
     private suspend fun applyTunnel(config: Config, server: ServerDto): ApplyResult = withContext(NonCancellable) {
         try {
             if (!mayTouchTunnel()) return@withContext ApplyResult.SessionEnded
-            tunnel.save(config)
+            tunnel.save(withDns(config))
             setServer(server)
             if (!mayTouchTunnel()) return@withContext ApplyResult.SessionEnded
             tunnel.up()
@@ -745,6 +748,15 @@ class VpnController(
         throw e
     } catch (e: Exception) {
         TunnelApps.All
+    }
+
+    /** [config] with the user's DNS servers; as it is if the setting cannot be read. */
+    private suspend fun withDns(config: Config): Config = try {
+        dns.apply(config)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        config
     }
 
     private suspend fun refreshTunnel() {

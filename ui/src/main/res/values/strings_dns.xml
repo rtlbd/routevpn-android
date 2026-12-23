@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings > DNS (DnsActivity). AdGuard and Cloudflare are the services' names: do not translate. -->
+<resources>
+    <string name="dns_title">DNS</string>
+    <string name="dns_default">Default</string>
+    <string name="dns_default_caption">RouteVPN</string>
+    <string name="dns_ads">Block ads</string>
+    <string name="dns_ads_caption">Ads and trackers · AdGuard</string>
+    <string name="dns_family">Family</string>
+    <string name="dns_family_caption">Malware and adult sites · Cloudflare</string>
+    <string name="dns_custom">Custom</string>
+    <string name="dns_custom_caption">Your own DNS server</string>
+    <string name="dns_primary">Primary</string>
+    <string name="dns_secondary">Secondary (optional)</string>
+    <string name="dns_save">Save</string>
+    <string name="dns_error_invalid">Enter an IP address, like 1.1.1.1</string>
+    <string name="dns_error_local">Home network addresses do not work with the VPN</string>
+    <string name="dns_private_note">Private DNS is on in your phone\'s settings, so this choice may have no effect.</string>
+    <string name="dns_reconnected">DNS changed. RouteVPN reconnected.</string>
+    <string name="dns_saved">DNS changed. It applies the next time you connect.</string>
+    <!-- %1$s: the reason, a full sentence. -->
+    <string name="dns_failed">Saved, but RouteVPN could not use the new DNS: %1$s</string>
+</resources>

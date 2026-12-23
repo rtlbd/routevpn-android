@@ -15,6 +15,7 @@ import org.amnezia.awg.activity.LogViewerActivity
 import org.amnezia.awg.auth.AuthActivity
 import org.amnezia.awg.launch.LaunchActivity
 import org.amnezia.awg.settings.RouteSettingsActivity
+import org.amnezia.awg.dns.DnsActivity
 import org.amnezia.awg.splittunnel.SplitTunnelActivity
 import org.amnezia.awg.vpn.VpnActivity
 
@@ -79,7 +80,7 @@ object Navigation {
     fun devices(context: Context, deviceLimitReached: Boolean = false): Intent =
         Intent(context, DevicesActivity::class.java).putExtra(EXTRA_DEVICE_LIMIT, deviceLimitReached)
 
-    /** RouteVPN settings (Quick Settings tile, logs), on top. */
+    /** RouteVPN settings (DNS, Quick Settings tile, logs), on top. */
     fun settings(context: Context): Intent = Intent(context, RouteSettingsActivity::class.java)
 
     /** About RouteVPN (tagline, website, licences), on top of the menu. */
@@ -90,6 +91,9 @@ object Navigation {
 
     /** Split tunnelling (which apps use the VPN), on top of the menu. */
     fun splitTunnel(context: Context): Intent = Intent(context, SplitTunnelActivity::class.java)
+
+    /** The DNS choice, on top of the settings screen. */
+    fun dns(context: Context): Intent = Intent(context, DnsActivity::class.java)
 
     /** The log viewer, on top of the settings screen. */
     fun logs(context: Context): Intent = Intent(context, LogViewerActivity::class.java)

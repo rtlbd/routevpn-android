@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One choice of the DNS screen: radio mark, name and what it does (DnsActivity sets the texts). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    style="@style/Widget.RouteVPN.SplitModeRow"
+    android:background="?attr/selectableItemBackground">
+
+    <ImageView
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_marginTop="1dp"
+        android:contentDescription="@null"
+        android:duplicateParentState="true"
+        app:srcCompat="@drawable/split_tunnel_radio" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="14dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/dns_row_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:textAppearance="@style/TextAppearance.RouteVPN.Body"
+            tools:text="@string/dns_ads" />
+
+        <TextView
+            android:id="@+id/dns_row_caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+            android:textSize="13sp"
+            tools:text="@string/dns_ads_caption" />
+    </LinearLayout>
+</LinearLayout>

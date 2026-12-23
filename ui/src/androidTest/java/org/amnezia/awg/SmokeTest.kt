@@ -30,6 +30,8 @@ import org.amnezia.awg.databinding.ActivityVpnBinding
 import org.amnezia.awg.databinding.MainTabsBinding
 import org.amnezia.awg.launch.LaunchActivity
 import org.amnezia.awg.settings.RouteSettingsActivity
+import org.amnezia.awg.dns.DnsActivity
+import org.amnezia.awg.dns.DnsSetting
 import org.amnezia.awg.splittunnel.SplitTunnelActivity
 import org.amnezia.awg.splittunnel.SplitTunnelMode
 import org.amnezia.awg.ui.MainTab
@@ -185,6 +187,28 @@ class SmokeTest {
             }
         } finally {
             runBlocking { store.update { original } }
+        }
+    }
+
+    /** The DNS screen opens without a session; "Custom" shows the address fields and changes nothing yet. */
+    @Test
+    fun dnsScreenOpensTheCustomFields() {
+        val store = Application.getAccount().dns.store
+        val original = runBlocking { store.get() }
+        try {
+            runBlocking { store.set(DnsSetting()) }
+            ActivityScenario.launch(DnsActivity::class.java).use { scenario ->
+                assertTrue("no choice is selected", scenario.waitFor(10_000) { it.findViewById<View>(R.id.dns_default).isSelected })
+                scenario.onActivity { activity ->
+                    assertFalse(activity.findViewById<View>(R.id.dns_fields).isShown)
+                    activity.findViewById<View>(R.id.dns_custom).performClick()
+                    assertFalse(activity.findViewById<View>(R.id.dns_save).isEnabled)
+                }
+                assertTrue("no address fields", scenario.waitFor(10_000) { it.findViewById<View>(R.id.dns_fields).isShown })
+            }
+            assertEquals(DnsSetting(), runBlocking { store.get() })
+        } finally {
+            runBlocking { store.set(original) }
         }
     }
 

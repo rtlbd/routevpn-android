@@ -68,7 +68,12 @@ testing on API 34–36.
 
 ## DNS, MTU, routing
 
-- **DNS:** comes only from `Interface.DNS`. Without DNS servers, Android keeps using the
+- **DNS:** comes only from `Interface.DNS`. Settings > DNS (`dns/`: `DnsStore`, `DnsRules`,
+  `DnsApplier`) replaces that line: `VpnController` passes every config through `DnsSource` just
+  before saving it (which also remembers the servers RouteVPN sent, for "Default"), and a change on
+  the screen rewrites the saved config with `RouteTunnel.setDns` (under `RouteTunnel.lock`; an UP
+  tunnel reconnects once, 0.7 s after the last tap). Public IPv4 addresses only: tunnels carry no
+  IPv6, home network addresses are not reachable, and `addDnsServer` throws for loopback. Without DNS servers, Android keeps using the
   underlying network's resolver → DNS leak. Server-provided configs must include DNS. Private DNS
   (DoT) set by the user still applies on top of the VPN.
 - **MTU:** `Interface.MTU`, default 1280 in `GoBackend` (safe for IPv6 and most mobile networks).

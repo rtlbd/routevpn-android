@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dns_title">DNS</string>
+    <string name="dns_default">সাধারণ</string>
+    <string name="dns_default_caption">RouteVPN</string>
+    <string name="dns_ads">বিজ্ঞাপন ব্লক</string>
+    <string name="dns_ads_caption">বিজ্ঞাপন ও ট্র্যাকার · AdGuard</string>
+    <string name="dns_family">ফ্যামিলি</string>
+    <string name="dns_family_caption">ক্ষতিকর ও প্রাপ্তবয়স্ক সাইট · Cloudflare</string>
+    <string name="dns_custom">কাস্টম</string>
+    <string name="dns_custom_caption">আপনার নিজের DNS সার্ভার</string>
+    <string name="dns_primary">প্রথম</string>
+    <string name="dns_secondary">দ্বিতীয় (না দিলেও চলে)</string>
+    <string name="dns_save">সেভ করুন</string>
+    <string name="dns_error_invalid">IP ঠিকানা দিন, যেমন 1.1.1.1</string>
+    <string name="dns_error_local">বাসার নেটওয়ার্কের ঠিকানা VPN-এ কাজ করে না</string>
+    <string name="dns_private_note">ফোনের সেটিংসে প্রাইভেট DNS চালু আছে, তাই এই পছন্দ কাজ না-ও করতে পারে।</string>
+    <string name="dns_reconnected">DNS বদলেছে। RouteVPN আবার কানেক্ট হয়েছে।</string>
+    <string name="dns_saved">DNS বদলেছে। পরের বার কানেক্ট করলে কাজ করবে।</string>
+    <string name="dns_failed">সেভ হয়েছে, কিন্তু RouteVPN নতুন DNS চালু করতে পারেনি: %1$s</string>
+</resources>

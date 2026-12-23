@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- RouteVPN settings (RouteSettingsActivity): Quick Settings tile and logs, as
+<!-- RouteVPN settings (RouteSettingsActivity): DNS, Quick Settings tile and logs, as
      menu_row rows like the Menu and About cards. The app version is at the bottom of the menu. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -44,6 +44,13 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical">
+
+                    <!-- DNS (DnsActivity), with the current choice as its value. -->
+                    <include
+                        android:id="@+id/settings_dns_row"
+                        layout="@layout/menu_row" />
+
+                    <View style="@style/Widget.RouteVPN.MenuDivider" />
 
                     <!-- Add to Quick Settings: Android 13+ only, hidden while QuickTileState says the
                          tile is added. No end icon: it opens a system prompt, not another screen. -->

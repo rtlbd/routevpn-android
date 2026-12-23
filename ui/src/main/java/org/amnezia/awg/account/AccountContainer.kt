@@ -41,6 +41,7 @@ import org.amnezia.awg.account.store.TunnelOwnershipStore
 import org.amnezia.awg.account.store.UnencryptedSecretBox
 import org.amnezia.awg.appinfo.AppInfoRepository
 import org.amnezia.awg.appinfo.AppInfoStore
+import org.amnezia.awg.dns.DnsContainer
 import org.amnezia.awg.splittunnel.SplitTunnelContainer
 import java.util.Locale
 
@@ -118,6 +119,11 @@ class AccountContainer private constructor(context: Context) {
      */
     val splitTunnel: SplitTunnelContainer by lazy {
         SplitTunnelContainer(appContext, Application.getPreferencesDataStore(), Application.getCoroutineScope())
+    }
+
+    /** The DNS setting (Settings > DNS), kept in the same DataStore as split tunnelling. */
+    val dns: DnsContainer by lazy {
+        DnsContainer(Application.getPreferencesDataStore(), Application.getCoroutineScope())
     }
 
     /**

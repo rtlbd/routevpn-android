@@ -113,6 +113,20 @@ fun interface SplitTunnelSource {
     }
 }
 
+/**
+ * DNS: every config on its way to the tunnel passes through here, which puts the user's choice
+ * (Settings > DNS) in place of the servers RouteVPN sent and remembers those. Like split tunnelling
+ * the result is saved with the tunnel. The app's source is `DnsApplier`.
+ */
+fun interface DnsSource {
+    suspend fun apply(config: Config): Config
+
+    companion object {
+        /** The servers RouteVPN sent. */
+        val DEFAULT = DnsSource { it }
+    }
+}
+
 /** The remembered server location: AUTO or a region code. */
 interface LocationPreference {
     suspend fun get(): String

@@ -31,7 +31,7 @@ import org.amnezia.awg.splittunnel.TunnelAppsUpdate
  * ([TunnelOwnershipStore]). A tunnel the user imported under that name is never adopted: like every
  * other old tunnel it is deleted ([LegacyTunnelCleanup] at start, or [save] if it is still there).
  *
- * [save], [setApps], [dropMissingApps], [up], [down], [toggle], [reconnect] and [delete] hold
+ * [save], [setApps], [setDns], [dropMissingApps], [up], [down], [toggle], [reconnect] and [delete] hold
  * [lock], which [LegacyTunnelCleanup] also holds while it deletes, so none of them runs the engine
  * while another one is halfway (`GoBackend.setState` is not synchronised: two transitions at once
  * could leave the tunnel in the wrong state or leak an engine handle). The VPN screen, the Quick
@@ -116,6 +116,25 @@ object RouteTunnel {
         val current = tunnel.getConfigAsync()
         if (SplitTunnelRules.appsOf(current) == apps) return@withLock TunnelAppsUpdate.UNCHANGED
         val updated = withContext(Dispatchers.IO) { SplitTunnelRules.apply(current, apps) }
+        val wasUp = tunnel.state == Tunnel.State.UP
+        manager.setTunnelConfig(tunnel, updated)
+        if (wasUp) TunnelAppsUpdate.RECONNECTED else TunnelAppsUpdate.SAVED
+    }
+
+    /**
+     * Settings > DNS: saves the config [transform] makes of the saved one (it changes only the `DNS`
+     * line, and returns the same object if it has nothing to change), with the same effect and result
+     * as [setApps].
+     */
+    suspend fun setDns(
+        transform: suspend (Config) -> Config,
+        manager: TunnelManager = defaultManager,
+        ownership: TunnelOwnershipStore = defaultOwnership,
+    ): TunnelAppsUpdate = lock.withLock {
+        val tunnel = find(manager, ownership) ?: return@withLock TunnelAppsUpdate.NO_TUNNEL
+        val current = tunnel.getConfigAsync()
+        val updated = withContext(Dispatchers.IO) { transform(current) }
+        if (updated === current) return@withLock TunnelAppsUpdate.UNCHANGED
         val wasUp = tunnel.state == Tunnel.State.UP
         manager.setTunnelConfig(tunnel, updated)
         if (wasUp) TunnelAppsUpdate.RECONNECTED else TunnelAppsUpdate.SAVED

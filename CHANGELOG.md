@@ -8,6 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Settings has a DNS page: RouteVPN's own DNS (default), "Block ads" (AdGuard), "Family"
+  (Cloudflare, blocks malware and adult sites) or your own servers. A connected VPN reconnects once
+  after a change.
+
 ## [1.3.4]
 
 ### Added
