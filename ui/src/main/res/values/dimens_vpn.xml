@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- VPN home. These sizes are for short phones, so that the location stays above the bottom bar
+     while connected; values-h680dp has the normal ones. -->
+<resources>
+    <dimen name="vpn_screen_padding">16dp</dimen>
+    <dimen name="vpn_header_top">0dp</dimen>
+    <dimen name="vpn_status_padding">14dp</dimen>
+    <dimen name="vpn_button_size">104dp</dimen>
+    <dimen name="vpn_button_gap">12dp</dimen>
+    <dimen name="vpn_card_gap">10dp</dimen>
+
+    <!-- The floating bar: its distance from the bottom, and the space scrolling content leaves for it. -->
+    <dimen name="main_tabs_margin">8dp</dimen>
+    <dimen name="main_tabs_space">88dp</dimen>
+</resources>

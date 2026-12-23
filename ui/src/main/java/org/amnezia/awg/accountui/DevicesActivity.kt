@@ -77,7 +77,7 @@ class DevicesActivity : RouteVpnActivity() {
             binding.devicesUsageText.text = getString(R.string.devices_usage, usage.used, usage.limit)
             binding.devicesUsageBar.max = usage.limit
             binding.devicesUsageBar.progress = usage.progress
-            binding.devicesPlan.text = planLabel(subscription.plan)
+            binding.devicesPlan.text = subscription.plan?.label(this)
             binding.devicesPlan.isVisible = subscription.plan != null
         }
         binding.devicesInfoBox.isVisible = devices != null
@@ -111,14 +111,6 @@ class DevicesActivity : RouteVpnActivity() {
             val relative = DateUtils.getRelativeTimeSpanString(millis.coerceAtMost(now), now, DateUtils.MINUTE_IN_MILLIS)
             getString(R.string.devices_last_used, relative)
         } ?: getString(R.string.devices_never_used)
-    }
-
-    private fun planLabel(plan: PlanName?): String? = when (plan) {
-        null -> null
-        PlanName.Monthly -> getString(R.string.account_plan_monthly)
-        PlanName.Yearly -> getString(R.string.account_plan_yearly)
-        PlanName.Prepaid -> getString(R.string.account_plan_prepaid)
-        is PlanName.Other -> plan.text
     }
 
     private fun confirmRemove(device: DeviceItem) {

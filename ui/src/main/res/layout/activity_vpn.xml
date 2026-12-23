@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- VPN home (Vpn.dc.html and its Connecting / Connected / Expired / Countries variants).
-     Colours and texts that depend on the state are set by VpnActivity. -->
+<!-- VPN home: the status and round connect button in one card (with download and upload while
+     connected), then the server location and the plan; the bar with Home, Locations and Menu
+     floats at the bottom. Colours and texts that depend on the state are set by VpnActivity. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -12,22 +13,24 @@
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:fillViewport="true">
+        android:clipToPadding="false"
+        android:paddingBottom="@dimen/main_tabs_space"
+        android:scrollbars="none">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingStart="@dimen/routevpn_screen_padding"
-            android:paddingTop="16dp"
-            android:paddingEnd="@dimen/routevpn_screen_padding"
-            android:paddingBottom="28dp">
+            android:paddingStart="@dimen/vpn_screen_padding"
+            android:paddingTop="@dimen/vpn_header_top"
+            android:paddingEnd="@dimen/vpn_screen_padding">
 
-            <!-- Header: mark, wordmark, menu -->
+            <!-- Header: mark and wordmark, centred -->
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:gravity="center_vertical"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:minHeight="48dp"
                 android:orientation="horizontal">
 
                 <ImageView
@@ -42,315 +45,280 @@
                     android:layout_marginStart="10dp"
                     android:text="@string/vpn_wordmark_route"
                     android:textAppearance="@style/TextAppearance.RouteVPN.Wordmark"
-                    android:textSize="19sp"
+                    android:textSize="20sp"
                     android:textStyle="bold" />
 
                 <TextView
-                    android:layout_width="0dp"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:text="@string/vpn_wordmark_vpn"
                     android:textAppearance="@style/TextAppearance.RouteVPN.Wordmark"
                     android:textColor="@color/routevpn_accent"
-                    android:textSize="19sp"
+                    android:textSize="20sp"
                     android:textStyle="bold" />
-
-                <ImageButton
-                    android:id="@+id/vpn_menu"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_marginEnd="-12dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/vpn_menu_description"
-                    android:src="@drawable/vpn_ic_menu"
-                    app:tint="@color/routevpn_text_primary" />
             </LinearLayout>
 
-            <!-- Subscription ended / no plan (Expired design) -->
+            <!-- Status, connect button, download and upload -->
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/vpn_expired_card"
-                style="@style/Widget.RouteVPN.Card.Danger"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:visibility="gone"
-                tools:visibility="visible">
+                android:layout_marginTop="@dimen/routevpn_gap_small"
+                app:contentPadding="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical">
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:paddingTop="@dimen/vpn_status_padding"
+                    android:paddingBottom="@dimen/vpn_status_padding">
 
                     <TextView
-                        android:id="@+id/vpn_expired_title"
+                        android:id="@+id/vpn_status_title"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:textAppearance="@style/TextAppearance.RouteVPN.Body"
-                        android:textColor="@color/routevpn_danger_title"
+                        android:accessibilityLiveRegion="polite"
+                        android:gravity="center"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:textColor="@color/routevpn_text_primary"
+                        android:textSize="26sp"
                         android:textStyle="bold"
-                        tools:text="@string/vpn_expired_title" />
+                        tools:text="@string/vpn_status_off" />
 
-                    <TextView
-                        android:id="@+id/vpn_expired_body"
+                    <!-- Connection time, or what to do without a plan. One line is always kept, so
+                         the button does not move when the state changes. -->
+                    <FrameLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:lineSpacingExtra="3sp"
-                        android:textAppearance="@style/TextAppearance.RouteVPN.Label"
-                        android:textColor="@color/routevpn_danger_body"
-                        tools:text="@string/vpn_expired_body_no_date" />
+                        android:layout_marginTop="2dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp">
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/vpn_renew"
-                        style="@style/Widget.RouteVPN.Button.Danger"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:minHeight="40dp"
-                        android:paddingStart="18dp"
-                        android:paddingEnd="18dp"
-                        android:textAppearance="@style/TextAppearance.RouteVPN.Link"
-                        app:cornerRadius="10dp"
-                        tools:text="@string/vpn_renew" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- "Monthly plan · active until …" -->
-            <LinearLayout
-                android:id="@+id/vpn_plan_pill"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:layout_marginTop="14dp"
-                android:background="@drawable/bg_routevpn_pill"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:visibility="gone"
-                tools:visibility="visible">
-
-                <View
-                    android:layout_width="8dp"
-                    android:layout_height="8dp"
-                    android:background="@drawable/bg_routevpn_status_dot" />
-
-                <TextView
-                    android:id="@+id/vpn_plan_text"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:maxLines="1"
-                    android:ellipsize="end"
-                    android:textAppearance="@style/TextAppearance.RouteVPN.Label"
-                    tools:text="Monthly plan · active until 11 Jan 2027" />
-            </LinearLayout>
-
-            <!-- Load failure (no internet …) with Retry -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/vpn_load_error"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:visibility="gone"
-                app:contentPaddingBottom="4dp"
-                app:contentPaddingTop="4dp"
-                tools:visibility="visible">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/vpn_load_error_text"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:textAppearance="@style/TextAppearance.RouteVPN.Error"
-                        tools:text="@string/api_error_network" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/vpn_load_retry"
-                        style="@style/Widget.RouteVPN.Button.Text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/routevpn_retry" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <Space
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:minHeight="24dp" />
-
-            <!-- Connect button: halo, ring, power icon and label -->
-            <FrameLayout
-                android:id="@+id/vpn_halo"
-                android:layout_width="236dp"
-                android:layout_height="236dp"
-                android:layout_gravity="center_horizontal">
-
-                <FrameLayout
-                    android:id="@+id/vpn_connect"
-                    android:layout_width="204dp"
-                    android:layout_height="204dp"
-                    android:layout_gravity="center"
-                    android:clickable="true"
-                    android:focusable="true">
-
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center"
-                        android:gravity="center_horizontal"
-                        android:orientation="vertical">
-
-                        <ImageView
-                            android:id="@+id/vpn_connect_icon"
-                            android:layout_width="54dp"
-                            android:layout_height="54dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/vpn_ic_power" />
+                        <Chronometer
+                            android:id="@+id/vpn_time"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center"
+                            android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+                            android:visibility="invisible"
+                            tools:visibility="visible" />
 
                         <TextView
-                            android:id="@+id/vpn_connect_label"
-                            android:layout_width="wrap_content"
+                            android:id="@+id/vpn_status_detail"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
+                            android:gravity="center"
+                            android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+                            android:visibility="gone" />
+                    </FrameLayout>
+
+                    <FrameLayout
+                        android:layout_width="@dimen/vpn_button_size"
+                        android:layout_height="@dimen/vpn_button_size"
+                        android:layout_marginTop="@dimen/vpn_button_gap">
+
+                        <!-- The ring that turns while connecting: a fixed arc that VpnActivity
+                             rotates. The indeterminate style is not used, because Material draws a
+                             refresh arrow instead when the phone's animations are off. -->
+                        <com.google.android.material.progressindicator.CircularProgressIndicator
+                            android:id="@+id/vpn_connect_progress"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
                             android:importantForAccessibility="no"
-                            android:letterSpacing="0.09"
-                            android:textColor="@color/routevpn_text_primary"
-                            android:textSize="16sp"
-                            android:textStyle="bold"
-                            tools:text="@string/vpn_button_connect" />
+                            android:indeterminate="false"
+                            android:progress="25"
+                            android:visibility="gone"
+                            app:indicatorColor="@color/routevpn_accent"
+                            app:indicatorInset="0dp"
+                            app:indicatorSize="@dimen/vpn_button_size"
+                            app:trackColor="@color/routevpn_surface_border"
+                            app:trackThickness="5dp" />
+
+                        <FrameLayout
+                            android:id="@+id/vpn_connect"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <ImageView
+                                android:id="@+id/vpn_connect_icon"
+                                android:layout_width="50dp"
+                                android:layout_height="50dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/vpn_ic_power" />
+                        </FrameLayout>
+                    </FrameLayout>
+
+                    <!-- Plan ended / no plan yet; hidden while the renewal link is not known -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/vpn_renew"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="20dp"
+                        android:layout_marginTop="@dimen/vpn_button_gap"
+                        android:layout_marginEnd="20dp"
+                        android:visibility="gone"
+                        tools:text="@string/vpn_renew" />
+
+                    <LinearLayout
+                        android:id="@+id/vpn_traffic"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/vpn_status_padding"
+                        android:orientation="vertical"
+                        android:visibility="gone"
+                        tools:visibility="visible">
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:background="@color/routevpn_surface_border" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:baselineAligned="false"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:gravity="center_horizontal"
+                                android:orientation="vertical"
+                                android:screenReaderFocusable="true"
+                                tools:targetApi="p">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:drawablePadding="6dp"
+                                    android:gravity="center_vertical"
+                                    android:text="@string/vpn_download"
+                                    android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+                                    android:textSize="14sp"
+                                    app:drawableStartCompat="@drawable/vpn_ic_traffic_down"
+                                    app:drawableTint="@color/routevpn_link" />
+
+                                <LinearLayout
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal">
+
+                                    <TextView
+                                        android:id="@+id/vpn_download_speed"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:textColor="@color/routevpn_text_primary"
+                                        android:textSize="21sp"
+                                        android:textStyle="bold"
+                                        tools:text="12.4" />
+
+                                    <TextView
+                                        android:id="@+id/vpn_download_unit"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="4dp"
+                                        android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+                                        android:textSize="13sp"
+                                        tools:text="MB/s" />
+                                </LinearLayout>
+
+                                <TextView
+                                    android:id="@+id/vpn_download_total"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:textAppearance="@style/TextAppearance.RouteVPN.Caption"
+                                    android:textSize="13sp"
+                                    tools:text="1.2 GB total" />
+                            </LinearLayout>
+
+                            <View
+                                android:layout_width="1dp"
+                                android:layout_height="match_parent"
+                                android:background="@color/routevpn_surface_border" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:gravity="center_horizontal"
+                                android:orientation="vertical"
+                                android:screenReaderFocusable="true"
+                                tools:targetApi="p">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:drawablePadding="6dp"
+                                    android:gravity="center_vertical"
+                                    android:text="@string/vpn_upload"
+                                    android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+                                    android:textSize="14sp"
+                                    app:drawableStartCompat="@drawable/vpn_ic_traffic_up"
+                                    app:drawableTint="@color/routevpn_success_text" />
+
+                                <LinearLayout
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal">
+
+                                    <TextView
+                                        android:id="@+id/vpn_upload_speed"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:textColor="@color/routevpn_text_primary"
+                                        android:textSize="21sp"
+                                        android:textStyle="bold"
+                                        tools:text="12.4" />
+
+                                    <TextView
+                                        android:id="@+id/vpn_upload_unit"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="4dp"
+                                        android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+                                        android:textSize="13sp"
+                                        tools:text="MB/s" />
+                                </LinearLayout>
+
+                                <TextView
+                                    android:id="@+id/vpn_upload_total"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:textAppearance="@style/TextAppearance.RouteVPN.Caption"
+                                    android:textSize="13sp"
+                                    tools:text="1.2 GB total" />
+                            </LinearLayout>
+                        </LinearLayout>
                     </LinearLayout>
-                </FrameLayout>
-            </FrameLayout>
-
-            <TextView
-                android:id="@+id/vpn_status_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="22dp"
-                android:accessibilityLiveRegion="polite"
-                android:gravity="center"
-                android:textColor="@color/routevpn_text_primary"
-                android:textSize="22sp"
-                android:textStyle="bold"
-                tools:text="@string/vpn_status_off" />
-
-            <TextView
-                android:id="@+id/vpn_status_detail"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:gravity="center"
-                android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
-                android:textSize="14sp"
-                tools:text="@string/vpn_status_off_detail" />
-
-            <!-- Connected: server and time -->
-            <LinearLayout
-                android:id="@+id/vpn_tiles"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:orientation="horizontal"
-                android:visibility="gone"
-                tools:visibility="visible">
-
-                <LinearLayout
-                    android:id="@+id/vpn_tile_server"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:background="@drawable/vpn_bg_tile"
-                    android:orientation="vertical"
-                    android:padding="10dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/vpn_tile_server"
-                        android:textAppearance="@style/TextAppearance.RouteVPN.Caption"
-                        android:textSize="11sp" />
-
-                    <TextView
-                        android:id="@+id/vpn_tile_server_value"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp"
-                        android:maxLines="1"
-                        android:ellipsize="end"
-                        android:textColor="@color/routevpn_text_primary"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        tools:text="Singapore" />
                 </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
 
-                <LinearLayout
-                    android:id="@+id/vpn_tile_time"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/vpn_bg_tile"
-                    android:orientation="vertical"
-                    android:padding="10dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/vpn_tile_time"
-                        android:textAppearance="@style/TextAppearance.RouteVPN.Caption"
-                        android:textSize="11sp" />
-
-                    <Chronometer
-                        android:id="@+id/vpn_tile_time_value"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp"
-                        android:textColor="@color/routevpn_text_primary"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <Space
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:minHeight="24dp" />
-
-            <!-- Server location dropdown -->
-            <TextView
-                android:id="@+id/vpn_location_label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/vpn_location_label"
-                android:textAppearance="@style/TextAppearance.RouteVPN.Label" />
-
+            <!-- Server location: opens the location sheet -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/vpn_location"
                 android:layout_width="match_parent"
-                android:layout_height="64dp"
-                android:layout_marginTop="8dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/vpn_card_gap"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardCornerRadius="14dp"
-                app:contentPadding="0dp"
-                app:strokeColor="@color/routevpn_field_border">
+                app:contentPadding="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
+                    android:layout_height="wrap_content"
                     android:gravity="center_vertical"
+                    android:minHeight="70dp"
                     android:orientation="horizontal"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp">
+                    android:paddingStart="18dp"
+                    android:paddingTop="10dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="10dp">
 
                     <FrameLayout
                         android:id="@+id/vpn_location_badge"
@@ -389,7 +357,7 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
+                        android:layout_marginStart="14dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -416,14 +384,112 @@
                     </LinearLayout>
 
                     <ImageView
-                        android:id="@+id/vpn_location_chevron"
                         android:layout_width="20dp"
                         android:layout_height="20dp"
                         android:importantForAccessibility="no"
-                        android:src="@drawable/vpn_ic_chevron_down"
-                        app:tint="@color/routevpn_text_secondary" />
+                        android:src="@drawable/account_ic_chevron" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Load failure (no internet …) with Retry -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/vpn_load_error"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/vpn_card_gap"
+                android:visibility="gone"
+                app:contentPaddingBottom="4dp"
+                app:contentPaddingTop="4dp"
+                tools:visibility="visible">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/vpn_load_error_text"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:textAppearance="@style/TextAppearance.RouteVPN.Error"
+                        tools:text="@string/api_error_network" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/vpn_load_retry"
+                        style="@style/Widget.RouteVPN.Button.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="@string/routevpn_retry" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- "Monthly plan   22 Jan 2027": opens the menu, where the plan is -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/vpn_plan"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/vpn_card_gap"
+                android:clickable="true"
+                android:focusable="true"
+                android:visibility="gone"
+                app:contentPadding="0dp"
+                tools:visibility="visible">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:minHeight="54dp"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp">
+
+                    <TextView
+                        android:id="@+id/vpn_plan_name"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:textAppearance="@style/TextAppearance.RouteVPN.Body"
+                        tools:text="Monthly plan" />
+
+                    <TextView
+                        android:id="@+id/vpn_plan_end"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
+                        android:textSize="14sp"
+                        tools:text="22 Jan 2027" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/vpn_plan_renew"
+                        style="@style/Widget.RouteVPN.Button.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginEnd="-10dp"
+                        android:minWidth="48dp"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="@string/vpn_plan_renew"
+                        android:visibility="gone" />
+
+                    <ImageView
+                        android:id="@+id/vpn_plan_chevron"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_marginStart="12dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/account_ic_chevron" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
     </ScrollView>
+
+    <include
+        android:id="@+id/vpn_tabs"
+        layout="@layout/main_tabs" />
 </FrameLayout>

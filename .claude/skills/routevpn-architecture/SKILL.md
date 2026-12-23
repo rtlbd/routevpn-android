@@ -69,7 +69,9 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
   with `REASON_SESSION_EXPIRED` and leaves the tunnel alone. Screens extend `ui/RouteVpnActivity`
   (edge to edge, `applySystemBarInsets`), use `Theme.RouteVPN` and the `Widget.RouteVPN.*` /
   `TextAppearance.RouteVPN.*` styles, and open each other through `navigation/Navigation`.
-  The menu (`accountui/AccountActivity`, behind the VPN screen's hamburger) is built from
+  The VPN screen and the menu share the bottom bar `layout/main_tabs` (`ui/MainTabs`: Home,
+  Locations, Menu; two activities without a transition, LOCATIONS opens the location sheet over
+  the VPN screen through `Navigation.home`). The menu (`accountui/AccountActivity`) is built from
   `layout/menu_row` rows filled by `ui/MenuRow` (icon tile, title, optional subtitle, chevron,
   "opens in browser" or no end icon; only Delete account is a red `danger` row), grouped in cards under section labels (`Widget.RouteVPN.SectionLabel`); `ui/MenuRows`
   decides the dividers and `accountui/MenuLinks` which link rows show. `about/AboutActivity`
@@ -78,9 +80,8 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
   lists, URLs and copyright lines as they are). Users never see the engine name: no string resource names AmneziaWG
   (`NoEngineNameInUiTextTest`; the licences file is the one exception) and the log viewer shows
   `AmneziaWG/` tags as `RouteVPN/` (`util/LogTags`); code log tags stay `AmneziaWG/<Class>`.
-  `settings/RouteSettingsActivity` (opened from the menu, `menu_row` rows) holds "Split
-  tunnelling" (first row, "NEW" chip via `setUp(badge = …)`, summary from
-  `splitTunnel.summary`), "add Quick Settings tile" (API 33+, no end icon: it opens a system
+  Split tunnelling is a menu row (On/Off, summary from `splitTunnel.summary`).
+  `settings/RouteSettingsActivity` (opened from the menu, `menu_row` rows) holds "add Quick Settings tile" (API 33+, no end icon: it opens a system
   prompt) and the log viewer; no version (the menu shows the app version) and no engine
   version. It has no restore-on-boot switch: with
   GoBackend `UserKnobs.restoreOnBoot` has no effect (see `vpn-lifecycle`). A build without an API has no screens: `LaunchRouter`

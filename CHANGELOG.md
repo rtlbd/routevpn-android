@@ -8,6 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- While connected, the VPN screen shows the download and upload speed and how much data this
+  connection has used.
+
+### Changed
+- The VPN screen has a new layout: the status, the connection time and a smaller connect button in
+  one card, then the server location and the plan. With "Auto" selected it shows the country it is
+  connected to. In the last three days of a plan the days left and "Renew" appear.
+- A bar at the bottom opens Home, Locations and Menu; it replaces the menu button at the top.
+- Split tunnelling moved from Settings to the menu, with "On" or "Off" next to it.
+
 ## [1.3.3]
 
 ### Added

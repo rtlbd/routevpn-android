@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * (it needs no API).
  *
  * The split-tunnelling screen (`SplitTunnelViewModel`) uses [store], [applier], [catalog] and
- * [iconLoader]; the Settings row shows [summary]; the VPN screen reads [source] at every connect;
+ * [iconLoader]; the menu row shows [summary]; the VPN screen reads [source] at every connect;
  * the receivers and the start-up cleanup use [maintenance] ([watchRemovedApps]).
  *
  * @param settings the app's `settings` DataStore (`Application.getPreferencesDataStore()`).
@@ -78,7 +78,7 @@ class SplitTunnelContainer(
         if (watching.compareAndSet(false, true)) PackageRemovedReceiver.register(appContext)
     }
 
-    /** The Settings row's summary ("Off", "2 apps bypass VPN"), following the stored setting. */
+    /** The menu row's summary ("Off", "2 apps bypass VPN"), following the stored setting. */
     val summary: Flow<SplitTunnelSummary> = SplitTunnelSummaries.of(store.setting) { setting ->
         withContext(Dispatchers.IO) { SplitTunnelRules.resolve(setting, installedApps::isInstalled, ownPackage) }
     }

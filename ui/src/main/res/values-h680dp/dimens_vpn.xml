@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="vpn_header_top">8dp</dimen>
+    <dimen name="vpn_status_padding">24dp</dimen>
+    <dimen name="vpn_button_size">124dp</dimen>
+    <dimen name="vpn_button_gap">20dp</dimen>
+    <dimen name="vpn_card_gap">12dp</dimen>
+    <dimen name="main_tabs_margin">12dp</dimen>
+    <dimen name="main_tabs_space">96dp</dimen>
+</resources>

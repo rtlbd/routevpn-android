@@ -104,7 +104,7 @@
             android:parentActivityName=".accountui.AccountActivity"
             android:theme="@style/Theme.RouteVPN" />
 
-        <!-- Split tunnelling (which apps use the VPN), from Settings. Not exported: it changes the
+        <!-- Split tunnelling (which apps use the VPN), from the menu. Not exported: it changes the
              tunnel config, so only RouteVPN's own screens may open it. -->
         <activity
             android:name=".splittunnel.SplitTunnelActivity"

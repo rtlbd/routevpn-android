@@ -94,6 +94,18 @@ class RouteTunnelGateway(private val manager: TunnelManager) : TunnelGateway, Ha
         0L
     }
 
+    /** Bytes carried since the tunnel started, for [TrafficFeed]; null if it is down or the engine cannot say. */
+    suspend fun trafficTotals(): TrafficTotals? = try {
+        val tunnel = observed?.takeIf { it.state == Tunnel.State.UP }
+        val statistics = tunnel?.let { manager.getTunnelStatistics(it) }
+        // No peers: the engine is between two starts.
+        if (statistics == null || statistics.peers().isEmpty()) null else TrafficTotals(statistics.totalRx(), statistics.totalTx())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
     override suspend fun save(config: Config) {
         attach(RouteTunnel.save(config, manager))
         publish()

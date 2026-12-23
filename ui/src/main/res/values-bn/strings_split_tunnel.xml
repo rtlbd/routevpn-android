@@ -2,9 +2,9 @@
 <resources>
     <string name="split_tunnel_title">স্প্লিট টানেলিং</string>
 
-    <string name="split_tunnel_new_badge">নতুন</string>
     <string name="split_tunnel_summary_off">বন্ধ</string>
-    <string name="split_tunnel_summary_none">চালু, কোনো অ্যাপ বাছাই করা হয়নি</string>
+    <string name="split_tunnel_summary_on">চালু</string>
+    <string name="split_tunnel_summary_none">কোনো অ্যাপ বাছাই করা হয়নি</string>
     <plurals name="split_tunnel_summary_bypass">
         <item quantity="one">%d-টি অ্যাপ VPN ছাড়া চলে</item>
         <item quantity="other">%d-টি অ্যাপ VPN ছাড়া চলে</item>

@@ -45,6 +45,9 @@ object Navigation {
     /** [devices] extra: true when opened because connecting answered `device_limit_reached` (Boolean). */
     const val EXTRA_DEVICE_LIMIT = "org.amnezia.awg.extra.DEVICE_LIMIT"
 
+    /** [home] extra: true to open the location sheet (Boolean). */
+    const val EXTRA_LOCATIONS = "org.amnezia.awg.extra.LOCATIONS"
+
     private const val NEW_ROOT = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
 
     /** The launch screen: restores the session and routes. */
@@ -60,14 +63,23 @@ object Navigation {
     /** VPN home, as the only screen of a new task. */
     fun vpn(context: Context): Intent = Intent(context, VpnActivity::class.java).addFlags(NEW_ROOT)
 
-    /** The menu (account, help and about links), on top of the VPN screen. */
-    fun account(context: Context): Intent = Intent(context, AccountActivity::class.java)
+    /**
+     * From the menu's bottom bar back to the VPN screen below it (same task, unlike [vpn]), with the
+     * location sheet open when [locations] is true. No animation, as between tabs.
+     */
+    fun home(context: Context, locations: Boolean = false): Intent = Intent(context, VpnActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        .putExtra(EXTRA_LOCATIONS, locations)
+
+    /** The menu (account, help and about links), on top of the VPN screen; no animation, as between tabs. */
+    fun account(context: Context): Intent =
+        Intent(context, AccountActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
 
     /** Devices list, on top of the current screen. */
     fun devices(context: Context, deviceLimitReached: Boolean = false): Intent =
         Intent(context, DevicesActivity::class.java).putExtra(EXTRA_DEVICE_LIMIT, deviceLimitReached)
 
-    /** RouteVPN settings (split tunnelling, Quick Settings tile, logs), on top. */
+    /** RouteVPN settings (Quick Settings tile, logs), on top. */
     fun settings(context: Context): Intent = Intent(context, RouteSettingsActivity::class.java)
 
     /** About RouteVPN (tagline, website, licences), on top of the menu. */
@@ -76,7 +88,7 @@ object Navigation {
     /** The open-source licences, on top of About. */
     fun licences(context: Context): Intent = Intent(context, LicencesActivity::class.java)
 
-    /** Split tunnelling (which apps use the VPN), on top of the settings screen. */
+    /** Split tunnelling (which apps use the VPN), on top of the menu. */
     fun splitTunnel(context: Context): Intent = Intent(context, SplitTunnelActivity::class.java)
 
     /** The log viewer, on top of the settings screen. */

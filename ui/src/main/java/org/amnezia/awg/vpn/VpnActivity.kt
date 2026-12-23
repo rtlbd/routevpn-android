@@ -3,20 +3,27 @@
  */
 package org.amnezia.awg.vpn
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import android.view.View
+import android.view.animation.LinearInterpolator
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.ColorRes
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.widget.ImageViewCompat
 import androidx.lifecycle.Lifecycle
@@ -31,21 +38,33 @@ import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.databinding.ActivityVpnBinding
 import org.amnezia.awg.navigation.Navigation
 import org.amnezia.awg.ui.ApiErrorMessages
+import org.amnezia.awg.ui.MainTab
 import org.amnezia.awg.ui.RouteVpnActivity
 import org.amnezia.awg.ui.UpdatePrompt
+import org.amnezia.awg.ui.setUp
 import org.amnezia.awg.util.ErrorMessages
 
 /**
- * VPN home (Vpn / Connecting / Connected / Expired designs): the round connect button, status,
- * plan, and the server location field, which opens the location sheet ([LocationSheet]). Logic lives in [VpnController]
- * (through [VpnViewModel]); this class draws [VpnUiState], asks for VPN consent the way
+ * VPN home: status, connection time, the round connect button and (while connected) download and
+ * upload in one card; the server location, which opens the location sheet ([LocationSheet]); the
+ * plan; and the bottom bar shared with the menu. Logic lives in [VpnController] (through
+ * [VpnViewModel]); this class draws [VpnUiState] and [Traffic], asks for VPN consent the way
  * `TunnelToggleActivity` does, and carries out [VpnEffect]s.
  */
 class VpnActivity : RouteVpnActivity() {
     private lateinit var binding: ActivityVpnBinding
     private val viewModel: VpnViewModel by viewModels()
     private lateinit var locationSheet: LocationSheet
-    private var lastStyle: ButtonStyle? = null
+    private var lastLook: VpnLook? = null
+
+    /** Turns the ring around the button while connecting; with animations off the ring stands still. */
+    private val ringTurn by lazy {
+        ObjectAnimator.ofFloat(binding.vpnConnectProgress, View.ROTATION, 0f, 360f).apply {
+            duration = RING_TURN_MILLIS
+            interpolator = LinearInterpolator()
+            repeatCount = ValueAnimator.INFINITE
+        }
+    }
 
     /** `/app/config` asked for an update; kept across recreation so the prompt comes back. */
     private var updateRequired = false
@@ -76,15 +95,17 @@ class VpnActivity : RouteVpnActivity() {
             onPick = { viewModel.selectLocation(it.code) },
             onShownChanged = ::showLocationOpen,
         )
-        binding.vpnMenu.setOnClickListener { startActivity(Navigation.account(this)) }
-        binding.vpnConnect.setOnClickListener { onConnectButton() }
-        binding.vpnLocation.setOnClickListener {
-            val state = viewModel.state.value
-            locationSheet.show(state.locations, state.selected, state.recent)
+        binding.vpnTabs.setUp(MainTab.HOME) { tab ->
+            if (tab == MainTab.LOCATIONS) showLocations() else startActivity(Navigation.account(this))
         }
+        binding.vpnConnect.setOnClickListener { onConnectButton() }
+        binding.vpnLocation.setOnClickListener { showLocations() }
+        binding.vpnPlan.setOnClickListener { startActivity(Navigation.account(this)) }
+        binding.vpnPlanRenew.setOnClickListener { openRenew(viewModel.state.value.renewUrl) }
         binding.vpnLoadRetry.setOnClickListener { viewModel.retryLoad() }
         binding.vpnRenew.setOnClickListener { openRenew(viewModel.state.value.renewUrl) }
-        binding.vpnTileTimeValue.setOnChronometerTickListener { chronometer ->
+        renderTraffic(Traffic())
+        binding.vpnTime.setOnChronometerTickListener { chronometer ->
             chronometer.text = VpnFormat.duration(SystemClock.elapsedRealtime() - chronometer.base, VpnTexts.locale(this))
         }
 
@@ -92,9 +113,22 @@ class VpnActivity : RouteVpnActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { viewModel.state.collect(::render) }
                 launch { viewModel.effects.collect(::handle) }
+                launch { viewModel.traffic.collect { renderTraffic(it ?: Traffic()) } }
             }
         }
         if (updateRequired) showUpdateRequired(updateUrl)
+        // Normally the menu comes back to this screen (onNewIntent); only a new one reads its own intent.
+        if (savedInstanceState == null) openLocationsFrom(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (::binding.isInitialized) openLocationsFrom(intent)
+    }
+
+    /** The menu's bottom bar opens this screen with the location sheet ([Navigation.home]). */
+    private fun openLocationsFrom(intent: Intent) {
+        if (intent.getBooleanExtra(Navigation.EXTRA_LOCATIONS, false)) showLocations()
     }
 
     override fun onStart() {
@@ -103,7 +137,11 @@ class VpnActivity : RouteVpnActivity() {
     }
 
     override fun onStop() {
-        if (::binding.isInitialized) binding.vpnTileTimeValue.stop()
+        if (::binding.isInitialized) {
+            binding.vpnTime.stop()
+            ringTurn.cancel()
+            lastLook = null // The first state after onStart draws the button again and restarts the ring.
+        }
         super.onStop()
     }
 
@@ -151,52 +189,23 @@ class VpnActivity : RouteVpnActivity() {
     }
 
     private fun render(state: VpnUiState) {
-        renderSubscription(state)
-        renderButton(state)
-        renderTiles(state)
+        renderStatus(state)
         renderLocation(state)
-        locationSheet.update(state.locations, state.selected, state.recent)
-    }
-
-    private fun renderSubscription(state: VpnUiState) {
-        val subscription = state.subscription
-        binding.vpnPlanPill.isVisible = state.access == SubscriptionAccess.ACTIVE && subscription != null
-        if (subscription != null && state.access == SubscriptionAccess.ACTIVE) {
-            binding.vpnPlanText.text = VpnTexts.activePlan(this, subscription)
-        }
-        val ended = state.access == SubscriptionAccess.EXPIRED || state.access == SubscriptionAccess.NONE
-        binding.vpnExpiredCard.isVisible = ended
-        if (ended) {
-            val none = state.access == SubscriptionAccess.NONE
-            binding.vpnExpiredTitle.setText(if (none) R.string.vpn_no_plan_title else R.string.vpn_expired_title)
-            binding.vpnExpiredBody.text =
-                if (none) getString(R.string.vpn_no_plan_body) else VpnTexts.expiredBody(this, subscription)
-            binding.vpnRenew.setText(if (none) R.string.vpn_get_plan else R.string.vpn_renew)
-            binding.vpnRenew.isVisible = state.renewUrl != null
-        }
+        renderPlan(state)
         val error = state.loadError
         binding.vpnLoadError.isVisible = error != null
         if (error != null) binding.vpnLoadErrorText.text = ApiErrorMessages.message(this, error)
+        locationSheet.update(state.locations, state.selected, state.recent)
     }
 
-    private fun renderButton(state: VpnUiState) {
+    /** The first card: status, connection time, the round button, Renew / Get a plan, traffic. */
+    private fun renderStatus(state: VpnUiState) {
         val look = state.look
-        val style = when (look) {
-            VpnLook.OFF -> ButtonStyle(R.color.routevpn_accent, R.color.routevpn_halo_off, R.color.routevpn_link, R.color.routevpn_text_primary, R.color.routevpn_text_primary)
-            VpnLook.CONNECTING -> ButtonStyle(R.color.routevpn_connecting, R.color.routevpn_halo_connecting, R.color.routevpn_connecting, R.color.routevpn_connecting, R.color.routevpn_connecting, dashed = true)
-            VpnLook.ON -> ButtonStyle(R.color.routevpn_success, R.color.routevpn_halo_on, R.color.routevpn_success_text, R.color.routevpn_text_primary, R.color.routevpn_success_text)
-            VpnLook.EXPIRED -> ButtonStyle(R.color.routevpn_disabled, R.color.routevpn_halo_expired, R.color.routevpn_text_hint, R.color.routevpn_text_hint, R.color.routevpn_danger_text)
-        }
-        if (lastStyle != style) applyButtonStyle(style)
-
-        val label = getString(
-            when (state.action) {
-                ConnectAction.CANCEL -> R.string.vpn_button_cancel
-                ConnectAction.DISCONNECT -> R.string.vpn_button_disconnect
-                ConnectAction.CONNECT, ConnectAction.NONE -> R.string.vpn_button_connect
-            },
-        )
         val none = state.access == SubscriptionAccess.NONE
+        if (lastLook != look) {
+            lastLook = look
+            drawButton(look)
+        }
         val title = getString(
             when (look) {
                 VpnLook.OFF -> R.string.vpn_status_off
@@ -205,94 +214,129 @@ class VpnActivity : RouteVpnActivity() {
                 VpnLook.EXPIRED -> if (none) R.string.vpn_status_no_plan else R.string.vpn_status_expired
             },
         )
-        val detail = when (look) {
-            VpnLook.OFF -> getString(R.string.vpn_status_off_detail)
-            VpnLook.CONNECTING -> {
-                val option = state.selectedOption
-                if (option.isAuto) getString(R.string.vpn_status_connecting_auto)
-                else getString(R.string.vpn_status_connecting_to, VpnTexts.locationName(this, option))
-            }
-            VpnLook.ON -> getString(R.string.vpn_status_on_detail)
-            VpnLook.EXPIRED -> getString(if (none) R.string.vpn_status_no_plan_detail else R.string.vpn_status_expired_detail)
-        }
-        binding.vpnConnectLabel.text = label
+        val label = getString(
+            when (state.action) {
+                ConnectAction.CANCEL -> R.string.vpn_button_cancel
+                ConnectAction.DISCONNECT -> R.string.vpn_button_disconnect
+                ConnectAction.CONNECT, ConnectAction.NONE -> R.string.vpn_button_connect
+            },
+        )
         binding.vpnStatusTitle.text = title
-        binding.vpnStatusDetail.text = detail
+        binding.vpnStatusDetail.isVisible = look == VpnLook.EXPIRED
+        if (look == VpnLook.EXPIRED) {
+            binding.vpnStatusDetail.setText(if (none) R.string.vpn_status_no_plan_detail else R.string.vpn_status_expired_detail)
+        }
         binding.vpnConnect.isEnabled = state.action != ConnectAction.NONE
         binding.vpnConnect.contentDescription = getString(R.string.vpn_button_description, label, title)
+
+        val ended = none || state.access == SubscriptionAccess.EXPIRED
+        binding.vpnRenew.isVisible = ended && state.renewUrl != null
+        binding.vpnRenew.setText(if (none) R.string.vpn_get_plan else R.string.vpn_renew)
+
+        binding.vpnTraffic.isVisible = look == VpnLook.ON
+        renderTime(state.connectedSince.takeIf { look == VpnLook.ON })
     }
 
-    private data class ButtonStyle(
-        @param:ColorRes val ring: Int,
-        @param:ColorRes val halo: Int,
-        @param:ColorRes val icon: Int,
-        @param:ColorRes val label: Int,
-        @param:ColorRes val title: Int,
-        val dashed: Boolean = false,
-    )
-
-    private fun applyButtonStyle(style: ButtonStyle) {
-        lastStyle = style
-        val density = resources.displayMetrics.density
-        val halo = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(color(style.halo))
+    private fun drawButton(look: VpnLook) {
+        val connecting = look == VpnLook.CONNECTING
+        val icon = when (look) {
+            VpnLook.OFF, VpnLook.ON -> R.color.routevpn_on_primary
+            VpnLook.CONNECTING -> R.color.routevpn_text_primary
+            VpnLook.EXPIRED -> R.color.routevpn_text_hint
         }
-        binding.vpnHalo.background = halo
-        val ring = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(color(R.color.routevpn_surface))
-            val width = (8 * density).toInt()
-            if (style.dashed) setStroke(width, color(style.ring), 14 * density, 9 * density)
-            else setStroke(width, color(style.ring))
+        val title = when (look) {
+            VpnLook.OFF, VpnLook.CONNECTING -> R.color.routevpn_text_primary
+            VpnLook.ON -> R.color.routevpn_success_text
+            VpnLook.EXPIRED -> R.color.routevpn_danger_text
         }
-        val ripple = ColorStateList.valueOf(color(style.ring) and 0x00FFFFFF or 0x33000000)
-        binding.vpnConnect.background = RippleDrawable(ripple, ring, null)
-        ImageViewCompat.setImageTintList(binding.vpnConnectIcon, ColorStateList.valueOf(color(style.icon)))
-        binding.vpnConnectLabel.setTextColor(color(style.label))
-        binding.vpnStatusTitle.setTextColor(color(style.title))
+        val circle = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(
+                when (look) {
+                    VpnLook.OFF -> color(R.color.routevpn_primary)
+                    VpnLook.CONNECTING -> Color.TRANSPARENT
+                    VpnLook.ON -> color(R.color.routevpn_connected)
+                    VpnLook.EXPIRED -> color(R.color.routevpn_disabled)
+                },
+            )
+        }
+        val mask = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.WHITE)
+        }
+        binding.vpnConnect.background = RippleDrawable(ColorStateList.valueOf(RIPPLE), circle, mask)
+        binding.vpnConnectProgress.isVisible = connecting
+        if (connecting) ringTurn.start() else ringTurn.cancel()
+        ImageViewCompat.setImageTintList(binding.vpnConnectIcon, ColorStateList.valueOf(color(icon)))
+        binding.vpnStatusTitle.setTextColor(color(title))
     }
 
-    private fun renderTiles(state: VpnUiState) {
-        val on = state.look == VpnLook.ON
-        binding.vpnTiles.isVisible = on
-        if (!on) {
-            binding.vpnTileTimeValue.stop()
+    /** [since] is null when not connected or not known; the empty line stays, so nothing moves. */
+    private fun renderTime(since: Long?) {
+        binding.vpnTime.isInvisible = since == null
+        if (since == null) {
+            binding.vpnTime.stop()
             return
         }
-        val server = state.server
-        val serverOption = server?.let { s -> state.locations.firstOrNull { it.code == s.regionCode } }
-        binding.vpnTileServerValue.text = when {
-            server != null && !server.city.isNullOrBlank() -> server.city
-            serverOption != null -> VpnTexts.locationName(this, serverOption)
-            server != null -> server.countryCode
-            else -> VpnTexts.locationName(this, state.selectedOption)
+        binding.vpnTime.base = since
+        binding.vpnTime.text = VpnFormat.duration(SystemClock.elapsedRealtime() - since, VpnTexts.locale(this))
+        binding.vpnTime.start()
+    }
+
+    private fun renderTraffic(traffic: Traffic) {
+        val locale = VpnTexts.locale(this)
+        val down = VpnFormat.dataSize(traffic.downloadPerSecond, locale)
+        val up = VpnFormat.dataSize(traffic.uploadPerSecond, locale)
+        binding.vpnDownloadSpeed.text = down.value
+        binding.vpnDownloadUnit.text = getString(R.string.vpn_traffic_per_second, down.unit)
+        binding.vpnDownloadTotal.text = getString(R.string.vpn_traffic_total, VpnFormat.dataSize(traffic.downloaded, locale))
+        binding.vpnUploadSpeed.text = up.value
+        binding.vpnUploadUnit.text = getString(R.string.vpn_traffic_per_second, up.unit)
+        binding.vpnUploadTotal.text = getString(R.string.vpn_traffic_total, VpnFormat.dataSize(traffic.uploaded, locale))
+    }
+
+    private fun renderPlan(state: VpnUiState) {
+        val subscription = state.subscription
+        val active = state.access == SubscriptionAccess.ACTIVE
+        val shown = subscription != null && (active || state.access == SubscriptionAccess.EXPIRED)
+        binding.vpnPlan.isVisible = shown
+        if (subscription == null || !shown) return
+        val end = VpnTexts.planEnd(this, subscription)
+        val ending = if (active) VpnTexts.planEnding(this, subscription) else null
+        binding.vpnPlanName.text = VpnTexts.planName(this, subscription)
+        binding.vpnPlanEnd.text = when {
+            ending != null -> ending
+            active || end.isEmpty() -> end
+            else -> getString(R.string.vpn_plan_ended, end)
         }
-        val since = state.connectedSince
-        binding.vpnTileTime.isVisible = since != null
-        if (since != null) {
-            binding.vpnTileTimeValue.base = since
-            binding.vpnTileTimeValue.text = VpnFormat.duration(SystemClock.elapsedRealtime() - since, VpnTexts.locale(this))
-            binding.vpnTileTimeValue.start()
-        } else {
-            binding.vpnTileTimeValue.stop()
-        }
+        binding.vpnPlanEnd.setTextColor(color(if (ending != null) R.color.routevpn_connecting else R.color.routevpn_text_secondary))
+        val renew = ending != null && state.renewUrl != null
+        binding.vpnPlanRenew.isVisible = renew
+        binding.vpnPlanChevron.isVisible = !renew
     }
 
     private fun renderLocation(state: VpnUiState) {
-        val option = state.selectedOption
+        val server = state.autoServer
+        val option = server ?: state.selectedOption
         val name = VpnTexts.locationName(this, option)
         LocationBadge.bind(binding.vpnLocationBadge, binding.vpnLocationAutoIcon, binding.vpnLocationCode, binding.vpnLocationFlag, option)
         binding.vpnLocationName.text = name
-        val detail = VpnTexts.locationDetail(this, option)
+        val detail = if (server != null) VpnTexts.autoServerDetail(this, server) else VpnTexts.locationDetail(this, option)
         binding.vpnLocationDetail.text = detail
         binding.vpnLocationDetail.isVisible = detail.isNotEmpty()
-        binding.vpnLocation.contentDescription = getString(R.string.vpn_location_description, name)
+        binding.vpnLocation.contentDescription = getString(
+            R.string.vpn_location_description,
+            listOf(name, detail).filter { it.isNotEmpty() }.joinToString(", "),
+        )
+    }
+
+    private fun showLocations() {
+        val state = viewModel.state.value
+        locationSheet.show(state.locations, state.selected, state.recent)
     }
 
     private fun showLocationOpen(open: Boolean) {
-        binding.vpnLocation.setStrokeColor(color(if (open) R.color.routevpn_accent else R.color.routevpn_field_border))
-        binding.vpnLocationChevron.rotation = if (open) 180f else 0f
+        binding.vpnLocation.setStrokeColor(color(if (open) R.color.routevpn_accent else R.color.routevpn_surface_border))
     }
 
     private fun handle(effect: VpnEffect) {
@@ -318,7 +362,9 @@ class VpnActivity : RouteVpnActivity() {
             VpnNotice.ConsentDenied -> getString(R.string.vpn_consent_denied)
             VpnNotice.DisconnectFailed -> getString(R.string.vpn_disconnect_failed)
         }
-        val snackbar = Snackbar.make(binding.vpnRoot, message, Snackbar.LENGTH_LONG).setTextMaxLines(4)
+        val snackbar = Snackbar.make(binding.vpnRoot, message, Snackbar.LENGTH_LONG)
+            .setTextMaxLines(4)
+            .setAnchorView(binding.vpnTabs.root)
         when ((notice as? VpnNotice.Api)?.action ?: NoticeAction.NONE) {
             NoticeAction.RENEW -> viewModel.state.value.renewUrl?.let { url -> snackbar.setAction(R.string.vpn_renew) { openRenew(url) } }
             NoticeAction.USE_AUTO -> snackbar.setAction(R.string.vpn_use_auto) { viewModel.selectLocation(LocationOption.AUTO_CODE) }
@@ -347,5 +393,9 @@ class VpnActivity : RouteVpnActivity() {
         const val TAG = "AmneziaWG/VpnActivity"
         const val STATE_UPDATE_REQUIRED = "vpn_update_required"
         const val STATE_UPDATE_URL = "vpn_update_url"
+
+        /** Press feedback on the filled button: white at 20 %. */
+        const val RIPPLE = 0x33FFFFFF
+        const val RING_TURN_MILLIS = 1100L
     }
 }

@@ -8,8 +8,8 @@
     <string name="routevpn_ok">OK</string>
     <string name="routevpn_cancel">Cancel</string>
     <string name="routevpn_loading">Loading…</string>
-    <string name="routevpn_auto" translatable="false">AUTO</string>
-    <string name="routevpn_auto_subtitle">Fastest server for you</string>
+    <string name="routevpn_auto" translatable="false">Auto</string>
+    <string name="routevpn_auto_subtitle">Fastest server</string>
     <string name="routevpn_update_required_title">Update required</string>
     <string name="routevpn_update_required_message">This version of RouteVPN is no longer supported. Update the app to continue.</string>
     <string name="routevpn_update_action">Update</string>
