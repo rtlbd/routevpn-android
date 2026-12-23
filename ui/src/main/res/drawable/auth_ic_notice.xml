@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notice at the top of the login screen. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12,3A9,9 0,1 1,12 21A9,9 0,1 1,12 3Z"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/routevpn_notice_text"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M12,11L12,16"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/routevpn_notice_text"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M12,7.6L12,7.7"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/routevpn_notice_text"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

@@ -30,10 +30,11 @@ import java.io.IOException
  * [corruptionHandler]): not a secret, and **not** cleared on sign-out (the links do not belong to
  * an account).
  *
- * The value is one versioned JSON string, `{"v":1,"links":{…},"about":{…}}`, with the blocks in
+ * The value is one versioned JSON string, `{"v":1,"links":{…},"about":{…},"login":{…}}`, with the blocks in
  * the wire shape. Every read checks the fields again with [AppInfoParser], so a value written by
  * an older build with looser rules, or damaged on disk, can never reach a screen; an unknown
- * version or unreadable value reads as [AppInfo.EMPTY].
+ * version or unreadable value reads as [AppInfo.EMPTY]. `login` came later: a value stored without it
+ * has no notice and no banner, and an older build ignores it.
  *
  * Never used for the forced-update decision: it holds no version fields.
  */
@@ -56,12 +57,12 @@ class AppInfoStore(
     /**
      * Applies one `GET /app/config` answer: each block that was sent replaces its stored fields (a
      * field null or invalid in the answer becomes null); a block that was not sent keeps them. No
-     * write when neither block was sent or nothing changed. Throws if the DataStore cannot be written.
+     * write when no block was sent or nothing changed. Throws if the DataStore cannot be written.
      */
-    suspend fun update(links: JsonElement?, about: JsonElement?) {
-        if (!AppInfoParser.isBlock(links) && !AppInfoParser.isBlock(about)) return
+    suspend fun update(links: JsonElement?, about: JsonElement?, login: JsonElement? = null) {
+        if (listOf(links, about, login).none(AppInfoParser::isBlock)) return
         dataStore.edit { prefs ->
-            val encoded = encode(AppInfoParser.merge(decode(prefs[KEY]), links, about))
+            val encoded = encode(AppInfoParser.merge(decode(prefs[KEY]), links, about, login))
             // DataStore skips the disk write when the value is unchanged.
             if (prefs[KEY] != encoded) prefs[KEY] = encoded
         }
@@ -77,6 +78,7 @@ class AppInfoStore(
         put(FIELD_VERSION, VERSION)
         put(FIELD_LINKS, AppInfoParser.linksJson(info))
         put(FIELD_ABOUT, AppInfoParser.aboutJson(info))
+        put(FIELD_LOGIN, LoginInfoParser.json(info.login))
     }.toString()
 
     private fun decode(value: String?): AppInfo {
@@ -93,7 +95,7 @@ class AppInfoStore(
             log("Stored app info is unreadable; ignoring it", null)
             return AppInfo.EMPTY
         }
-        return AppInfoParser.parse(root[FIELD_LINKS], root[FIELD_ABOUT])
+        return AppInfoParser.parse(root[FIELD_LINKS], root[FIELD_ABOUT], root[FIELD_LOGIN])
     }
 
     companion object {
@@ -119,5 +121,6 @@ class AppInfoStore(
         private const val FIELD_VERSION = "v"
         private const val FIELD_LINKS = "links"
         private const val FIELD_ABOUT = "about"
+        private const val FIELD_LOGIN = "login"
     }
 }

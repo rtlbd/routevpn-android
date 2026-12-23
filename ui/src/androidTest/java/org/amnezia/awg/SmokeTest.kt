@@ -108,6 +108,11 @@ class SmokeTest {
                 "the login screen did not open"
             }
             assertTrue("the email / card number field is not shown", waitUntil { auth.findViewById<View>(R.id.identify_input)?.isShown == true })
+            if (BuildConfig.API_BASE_URL.isEmpty() && auth.resources.getBoolean(R.bool.auth_login_notices)) {
+                // The debug mock sends both.
+                assertTrue("the notice is not shown", waitUntil { auth.findViewById<View>(R.id.login_notice)?.isShown == true })
+                assertTrue("the banner is not shown", waitUntil { auth.findViewById<View>(R.id.login_banner)?.isShown == true })
+            }
             instrumentation.runOnMainSync { auth.findViewById<View>(R.id.identify_sign_up).performClick() }
             assertTrue("Sign up does not open the registration form", waitUntil { auth.findViewById<View>(R.id.register_email_input)?.isShown == true })
             instrumentation.runOnMainSync { auth.finish() }

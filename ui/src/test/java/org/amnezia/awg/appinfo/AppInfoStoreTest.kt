@@ -17,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -159,5 +160,29 @@ class AppInfoStoreTest {
         val changed = async { withTimeout(5_000) { store.appInfo.first { it.renewUrl != null } } }
         store.update(links, about)
         assertEquals(full, changed.await())
+    }
+
+    @Test
+    fun theLoginBlockIsStoredKeptAndRemoved() = runBlocking {
+        val store = store()
+        val login = json("""{"notice":{"text":{"en":"Outage","bn":null},"url":null,"ends_at":"2027-03-21T18:00:00Z"},"banner":null}""")
+        store.update(links, about, login)
+        assertEquals(full.copy(login = LoginInfoParser.parse(login)), store.get())
+        assertEquals("Outage", store.get().login.notice?.text?.en)
+
+        // An older Core, or one that could not read its record: kept.
+        store.update(links, about)
+        store.update(links, about, JsonNull)
+        assertEquals("Outage", store.get().login.notice?.text?.en)
+
+        store.update(null, null, json("""{"notice":null,"banner":null}"""))
+        assertEquals(full, store.get())
+    }
+
+    @Test
+    fun aValueStoredBeforeTheLoginBlockIsRead() = runBlocking {
+        val dataStore = dataStore()
+        dataStore.edit { it[AppInfoStore.KEY] = """{"v":1,"links":$links,"about":$about}""" }
+        assertEquals(full, store(dataStore).get())
     }
 }

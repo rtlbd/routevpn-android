@@ -24,7 +24,7 @@ import org.amnezia.awg.account.api.AppConfigDto
  * - **Live result for the version check:** [appConfig] returns what the Core answered (or the
  *   failure). The stored copy is never turned into an [AppConfigDto]: it holds no version fields
  *   and cannot ask for, or skip, a forced update.
- * - **Links and texts:** an answer that carries a `links` or `about` block replaces that block
+ * - **Links, texts and login notices:** an answer that carries a `links`, `about` or `login` block replaces that block
  *   in [store] (a field null in the answer becomes null); an answer without them (a Core older
  *   than these keys) or with them null (the Core could not read its record) keeps the stored
  *   copy. [appInfo] shows the stored copy.
@@ -116,7 +116,7 @@ class AppInfoRepository(
     private suspend fun persist(config: AppConfigDto) {
         mutableLocalSwitching.value = AppFeatures.localSwitching(config.features)
         try {
-            store.update(config.links, config.about)
+            store.update(config.links, config.about, config.login)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

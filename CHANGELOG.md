@@ -11,6 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - "Sign up" on the login screen opens the registration form directly. An address that already has
   an account goes to its password step instead of waiting for a code that would never come.
+- The login screen can show a short notice at the top (maintenance, an outage) and a banner above
+  the version (an offer, news), when the service has one. Nothing is shown otherwise.
 
 ### Changed
 - The login screen is simpler: the logo, the field, "Log in" and "Sign up" sit together in the

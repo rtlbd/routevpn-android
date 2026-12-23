@@ -6,12 +6,16 @@ package org.amnezia.awg.auth
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.amnezia.awg.Application
 import org.amnezia.awg.BuildConfig
+import org.amnezia.awg.appinfo.LoginInfo
 import org.amnezia.awg.ui.AppUpdateCheck
 import org.amnezia.awg.ui.UpdateRequired
 
@@ -31,6 +35,11 @@ class AuthViewModel : ViewModel() {
 
     /** Non-null when `/app/config` says this build is too old (checked once per screen). */
     val updateRequired: StateFlow<UpdateRequired?> = _updateRequired.asStateFlow()
+
+    /** The notice and the banner to show now: the stored copy, then what [updateRequired]'s call brings. */
+    val loginInfo: Flow<LoginInfo> = account.appInfoRepository.appInfo
+        .map { it.login.at(System.currentTimeMillis()) }
+        .distinctUntilChanged()
 
     init {
         viewModelScope.launch {
