@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.3.2]
+
 ### Changed
 - Choosing a server location now opens a full list instead of a small dropdown. Each country is
   listed once, with its flag; a country with several cities opens to show them. You can search by
