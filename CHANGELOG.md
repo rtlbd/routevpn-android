@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.3.3]
+
 ### Added
 - "Sign up" on the login screen opens the registration form directly. An address that already has
   an account goes to its password step instead of waiting for a code that would never come.
