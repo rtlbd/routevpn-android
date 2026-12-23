@@ -21,8 +21,12 @@
     <string name="auth_resend_in">Resend code in %1$s</string>
 
     <!-- Step 1 (email or card number) -->
-    <string name="auth_identifier_hint">Enter email or card number</string>
-    <string name="auth_next">Next</string>
+    <string name="auth_identifier_hint">Email or card number</string>
+    <!-- Small label in the field while a card number is typed. -->
+    <string name="auth_card_number_label">Card number</string>
+    <!-- Followed by the "Sign up" link. -->
+    <string name="auth_new_here">New to RouteVPN?</string>
+    <string name="auth_sign_up">Sign up</string>
 
     <!-- Step 2 (password) -->
     <string name="auth_password_title">Enter your password</string>
@@ -34,6 +38,8 @@
     <!-- Registration -->
     <string name="auth_register_title">Create account</string>
     <string name="auth_register_subtitle">No account uses this email yet. Create one now, and we will email you a code to confirm it.</string>
+    <!-- Instead of the line above when the form was opened with "Sign up". -->
+    <string name="auth_register_subtitle_sign_up">We will email you a code to confirm your address.</string>
     <string name="auth_name_label">Full name</string>
     <string name="auth_name_hint">Your name</string>
     <string name="auth_register_password_hint">Create a password</string>
@@ -81,6 +87,7 @@
 
     <!-- Notices -->
     <string name="auth_notice_account_deleted">Your account has been deleted.</string>
+    <string name="auth_notice_email_has_account">This email already has an account. Log in with your password.</string>
     <string name="auth_notice_code_sent">We sent you a new code.</string>
     <string name="auth_notice_password_changed">Your password has been changed. Log in with the new password.</string>
     <string name="auth_notice_email_confirmed">Your email is confirmed. Log in with your password.</string>

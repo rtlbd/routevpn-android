@@ -89,7 +89,7 @@ class SmokeTest {
 
     /**
      * Debug build with the mock API and no stored session: the launcher routes to the login
-     * screen and its first step (email or card number) is shown. Skipped when this build has no
+     * screen, its first step (email or card number) is shown and "Sign up" opens the form. Skipped when this build has no
      * RouteVPN API or a session is stored (then the launcher opens the VPN screen instead).
      */
     @Test
@@ -108,6 +108,8 @@ class SmokeTest {
                 "the login screen did not open"
             }
             assertTrue("the email / card number field is not shown", waitUntil { auth.findViewById<View>(R.id.identify_input)?.isShown == true })
+            instrumentation.runOnMainSync { auth.findViewById<View>(R.id.identify_sign_up).performClick() }
+            assertTrue("Sign up does not open the registration form", waitUntil { auth.findViewById<View>(R.id.register_email_input)?.isShown == true })
             instrumentation.runOnMainSync { auth.finish() }
         } finally {
             instrumentation.removeMonitor(monitor)

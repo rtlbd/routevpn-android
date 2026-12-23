@@ -8,6 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- "Sign up" on the login screen opens the registration form directly. An address that already has
+  an account goes to its password step instead of waiting for a code that would never come.
+
+### Changed
+- The login screen is simpler: the logo, the field, "Log in" and "Sign up" sit together in the
+  middle on phones and tablets. A prepaid card number is grouped in fours while you type it.
+
 ## [1.3.2]
 
 ### Changed

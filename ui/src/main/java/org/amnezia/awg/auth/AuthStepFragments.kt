@@ -5,6 +5,11 @@ package org.amnezia.awg.auth
 
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
+import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
+import androidx.core.widget.doAfterTextChanged
 import org.amnezia.awg.BuildConfig
 import org.amnezia.awg.R
 import org.amnezia.awg.databinding.FragmentAuthForgotBinding
@@ -14,7 +19,7 @@ import org.amnezia.awg.databinding.FragmentAuthPasswordBinding
 import org.amnezia.awg.databinding.FragmentAuthRegisterBinding
 import org.amnezia.awg.databinding.FragmentAuthResetBinding
 
-/** Step 1 (Main.dc.html, CardError.dc.html): email or card number, Next, version. */
+/** Step 1: email or card number, Log in, Sign up, version. */
 class IdentifyFragment : AuthStepFragment(R.layout.fragment_auth_identify) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -23,18 +28,73 @@ class IdentifyFragment : AuthStepFragment(R.layout.fragment_auth_identify) {
         if (savedInstanceState == null) {
             (currentScreen() as? AuthScreen.Identify)?.prefill?.takeIf { it.isNotEmpty() }?.let { binding.identifyInput.setText(it) }
         }
+        showCardNumbers(binding)
         clearErrorOnEdit(binding.identifyInput, AuthField.IDENTIFIER)
         val submit = {
             hideKeyboard()
             viewModel.submitIdentifier(text(binding.identifyInput))
         }
-        binding.identifyNext.setOnClickListener { submit() }
+        binding.identifyLogIn.setOnClickListener { submit() }
+        binding.identifySignUp.setOnClickListener {
+            hideKeyboard()
+            viewModel.openRegister()
+        }
         onKeyboardDone(binding.identifyInput, submit)
         observe { state ->
-            showBusy(binding.identifyNext, binding.identifyProgress, state.busy, R.string.auth_next)
+            showBusy(binding.identifyLogIn, binding.identifyProgress, state.busy, R.string.auth_log_in)
+            binding.identifySignUp.isEnabled = !state.busy
             // Every error of step 1 shows under its only field (CardError design).
             showFieldError(binding.identifyField, state.errorFor(AuthField.IDENTIFIER) ?: state.generalError)
             showNotice(binding.identifyNotice, state.notice)
+        }
+    }
+
+    /** A card number is grouped while it is typed ([CardInput]) and gets a card icon and a label. */
+    private fun showCardNumbers(binding: FragmentAuthIdentifyBinding) {
+        val field = binding.identifyField
+        val input = binding.identifyInput
+        val label = binding.identifyCardLabel
+        val context = requireContext()
+        val restingTop = input.paddingTop
+        val restingBottom = input.paddingBottom
+        val labelTop = (label.layoutParams as ViewGroup.MarginLayoutParams).topMargin
+        var card = false
+
+        fun render() {
+            field.setStartIconDrawable(if (card) R.drawable.auth_ic_field_card else R.drawable.auth_ic_field_mail)
+            val tint = if (card) R.color.routevpn_link else R.color.routevpn_text_secondary
+            field.setStartIconTintList(ContextCompat.getColorStateList(context, tint))
+            // The label is part of the drawing; TalkBack reads it as the field's hint.
+            input.setHint(if (card) R.string.auth_card_number_label else R.string.auth_identifier_hint)
+            label.isVisible = card
+            // Make room for the label above the number, also with a large font.
+            input.updatePadding(
+                top = if (card) labelTop + label.lineHeight else restingTop,
+                bottom = if (card) labelTop else restingBottom,
+            )
+        }
+
+        // The number starts after the icon; the label starts at the same place.
+        input.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> label.translationX = input.compoundPaddingLeft.toFloat() }
+        render()
+        input.doAfterTextChanged { text ->
+            if (text == null) return@doAfterTextChanged
+            val edit = CardInput.edit(text.toString(), input.selectionStart, card)
+            val isCard = CardInput.isCard(edit?.text ?: text.toString())
+            if (isCard != card) {
+                card = isCard
+                render()
+            }
+            // Calls this listener again, with text that needs no further edit.
+            if (edit != null) {
+                text.replace(0, text.length, edit.text)
+                input.setSelection(edit.cursor.coerceAtMost(input.length()))
+            }
+        }
+        // Text filled in before the listener was added.
+        if (CardInput.isCard(text(input))) {
+            card = true
+            render()
         }
     }
 }
@@ -68,15 +128,19 @@ class PasswordFragment : AuthStepFragment(R.layout.fragment_auth_password) {
     }
 }
 
-/** Registration (Register.dc.html); the email comes from step 1. */
+/** Registration (Register.dc.html); the email comes from step 1, or is empty after "Sign up". */
 class RegisterFragment : AuthStepFragment(R.layout.fragment_auth_register) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val binding = FragmentAuthRegisterBinding.bind(view)
+        val email = (currentScreen() as? AuthScreen.Register)?.email.orEmpty()
         if (savedInstanceState == null) {
-            (currentScreen() as? AuthScreen.Register)?.email?.let { binding.registerEmailInput.setText(it) }
+            binding.registerEmailInput.setText(email)
             binding.registerNameInput.requestFocus()
         }
+        binding.registerSubtitle.setText(
+            if (email.isEmpty()) R.string.auth_register_subtitle_sign_up else R.string.auth_register_subtitle,
+        )
         binding.registerBack.setOnClickListener { viewModel.back() }
         binding.registerLogIn.setOnClickListener { viewModel.changeEmail() }
         clearErrorOnEdit(binding.registerNameInput, AuthField.NAME)

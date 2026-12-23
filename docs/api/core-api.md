@@ -57,7 +57,7 @@ Step 1 takes an e-mail address or a 12-digit card number.
   - `exists` and confirmed: password step, then `auth/login`.
   - `exists`, not confirmed: code step (`auth/resend-code {email, purpose: "verify_email"}`
     sends a code).
-  - not `exists`: registration.
+  - not `exists`: registration. "Sign up" on step 1 opens the same form with an empty address.
 - Card number: checked on the phone first (12 digits, Damm check digit, the same algorithm as
   the Core's `internal/cards/number.go`), then `POST cards/activate` (below).
 
@@ -65,7 +65,7 @@ Registration and codes:
 
 | Call | Answer | App |
 |---|---|---|
-| `POST auth/register {email, password}` | always `202` | The Core answers the same whether or not the address has an account, so the code screen opens either way. The name is kept on the phone and sent with `PATCH profile` after the code. |
+| `POST auth/register {email, password}` | always `202` | The Core answers the same whether or not the address has an account, but e-mails a code only for a new one. An address step 1 has not checked (typed after "Sign up", or changed on the form) therefore goes through `auth/identify` first: confirmed opens the password step with a notice, not confirmed asks for a code with `auth/resend-code`. The name is kept on the phone and sent with `PATCH profile` after the code. |
 | `POST auth/verify-email/code {email, code, password?}` | `200 {data: TokenPair}` or `204` | Whoever confirms an address with a code becomes the account's owner (Core ADR-0031, amendment of 2026-12-13): the password becomes `password`, or none when it is left out, and earlier sessions end. The app sends the password registered in the same process for that address, kept in memory only; after a restart, or when the code screen was opened from sign-in, it sends none and the user sets one with "Forgot password". `200`: signed in. `204`: confirmed but no session was started (the address was registered before); the app opens the password step with a notice. Wrong or expired code: `401 invalid_login_code`. |
 | `POST auth/forgot-password {email}` | `202` | |
 | `POST auth/reset-password/code {email, code, new_password}` | `204` | Then the password step. |

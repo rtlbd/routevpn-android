@@ -11,8 +11,10 @@
     <string name="auth_resend_code">আবার কোড পাঠান</string>
     <string name="auth_resend_in">%1$s পরে আবার কোড পাঠানো যাবে</string>
 
-    <string name="auth_identifier_hint">ইমেইল বা কার্ড নম্বর লিখুন</string>
-    <string name="auth_next">পরবর্তী</string>
+    <string name="auth_identifier_hint">ইমেইল বা কার্ড নম্বর</string>
+    <string name="auth_card_number_label">কার্ড নম্বর</string>
+    <string name="auth_new_here">RouteVPN-এ নতুন?</string>
+    <string name="auth_sign_up">সাইন আপ</string>
 
     <string name="auth_password_title">আপনার পাসওয়ার্ড দিন</string>
     <string name="auth_password_subtitle">আবার স্বাগতম।</string>
@@ -22,6 +24,7 @@
 
     <string name="auth_register_title">অ্যাকাউন্ট তৈরি করুন</string>
     <string name="auth_register_subtitle">এই ইমেইলে এখনো কোনো অ্যাকাউন্ট নেই। এখনই একটি তৈরি করুন, নিশ্চিত করতে আমরা আপনাকে ইমেইলে একটি কোড পাঠাব।</string>
+    <string name="auth_register_subtitle_sign_up">ইমেইল নিশ্চিত করতে আমরা আপনাকে একটি কোড পাঠাব।</string>
     <string name="auth_name_label">পুরো নাম</string>
     <string name="auth_name_hint">আপনার নাম</string>
     <string name="auth_register_password_hint">একটি পাসওয়ার্ড দিন</string>
@@ -62,6 +65,7 @@
     <string name="auth_error_code_invalid">৬ অঙ্কের কোডটি লিখুন।</string>
 
     <string name="auth_notice_account_deleted">আপনার অ্যাকাউন্ট মুছে ফেলা হয়েছে।</string>
+    <string name="auth_notice_email_has_account">এই ইমেইলে আগে থেকেই অ্যাকাউন্ট আছে। পাসওয়ার্ড দিয়ে লগ ইন করুন।</string>
     <string name="auth_notice_code_sent">আমরা আপনাকে নতুন কোড পাঠিয়েছি।</string>
     <string name="auth_notice_password_changed">আপনার পাসওয়ার্ড পরিবর্তন হয়েছে। নতুন পাসওয়ার্ড দিয়ে লগ ইন করুন।</string>
     <string name="auth_notice_email_confirmed">আপনার ইমেইল নিশ্চিত হয়েছে। পাসওয়ার্ড দিয়ে লগ ইন করুন।</string>
