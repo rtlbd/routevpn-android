@@ -29,17 +29,20 @@ import org.amnezia.awg.account.session.AccountKind
 import org.amnezia.awg.databinding.AccountDialogDeleteBinding
 import org.amnezia.awg.databinding.ActivityAccountBinding
 import org.amnezia.awg.navigation.Navigation
+import org.amnezia.awg.splittunnel.SplitTunnelSummary
 import org.amnezia.awg.ui.ApiErrorMessages
+import org.amnezia.awg.ui.MainTab
 import org.amnezia.awg.ui.MenuRowEnd
 import org.amnezia.awg.ui.MenuRows
 import org.amnezia.awg.ui.RouteVpnActivity
+import org.amnezia.awg.ui.setSubtitle
 import org.amnezia.awg.ui.setUp
 import java.text.DateFormat
 import java.util.Date
 
 /**
- * The menu, opened from the VPN screen's hamburger button: who is signed in and the plan (with
- * Renew), ACCOUNT (Devices, Settings), HELP (FAQ, Support), ABOUT (Privacy Policy, Terms of
+ * The menu, the third entry of the bottom bar it shares with the VPN screen: who is signed in and
+ * the plan (with Renew), ACCOUNT (Devices, Split tunnelling, Settings), HELP (FAQ, Support), ABOUT (Privacy Policy, Terms of
  * Service, About RouteVPN), Log out, Delete account and the app version. Link entries come from
  * the server (`AppInfo`) and are hidden while their link is null ([MenuLinks]). The state lives
  * in [AccountViewModel].
@@ -69,12 +72,17 @@ class AccountActivity : RouteVpnActivity() {
         }
         onBackPressedDispatcher.addCallback(this, blockBack)
 
-        binding.accountToolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        binding.accountTabs.setUp(MainTab.MENU) { tab ->
+            startActivity(Navigation.home(this, locations = tab == MainTab.LOCATIONS))
+        }
         binding.accountVersion.text = getString(R.string.routevpn_version_format, BuildConfig.VERSION_NAME)
         binding.accountSubscriptionRetry.setOnClickListener { viewModel.loadSubscription() }
         binding.accountRenew.setOnClickListener { openLink(Navigation.openRenew(this, appInfo().renewUrl)) }
         binding.accountDevicesRow.setUp(R.drawable.account_ic_devices, R.string.account_devices, MenuRowEnd.CHEVRON) {
             startActivity(Navigation.devices(this))
+        }
+        binding.accountSplitRow.setUp(R.drawable.settings_ic_split, R.string.split_tunnel_title, MenuRowEnd.CHEVRON) {
+            startActivity(Navigation.splitTunnel(this))
         }
         binding.accountSettingsRow.setUp(R.drawable.account_ic_settings, R.string.account_settings, MenuRowEnd.CHEVRON) {
             startActivity(Navigation.settings(this))
@@ -104,6 +112,7 @@ class AccountActivity : RouteVpnActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { viewModel.state.collect { render(it) } }
                 launch { viewModel.events.collect { onEvent(it) } }
+                launch { Application.getAccount().splitTunnel.summary.collect(::renderSplitTunnel) }
             }
         }
     }
@@ -135,6 +144,23 @@ class AccountActivity : RouteVpnActivity() {
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.isEnabled = !deleting
             deleteBinding?.accountDeleteField?.isEnabled = !deleting
         }
+    }
+
+    /** "Off" at the end of the row; when on, "On" and what it does under the title. */
+    private fun renderSplitTunnel(summary: SplitTunnelSummary) {
+        val off = summary == SplitTunnelSummary.Off
+        binding.accountSplitRow.menuRowValue.isVisible = true
+        binding.accountSplitRow.menuRowValue.setText(if (off) R.string.split_tunnel_summary_off else R.string.split_tunnel_summary_on)
+        binding.accountSplitRow.setSubtitle(
+            when (summary) {
+                SplitTunnelSummary.Off -> ""
+                SplitTunnelSummary.NoneSelected -> getString(R.string.split_tunnel_summary_none)
+                is SplitTunnelSummary.Bypass ->
+                    resources.getQuantityString(R.plurals.split_tunnel_summary_bypass, summary.count, summary.count)
+                is SplitTunnelSummary.OnlyThese ->
+                    resources.getQuantityString(R.plurals.split_tunnel_summary_only, summary.count, summary.count)
+            },
+        )
     }
 
     /** Link rows without a link are hidden, and so is HELP without FAQ and Support. */
@@ -207,7 +233,7 @@ class AccountActivity : RouteVpnActivity() {
         binding.accountStatusBadge.setTextColor(
             ContextCompat.getColor(this, if (active) R.color.routevpn_on_success_badge else R.color.routevpn_danger_text),
         )
-        binding.accountPlan.text = planLabel(summary.plan)
+        binding.accountPlan.text = summary.plan?.label(this) ?: getString(R.string.account_plan_none)
         val date = summary.expiresAtMillis?.let { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it)) }
         binding.accountExpiry.text = when {
             summary.status == SubscriptionSummary.Status.NONE -> getString(R.string.account_no_plan_body)
@@ -222,14 +248,6 @@ class AccountActivity : RouteVpnActivity() {
         }
     }
 
-    private fun planLabel(plan: PlanName?): String = when (plan) {
-        null -> getString(R.string.account_plan_none)
-        PlanName.Monthly -> getString(R.string.account_plan_monthly)
-        PlanName.Yearly -> getString(R.string.account_plan_yearly)
-        PlanName.Prepaid -> getString(R.string.account_plan_prepaid)
-        is PlanName.Other -> plan.text
-    }
-
     private fun onEvent(event: AccountViewModel.Event) {
         when (event) {
             is AccountViewModel.Event.OpenAuth -> {
@@ -242,7 +260,7 @@ class AccountActivity : RouteVpnActivity() {
     }
 
     private fun openLink(opened: Boolean) {
-        if (!opened) Snackbar.make(binding.root, R.string.routevpn_open_link_failed, Snackbar.LENGTH_LONG).show()
+        if (!opened) Snackbar.make(binding.root, R.string.routevpn_open_link_failed, Snackbar.LENGTH_LONG).setAnchorView(binding.accountTabs.root).show()
     }
 
     private fun confirmSignOut() {
@@ -313,7 +331,7 @@ class AccountActivity : RouteVpnActivity() {
             field.error = message
             if (result is ApiResult.Failure && result.code in WRONG_CONFIRMATION) deleteBinding?.accountDeleteInput?.text?.clear()
         } else {
-            Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).show()
+            Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).setAnchorView(binding.accountTabs.root).show()
         }
     }
 

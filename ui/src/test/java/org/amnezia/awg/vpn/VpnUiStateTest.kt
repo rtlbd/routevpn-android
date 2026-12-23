@@ -7,9 +7,11 @@ import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.AppConfigDto
 import org.amnezia.awg.account.api.ErrorCodes
 import org.amnezia.awg.account.api.LocationDto
+import org.amnezia.awg.account.api.ServerDto
 import org.amnezia.awg.account.api.SubscriptionDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -45,6 +47,34 @@ class VpnUiStateTest {
 
         // Unknown subscription (not loaded, offline): connecting is allowed.
         assertEquals(ConnectAction.CONNECT, VpnUiState().action)
+    }
+
+    @Test
+    fun autoServerIsTheRegionAutoChoseWhileConnected() {
+        val india = LocationOption("in", "IN", listOf("Mumbai", "Delhi"), withCity = true, load = ServerLoad.LOW)
+        val on = VpnUiState(
+            tunnel = TunnelStatus.CONNECTED,
+            locations = listOf(LocationOption.AUTO, india),
+            server = ServerDto("IN", "in", "Mumbai"),
+        )
+        assertEquals(LocationOption("in", "IN", listOf("Mumbai")), on.autoServer)
+        // No city from the Core: the region's own ones; a region no longer listed still shows.
+        assertEquals(listOf("Mumbai", "Delhi"), on.copy(server = ServerDto("in", "IN")).autoServer?.cities)
+        assertEquals(LocationOption("sg", "SG"), on.copy(server = ServerDto("sg", "SG", " ")).autoServer)
+
+        assertNull(on.copy(tunnel = TunnelStatus.DOWN).autoServer)
+        assertNull(on.copy(working = true).autoServer)
+        assertNull(on.copy(server = null).autoServer)
+        // A region the user picked is shown as picked.
+        assertNull(on.copy(selected = "in").autoServer)
+    }
+
+    @Test
+    fun distinctCityLeavesOutACityNamedLikeItsCountry() {
+        assertEquals("Mumbai", LocationOption("in", "IN", listOf("Mumbai", "Delhi")).distinctCity)
+        assertNull(LocationOption("sg", "SG", listOf("Singapore")).distinctCity)
+        assertNull(LocationOption("sg", "SG", listOf(" ")).distinctCity)
+        assertNull(LocationOption("sg", "SG").distinctCity)
     }
 
     @Test

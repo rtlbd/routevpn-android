@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- "NEW" chip after a menu row's title (Settings: Split tunnelling). -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="@color/routevpn_chip" />
-    <corners android:radius="6dp" />
-</shape>

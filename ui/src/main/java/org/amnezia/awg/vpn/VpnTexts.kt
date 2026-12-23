@@ -7,10 +7,13 @@ import android.content.Context
 import androidx.core.os.ConfigurationCompat
 import org.amnezia.awg.R
 import org.amnezia.awg.account.api.SubscriptionDto
+import org.amnezia.awg.accountui.PlanName
+import org.amnezia.awg.accountui.label
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 
-/** String resources for the VPN screen's data (location rows, plan pill, expired card). */
+/** String resources for the VPN screen's data (location card and rows, plan row). */
 object VpnTexts {
     fun locationName(context: Context, option: LocationOption): String =
         if (option.isAuto) context.getString(R.string.routevpn_auto) else option.name(locale(context))
@@ -21,26 +24,37 @@ object VpnTexts {
         else -> option.cities.joinToString(", ")
     }
 
-    /** "Monthly plan · active until 11 Jan 2027" (or shorter when the API leaves fields out). */
-    fun activePlan(context: Context, subscription: SubscriptionDto): String {
-        val locale = locale(context)
-        val plan = VpnFormat.planName(subscription.plan, locale)
-        val until = VpnFormat.date(subscription.expiresAt, locale, ZoneId.systemDefault())
-        return when {
-            plan != null && until != null -> context.getString(R.string.vpn_plan_active_until, plan, until)
-            plan != null -> context.getString(R.string.vpn_plan_active_named, plan)
-            until != null -> context.getString(R.string.vpn_plan_active_date, until)
-            else -> context.getString(R.string.vpn_plan_active)
-        }
+    /**
+     * The location card's second line while connected to a server that AUTO chose
+     * ([VpnUiState.autoServer]): "Auto · Mumbai", so the choice stays visible; only "Auto" for a
+     * city named like its country (Singapore), which the first line already says.
+     */
+    fun autoServerDetail(context: Context, server: LocationOption): String {
+        val auto = context.getString(R.string.routevpn_auto)
+        return server.distinctCity?.let { "$auto · $it" } ?: auto
     }
 
-    /** Body of the "Your subscription has ended" card. */
-    fun expiredBody(context: Context, subscription: SubscriptionDto?): String {
-        val until = VpnFormat.date(subscription?.expiresAt, locale(context), ZoneId.systemDefault())
-        return if (until != null) context.getString(R.string.vpn_expired_body, until)
-        else context.getString(R.string.vpn_expired_body_no_date)
+    /** "Monthly plan", or "Plan" when the API sent no name. */
+    fun planName(context: Context, subscription: SubscriptionDto): String =
+        PlanName.of(subscription.plan)?.label(context) ?: context.getString(R.string.vpn_plan_unnamed)
+
+    /** "22 Jan 2027"; empty when the API sent no end date. */
+    fun planEnd(context: Context, subscription: SubscriptionDto): String =
+        VpnFormat.date(subscription.expiresAt, locale(context), ZoneId.systemDefault()).orEmpty()
+
+    /** "3 days left" / "Ends today" when the plan ends within [ENDING_DAYS] days; null before that. */
+    fun planEnding(context: Context, subscription: SubscriptionDto): String? {
+        val zone = ZoneId.systemDefault()
+        val days = VpnFormat.daysLeft(subscription.expiresAt, LocalDate.now(zone), zone) ?: return null
+        return when {
+            days > ENDING_DAYS -> null
+            days <= 0 -> context.getString(R.string.vpn_plan_ends_today)
+            else -> context.resources.getQuantityString(R.plurals.vpn_plan_days_left, days.toInt(), days.toInt())
+        }
     }
 
     fun locale(context: Context): Locale =
         ConfigurationCompat.getLocales(context.resources.configuration)[0] ?: Locale.getDefault()
+
+    private const val ENDING_DAYS = 3L
 }

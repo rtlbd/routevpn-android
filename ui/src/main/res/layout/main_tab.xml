@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One entry of main_tabs.xml: icon (in a filled pill when selected) over its label. The icon and
+     text are set by MainTabs.kt; children follow the root's selected state. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:background="?attr/selectableItemBackgroundBorderless"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center"
+    android:minHeight="64dp"
+    android:orientation="vertical"
+    android:paddingTop="6dp"
+    android:paddingBottom="6dp">
+
+    <FrameLayout
+        android:layout_width="56dp"
+        android:layout_height="30dp"
+        android:background="@drawable/main_bg_tab_icon">
+
+        <ImageView
+            android:id="@+id/main_tab_icon"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            app:tint="@color/main_tab_icon"
+            tools:src="@drawable/main_ic_home" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/main_tab_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:maxLines="1"
+        android:textAppearance="@style/TextAppearance.RouteVPN.Caption"
+        android:textColor="@color/main_tab_label"
+        tools:text="@string/main_tab_home" />
+</LinearLayout>

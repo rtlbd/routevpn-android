@@ -5,6 +5,7 @@ package org.amnezia.awg
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -25,12 +26,17 @@ import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.config.BadConfigException
 import org.amnezia.awg.config.Config
 import org.amnezia.awg.databinding.ActivityAccountBinding
+import org.amnezia.awg.databinding.ActivityVpnBinding
+import org.amnezia.awg.databinding.MainTabsBinding
 import org.amnezia.awg.launch.LaunchActivity
 import org.amnezia.awg.settings.RouteSettingsActivity
 import org.amnezia.awg.splittunnel.SplitTunnelActivity
 import org.amnezia.awg.splittunnel.SplitTunnelMode
+import org.amnezia.awg.ui.MainTab
+import org.amnezia.awg.ui.setUp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
@@ -145,8 +151,8 @@ class SmokeTest {
     }
 
     /**
-     * The RouteVPN settings screen (split tunnelling, tile, logs) needs no session, and shows no version and no
-     * engine name: the app version is at the bottom of the menu only.
+     * The RouteVPN settings screen (tile, logs) needs no session, and shows no version and no
+     * engine name: the app version is at the bottom of the menu only. Split tunnelling is in the menu.
      */
     @Test
     fun settingsScreenStartsWithoutCrashing() {
@@ -157,37 +163,8 @@ class SmokeTest {
                 assertTrue(texts.toString(), texts.isNotEmpty())
                 assertFalse(texts.toString(), texts.any { it.contains(BuildConfig.VERSION_NAME) })
                 assertFalse(texts.toString(), texts.any { it.contains("AmneziaWG", ignoreCase = true) })
+                assertFalse(texts.toString(), activity.getString(R.string.split_tunnel_title) in texts)
             }
-        }
-    }
-
-    /**
-     * Settings starts with the Split tunnelling row: title, "NEW" chip and a summary of the setting
-     * (read from the settings DataStore), and the row opens the split-tunnelling screen.
-     */
-    @Test
-    fun settingsShowsTheSplitTunnellingRow() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val monitor = instrumentation.addMonitor(SplitTunnelActivity::class.java.name, null, false)
-        try {
-            ActivityScenario.launch(RouteSettingsActivity::class.java).use { scenario ->
-                assertTrue("the summary did not appear", scenario.waitFor { it.findViewById<View>(R.id.settings_split_row)?.findViewById<View>(R.id.menu_row_subtitle)?.isShown == true })
-                scenario.onActivity { activity ->
-                    val row = activity.findViewById<View>(R.id.settings_split_row)
-                    assertEquals(activity.getString(R.string.split_tunnel_title), row.findViewById<TextView>(R.id.menu_row_title).text.toString())
-                    assertTrue(row.findViewById<View>(R.id.menu_row_badge).isShown)
-                    // First row of the card.
-                    val card = row.parent as ViewGroup
-                    assertEquals(0, card.indexOfChild(row))
-                    row.performClick()
-                }
-                val opened: Activity = requireNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 10_000)) {
-                    "the split-tunnelling screen did not open"
-                }
-                instrumentation.runOnMainSync { opened.finish() }
-            }
-        } finally {
-            instrumentation.removeMonitor(monitor)
         }
     }
 
@@ -212,22 +189,51 @@ class SmokeTest {
     }
 
     /**
-     * The screen behind the VPN screen's hamburger button is titled "Menu" (English resources), and
-     * so is the button for screen readers. Checked on the inflated layout, so no session is needed
-     * (with none, the live screen would open login at once).
+     * The menu is titled "Menu" (English resources), has the Split tunnelling row and the bottom
+     * bar. Checked on the inflated layout, so no session is needed (with none, the live screen
+     * would open login at once).
      */
     @Test
     fun menuScreenIsTitledMenu() {
-        val english = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) })
+        val english = englishThemedContext()
         assertEquals("Menu", english.getString(R.string.account_menu_title))
-        assertEquals("Menu", english.getString(R.string.vpn_menu_description))
         var title: CharSequence? = null
+        var selected: List<Boolean> = emptyList()
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            val binding = ActivityAccountBinding.inflate(LayoutInflater.from(ContextThemeWrapper(english, R.style.Theme_RouteVPN)))
+            val binding = ActivityAccountBinding.inflate(LayoutInflater.from(english))
             title = binding.accountToolbar.title
+            assertNotNull(binding.accountSplitRow.menuRowValue)
+            binding.accountTabs.setUp(MainTab.MENU) {}
+            selected = tabs(binding.accountTabs)
         }
         assertEquals("Menu", title?.toString())
+        assertEquals(listOf(false, false, true), selected)
     }
+
+    /** The VPN screen's layout inflates on this API level, and its bottom bar reports the taps. */
+    @Test
+    fun vpnScreenLayoutHasTheBottomBar() {
+        val english = englishThemedContext()
+        val tapped = mutableListOf<MainTab>()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val binding = ActivityVpnBinding.inflate(LayoutInflater.from(english))
+            binding.vpnTabs.setUp(MainTab.HOME) { tapped += it }
+            assertEquals(listOf(true, false, false), tabs(binding.vpnTabs))
+            assertEquals("Locations", binding.vpnTabs.mainTabLocations.mainTabLabel.text.toString())
+            binding.vpnTabs.mainTabHome.root.performClick() // Already here: nothing.
+            binding.vpnTabs.mainTabLocations.root.performClick()
+            binding.vpnTabs.mainTabMenu.root.performClick()
+        }
+        assertEquals(listOf(MainTab.LOCATIONS, MainTab.MENU), tapped)
+    }
+
+    private fun englishThemedContext(): Context {
+        val configuration = Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) }
+        return ContextThemeWrapper(context.createConfigurationContext(configuration), R.style.Theme_RouteVPN)
+    }
+
+    private fun tabs(bar: MainTabsBinding) =
+        listOf(bar.mainTabHome, bar.mainTabLocations, bar.mainTabMenu).map { it.root.isSelected }
 
     /** About RouteVPN opens without a session (it shows stored links only) and has no version. */
     @Test

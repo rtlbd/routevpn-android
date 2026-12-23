@@ -71,6 +71,13 @@ data class LocationOption(
     val cityLabel: String
         get() = cities.filter { it.isNotBlank() }.joinToString(", ").ifEmpty { code.uppercase(Locale.ROOT) }
 
+    /**
+     * The first city, or null when there is none or it is named like its country (Singapore), in
+     * English as the Core sends city names.
+     */
+    val distinctCity: String?
+        get() = cities.firstOrNull()?.takeIf { it.isNotBlank() && it != countryName(countryCode, Locale.ENGLISH) }
+
     /** "Singapore", or "United States · New York" when [withCity]; empty for AUTO. */
     fun name(locale: Locale): String {
         if (isAuto) return ""
@@ -120,7 +127,7 @@ data class LocationOption(
     }
 }
 
-/** Look of the connect button and status texts (Vpn.dc.html `status`). */
+/** Look of the connect button and status texts. */
 enum class VpnLook { OFF, CONNECTING, ON, EXPIRED }
 
 /** What tapping the round button does. */
@@ -185,6 +192,20 @@ data class VpnUiState(
     /** The selected entry; a remembered region missing from the list is shown by its code. */
     val selectedOption: LocationOption
         get() = locations.firstOrNull { it.code == selected } ?: LocationOption.unlisted(selected)
+
+    /** While connected with AUTO selected: the region it chose, if known; otherwise null. */
+    val autoServer: LocationOption?
+        get() {
+            val chosen = server?.takeIf { look == VpnLook.ON && selected == LocationOption.AUTO_CODE } ?: return null
+            val code = LocationOption.normalize(chosen.regionCode)
+            if (code == LocationOption.AUTO_CODE) return null
+            val listed = locations.firstOrNull { it.code == code }
+            return LocationOption(
+                code = code,
+                countryCode = chosen.countryCode.uppercase(Locale.ROOT),
+                cities = listOfNotNull(chosen.city?.takeIf { it.isNotBlank() }).ifEmpty { listed?.cities.orEmpty() },
+            )
+        }
 }
 
 /** Extra action offered with a [VpnNotice.Api] message. */

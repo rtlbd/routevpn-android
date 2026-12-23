@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import org.amnezia.awg.Application
 import org.amnezia.awg.BuildConfig
 import org.amnezia.awg.account.store.SelectedLocationStore
@@ -43,6 +44,10 @@ class VpnViewModel : ViewModel() {
 
     val state: StateFlow<VpnUiState> = controller.state
     val effects: Flow<VpnEffect> = controller.effects
+
+    /** Download and upload while connected, null otherwise. Reads the engine only while collected. */
+    val traffic: Flow<Traffic?> = TrafficFeed(gateway::trafficTotals, SystemClock::elapsedRealtime)
+        .of(controller.state.map { it.look == VpnLook.ON })
 
     fun onVisible() = controller.onVisible()
 

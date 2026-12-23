@@ -88,7 +88,7 @@ testing on API 34–36.
 ## Split tunnelling (per-app)
 
 Package `ui/.../splittunnel/`, wired by `SplitTunnelContainer` (`Application.getAccount().splitTunnel`,
-every build). Screen: Settings → "Split tunnelling" (`SplitTunnelActivity`).
+every build). Screen: Menu → "Split tunnelling" (`SplitTunnelActivity`).
 
 - **Setting:** `SplitTunnelStore` in the app's `settings` DataStore (`routevpn_split_tunnel_enabled`,
   `_mode`, `_excluded`, `_included`): on/off, mode EXCLUDE ("selected apps bypass VPN") or INCLUDE
@@ -150,7 +150,10 @@ every build). Screen: Settings → "Split tunnelling" (`SplitTunnelActivity`).
 
 ## Battery and memory
 
-- No polling loops in app code; the engine's status thread stops after the first handshake.
+- No polling loops in app code; the engine's status thread stops after the first handshake. The one
+  exception is `vpn/TrafficFeed` (download/upload on the VPN screen): the engine has no traffic
+  callback, so it reads the counters once a second, only while that screen is visible (collected in
+  `repeatOnLifecycle(STARTED)`) and the VPN is connected. Do not collect it anywhere else.
 - `PersistentKeepalive` (usually 25 s) is what keeps NAT mappings alive; do not add app-level pings.
 - Avoid wake locks and exact alarms for reconnection; rely on `NetworkCallback`.
 - Test Doze: `adb shell dumpsys deviceidle force-idle`, then verify the tunnel recovers on unidle.

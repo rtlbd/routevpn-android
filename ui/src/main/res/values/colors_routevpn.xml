@@ -30,15 +30,12 @@
 
     <!-- Status -->
     <color name="routevpn_error">#FF9B9B</color>
-    <color name="routevpn_danger">#D64E58</color>
     <color name="routevpn_danger_text">#F08A91</color>
     <color name="routevpn_danger_border">#5A2D35</color>
     <color name="routevpn_danger_surface">#2A1E27</color>
     <color name="routevpn_danger_title">#F4A3A9</color>
-    <color name="routevpn_danger_body">#D9C3C6</color>
     <!-- Icon tile of the Log out / Delete account rows: danger at 25 % over the card. -->
     <color name="routevpn_danger_tile">#40D64E58</color>
-    <color name="routevpn_success">#4CAF7D</color>
     <color name="routevpn_success_text">#6FD19C</color>
     <color name="routevpn_success_badge">#1E3B30</color>
     <color name="routevpn_on_success_badge">#7FD8A8</color>
@@ -54,6 +51,8 @@
     <color name="routevpn_primary_on_light">#1D4ED8</color>
     <!-- Switch track outline and thumb when off. -->
     <color name="routevpn_switch_off">#8A97A8</color>
+    <!-- Connect button while connected; white on it is 4:1. -->
+    <color name="routevpn_connected">#2F8F62</color>
     <color name="routevpn_disabled">#3A4A5C</color>
 
     <!-- Login screen: the notice at the top, the banner above the version. -->
@@ -62,10 +61,4 @@
     <color name="routevpn_banner_offer">#24503F</color>
     <color name="routevpn_banner_news">#22395F</color>
     <color name="routevpn_on_banner">#F2F6F9</color>
-
-    <!-- Connect button halo behind the ring (state colours at low alpha) -->
-    <color name="routevpn_halo_off">#1F3B82F0</color>
-    <color name="routevpn_halo_connecting">#1FF5B54A</color>
-    <color name="routevpn_halo_on">#294CAF7D</color>
-    <color name="routevpn_halo_expired">#403A4A5C</color>
 </resources>

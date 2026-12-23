@@ -14,8 +14,8 @@
     <string name="api_error_subscription_required">You have no active plan. Add a card to connect.</string>
     <string name="api_error_device_limit">You have reached your device limit. Remove a device you no longer use.</string>
     <string name="api_error_bandwidth">You have used all the data of your plan for this period.</string>
-    <string name="api_error_no_server">No server is available in this location right now. Try AUTO.</string>
-    <string name="api_error_country_not_available">Your plan does not include this location. Choose another one or AUTO.</string>
+    <string name="api_error_no_server">No server is available in this location right now. Try Auto.</string>
+    <string name="api_error_country_not_available">Your plan does not include this location. Choose another one or Auto.</string>
     <string name="api_error_connection_not_ready">The server is not ready yet. Please try again.</string>
     <string name="api_error_invalid_card_format">Check the card number: it has 12 digits.</string>
     <string name="api_error_network">No internet connection. Check your connection and try again.</string>

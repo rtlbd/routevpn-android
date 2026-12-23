@@ -5,7 +5,7 @@
     <dimen name="routevpn_field_height">52dp</dimen>
     <dimen name="routevpn_button_height">52dp</dimen>
     <dimen name="routevpn_corner_field">12dp</dimen>
-    <dimen name="routevpn_corner_card">16dp</dimen>
+    <dimen name="routevpn_corner_card">24dp</dimen>
     <dimen name="routevpn_gap_small">8dp</dimen>
     <dimen name="routevpn_gap">16dp</dimen>
     <dimen name="routevpn_gap_large">24dp</dimen>

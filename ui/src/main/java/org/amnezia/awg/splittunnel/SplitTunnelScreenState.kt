@@ -216,7 +216,7 @@ object SplitTunnelScreen {
         Character.isLetter(codePoint) && (codePoint <= 0x024F || codePoint in 0x1E00..0x1EFF)
 }
 
-/** The Settings row's summary of the setting ("Off", "2 apps bypass VPN", "Only 3 apps use VPN"). */
+/** The menu row's summary of the setting ("Off", "2 apps bypass VPN", "Only 3 apps use VPN"). */
 sealed interface SplitTunnelSummary {
     data object Off : SplitTunnelSummary
 
@@ -240,7 +240,7 @@ sealed interface SplitTunnelSummary {
     }
 }
 
-/** The Settings row's summary as a flow. Plain Kotlin. */
+/** The menu row's summary as a flow. Plain Kotlin. */
 object SplitTunnelSummaries {
     /**
      * [SplitTunnelSummary] for every stored [settings] value; [resolve] says what the config would

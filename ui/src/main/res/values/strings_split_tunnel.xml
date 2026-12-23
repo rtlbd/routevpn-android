@@ -1,15 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Split tunnelling: the screen (SplitTunnelActivity), its Settings row and the messages after a
+<!-- Split tunnelling: the screen (SplitTunnelActivity), its menu row and the messages after a
      change. From the approved design ("Split tunnelling", English). -->
 <resources>
     <string name="split_tunnel_title">Split tunnelling</string>
 
-    <!-- Settings row: a small chip after the title. -->
-    <string name="split_tunnel_new_badge">NEW</string>
-    <!-- Settings row summary. -->
+    <!-- Menu row: "Off" or "On" at its end, and what it does under the title. -->
     <string name="split_tunnel_summary_off">Off</string>
+    <string name="split_tunnel_summary_on">On</string>
     <!-- On, but no installed app is chosen in the current mode: every app uses the VPN. -->
-    <string name="split_tunnel_summary_none">On, no app selected</string>
+    <string name="split_tunnel_summary_none">No app selected</string>
     <plurals name="split_tunnel_summary_bypass">
         <item quantity="one">%d app bypasses VPN</item>
         <item quantity="other">%d apps bypass VPN</item>

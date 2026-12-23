@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Menu (opened from the VPN screen's hamburger button): profile and plan card, ACCOUNT
-     (Devices, Settings), HELP (FAQ, Support), ABOUT (Privacy Policy, Terms of Service, About
+<!-- Menu (third entry of the bottom bar): profile and plan card, ACCOUNT
+     (Devices, Split tunnelling, Settings), HELP (FAQ, Support), ABOUT (Privacy Policy, Terms of Service, About
      RouteVPN), Log out / Delete account, version. Link rows and sections without a link from the
      server are hidden. AccountActivity fills in the texts and icons of the rows (menu_row). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -10,10 +10,9 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?android:colorBackground"
-    android:paddingStart="20dp"
-    android:paddingTop="8dp"
-    android:paddingEnd="20dp"
-    android:paddingBottom="@dimen/routevpn_gap_large">
+    android:paddingStart="@dimen/vpn_screen_padding"
+    android:paddingTop="@dimen/vpn_header_top"
+    android:paddingEnd="@dimen/vpn_screen_padding">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -24,17 +23,16 @@
             android:id="@+id/account_toolbar"
             android:layout_width="match_parent"
             android:layout_height="56dp"
-            android:layout_marginStart="-12dp"
-            app:contentInsetStartWithNavigation="0dp"
-            app:navigationContentDescription="@string/account_back"
-            app:navigationIcon="@drawable/account_ic_back"
-            app:title="@string/account_menu_title" />
+            app:title="@string/account_menu_title"
+            app:titleCentered="true" />
 
         <androidx.core.widget.NestedScrollView
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:fillViewport="true">
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:paddingBottom="@dimen/main_tabs_space">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -234,6 +232,12 @@
                         <View style="@style/Widget.RouteVPN.MenuDivider" />
 
                         <include
+                            android:id="@+id/account_split_row"
+                            layout="@layout/menu_row" />
+
+                        <View style="@style/Widget.RouteVPN.MenuDivider" />
+
+                        <include
                             android:id="@+id/account_settings_row"
                             layout="@layout/menu_row" />
                     </LinearLayout>
@@ -356,7 +360,11 @@
         </androidx.core.widget.NestedScrollView>
     </LinearLayout>
 
-    <!-- Shown while logging out or deleting the account; blocks taps. -->
+    <include
+        android:id="@+id/account_tabs"
+        layout="@layout/main_tabs" />
+
+    <!-- Shown while logging out or deleting the account; blocks taps, the bottom bar's too. -->
     <LinearLayout
         android:id="@+id/account_busy"
         android:layout_width="match_parent"
