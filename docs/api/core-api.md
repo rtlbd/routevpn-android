@@ -379,7 +379,7 @@ update_url, links, about, login, home, pages, features?}`:
   link or picture shows it again and a moved end does not. Closing is not reported to the Core.
   The screen asks for the config every time it becomes visible (at most one call in 5 minutes, see
   above).
-- **Pages** (`pages`; the Core's ADR-0052). The version of each page that is written, null for one
+- **Pages** (`pages`; the Core's ADR-0053). The version of each page that is written, null for one
   that is not. Unlike the other blocks, a missing `pages` (older Core) means that there are none;
   null as a whole means "not available now" and keeps the stored versions. See [App pages](#app-pages).
 - **Google Play build** (`BuildConfig.GOOGLE_PLAY`). `appinfo/GooglePlayRule` removes the renew,
