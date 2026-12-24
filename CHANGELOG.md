@@ -9,8 +9,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### CI
-- `setup-android`, `attest-build-provenance` and `action-gh-release` run on Node.js 24 (v4.0.4, v4.2.2
-  and v3.1.0): GitHub has deprecated Node.js 20 for actions.
+- `setup-android`, `attest-build-provenance`, `action-gh-release` and `upload-artifact` run on
+  Node.js 24 (v4.0.4, v4.2.2, v3.1.0 and v7.0.2): GitHub has deprecated Node.js 20 for actions.
 
 ## [1.3.5]
 
