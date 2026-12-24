@@ -11,11 +11,13 @@
     android:background="?android:colorBackground">
 
     <ScrollView
+        android:defaultFocusHighlightEnabled="false"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
         android:paddingBottom="@dimen/main_tabs_space"
-        android:scrollbars="none">
+        android:scrollbars="none"
+        tools:targetApi="o">
 
         <LinearLayout
             android:layout_width="match_parent"
