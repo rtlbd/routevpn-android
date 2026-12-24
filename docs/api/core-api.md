@@ -329,7 +329,8 @@ update_url, links, about, features?}`:
   "about": {"tagline": {"en": "…", "bn": "…"}, "company": "Route Technologies"},
   "login": {"notice": {"text": {"en": "…", "bn": "…"}, "url": null, "ends_at": "2026-12-24T21:00:00Z"},
             "banner": {"style": "offer", "icon": "moon", "country_code": null, "title": {"en": "…", "bn": "…"},
-                       "text": {"en": "…", "bn": null}, "url": "https://…", "ends_at": null}}}}
+                       "text": {"en": "…", "bn": null}, "url": "https://…", "ends_at": null}},
+  "home": {"banner": null}}}
 ```
 
 - **Public.** `SessionManager` never adds the access token to it, never refreshes for it and never
@@ -357,8 +358,9 @@ update_url, links, about, features?}`:
   becomes null without affecting the others, and texts are refused, never truncated. `links`
   and `about` are read as raw JSON, so a malformed block cannot fail the response (and skip a
   forced update); a block that is not an object counts as not sent. The Core sends `"links":
-  null`, `"about": null` and `"login": null` when it cannot read its record ("not available now"): the app then
-  keeps its stored copy, while a null member inside a block ("not set") hides that entry.
+  null`, `"about": null`, `"login": null` and `"home": null` when it cannot read its record ("not
+  available now"): the app then keeps its stored copy, while a null member inside a block ("not
+  set") hides that entry.
 - **Login screen** (`login`; the Core's ADR-0050). `notice` is a line at the top, `banner` a card
   above the version, each null for none. `appinfo/LoginInfoParser` checks them with the Core's rules
   (texts at most 60 code points, the title 30; links as above). The app draws the banner itself:
@@ -368,6 +370,14 @@ update_url, links, about, features?}`:
   by the phone's clock, for the stored copy. The other language is shown when the app's own is not
   set. `auth/LoginNotices` hides both on a sideways phone and while the keyboard is open, and
   `auth/LoginColumn` keeps the form in its place when they appear.
+- **VPN screen** (`home`; the Core's ADR-0051). `banner` is a card below the plan, null for none,
+  with the same shape and rules as `login.banner` (`LoginInfoParser.parseHome`) and drawn by the
+  same `ui/BannerCard`. `vpn/HomeBanner` decides whether it shows: not after its `ends_at` (also
+  while the screen is open), and not once the user closed it. The app remembers the last closed one
+  as a hash of its content without `ends_at` (`AppBanner.identity`, in `app_info`), so a new text,
+  link or picture shows it again and a moved end does not. Closing is not reported to the Core.
+  The screen asks for the config every time it becomes visible (at most one call in 5 minutes, see
+  above).
 - **Features.** `features.local_switching` (optional; `true` only when the Core runs
   `VPN_FLEET_MODE=all`) is read like the links (`appinfo/AppFeatures`): a missing or malformed
   block, a missing key or anything but a JSON `true` means false, and never fails the response.

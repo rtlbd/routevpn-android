@@ -15,13 +15,14 @@ import java.time.OffsetDateTime
 import java.util.Locale
 
 /**
- * Reads the `login` block of `GET /app/config` into [LoginInfo], with the rules the Core applies
- * when an admin saves it (`internal/appinfo/login.go`); texts and links follow [AppInfoParser].
+ * Reads the `login` block of `GET /app/config` into [LoginInfo] and the `home` block (the VPN
+ * screen) into its banner, with the rules the Core applies when an admin saves them
+ * (`internal/appinfo/login.go`); texts and links follow [AppInfoParser].
  *
  * What cannot be shown as meant is left out rather than guessed: a text or link that breaks a rule
  * is dropped, a notice without a text or a banner without a title is dropped as a whole, and so is
  * one whose `ends_at` cannot be read (it might never end). A `style` this build does not know is
- * shown as [LoginBanner.Style.NEWS] and an `icon` as none, so that the Core can add more.
+ * shown as [AppBanner.Style.NEWS] and an `icon` as none, so that the Core can add more.
  * Plain Kotlin, JVM-tested.
  */
 object LoginInfoParser {
@@ -37,7 +38,15 @@ object LoginInfoParser {
         )
     }
 
-    /** The block for [info] in the wire shape. */
+    /** The banner of the `home` block, null for none. */
+    fun parseHome(home: JsonElement?): AppBanner? = ((home as? JsonObject)?.get("banner") as? JsonObject)?.let(::banner)
+
+    /** The `home` block for [banner] in the wire shape. */
+    fun homeJson(banner: AppBanner?): JsonObject = buildJsonObject {
+        put("banner", banner?.let(::bannerJson) ?: JsonNull)
+    }
+
+    /** The `login` block for [info] in the wire shape. */
     fun json(info: LoginInfo): JsonObject = buildJsonObject {
         put("notice", info.notice?.let { notice ->
             buildJsonObject {
@@ -46,17 +55,18 @@ object LoginInfoParser {
                 put("ends_at", notice.endsAt?.let(::time))
             }
         } ?: JsonNull)
-        put("banner", info.banner?.let { banner ->
-            buildJsonObject {
-                put("style", banner.style.key)
-                put("icon", banner.icon?.key)
-                put("country_code", banner.countryCode)
-                put("title", json(banner.title))
-                put("text", json(banner.text ?: LocalText(null, null)))
-                put("url", banner.url)
-                put("ends_at", banner.endsAt?.let(::time))
-            }
-        } ?: JsonNull)
+        put("banner", info.banner?.let(::bannerJson) ?: JsonNull)
+    }
+
+    /** Also what [AppBanner.identity] hashes: a changed key or order shows closed banners again. */
+    internal fun bannerJson(banner: AppBanner): JsonObject = buildJsonObject {
+        put("style", banner.style.key)
+        put("icon", banner.icon?.key)
+        put("country_code", banner.countryCode)
+        put("title", json(banner.title))
+        put("text", json(banner.text ?: LocalText(null, null)))
+        put("url", banner.url)
+        put("ends_at", banner.endsAt?.let(::time))
     }
 
     private fun notice(block: JsonObject): LoginNotice? {
@@ -65,16 +75,16 @@ object LoginInfoParser {
         return LoginNotice(text, AppInfoParser.link(block.string("url")), end.epochSecond)
     }
 
-    private fun banner(block: JsonObject): LoginBanner? {
+    private fun banner(block: JsonObject): AppBanner? {
         val title = text(block["title"], MAX_TITLE_CODE_POINTS) ?: return null
         val end = end(block["ends_at"]) ?: return null
         val country = block.string("country_code")?.takeIf { code -> code.length == 2 && code.all { it in 'A'..'Z' || it in 'a'..'z' } }
-        val icon = LoginBanner.Icon.entries.firstOrNull { it.key == block.string("icon") }
-            ?.takeIf { it != LoginBanner.Icon.FLAG || country != null }
-        return LoginBanner(
-            style = LoginBanner.Style.entries.firstOrNull { it.key == block.string("style") } ?: LoginBanner.Style.NEWS,
+        val icon = AppBanner.Icon.entries.firstOrNull { it.key == block.string("icon") }
+            ?.takeIf { it != AppBanner.Icon.FLAG || country != null }
+        return AppBanner(
+            style = AppBanner.Style.entries.firstOrNull { it.key == block.string("style") } ?: AppBanner.Style.NEWS,
             icon = icon,
-            countryCode = country?.uppercase(Locale.ROOT)?.takeIf { icon == LoginBanner.Icon.FLAG },
+            countryCode = country?.uppercase(Locale.ROOT)?.takeIf { icon == AppBanner.Icon.FLAG },
             title = title,
             text = text(block["text"], MAX_TEXT_CODE_POINTS),
             url = AppInfoParser.link(block.string("url")),

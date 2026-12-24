@@ -21,6 +21,8 @@ import kotlinx.coroutines.runBlocking
 import org.amnezia.awg.about.AboutActivity
 import org.amnezia.awg.about.LicencesActivity
 import org.amnezia.awg.account.session.SessionState
+import org.amnezia.awg.appinfo.AppBanner
+import org.amnezia.awg.appinfo.LocalText
 import org.amnezia.awg.auth.AuthActivity
 import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.config.BadConfigException
@@ -32,6 +34,7 @@ import org.amnezia.awg.launch.LaunchActivity
 import org.amnezia.awg.settings.RouteSettingsActivity
 import org.amnezia.awg.splittunnel.SplitTunnelActivity
 import org.amnezia.awg.splittunnel.SplitTunnelMode
+import org.amnezia.awg.ui.BannerCard
 import org.amnezia.awg.ui.MainTab
 import org.amnezia.awg.ui.setUp
 import org.junit.Assert.assertEquals
@@ -225,6 +228,30 @@ class SmokeTest {
             binding.vpnTabs.mainTabMenu.root.performClick()
         }
         assertEquals(listOf(MainTab.LOCATIONS, MainTab.MENU), tapped)
+    }
+
+    /** The banner below the plan is gone until there is one; it is drawn with a flag and a 48 dp close button. */
+    @Test
+    fun vpnScreenLayoutHasTheBanner() {
+        val english = englishThemedContext()
+        val news = AppBanner(AppBanner.Style.NEWS, AppBanner.Icon.FLAG, "JP", LocalText("Japan is live", null), null)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val binding = ActivityVpnBinding.inflate(LayoutInflater.from(english))
+            assertEquals(View.GONE, binding.vpnBanner.visibility)
+            val card = with(binding) { BannerCard(vpnBanner, vpnBannerTitle, vpnBannerText, vpnBannerIcon, vpnBannerFlag) {} }
+            card.draw(news, Locale("bn", "BD"))
+            assertEquals("the other language", "Japan is live", binding.vpnBannerTitle.text.toString())
+            assertEquals("no second line", View.GONE, binding.vpnBannerText.visibility)
+            assertEquals(View.VISIBLE, binding.vpnBannerFlag.visibility)
+            assertEquals(View.GONE, binding.vpnBannerIcon.visibility)
+            assertFalse("no link", binding.vpnBanner.isClickable)
+            card.draw(news.copy(url = "https://example.com/"), Locale.ENGLISH)
+            assertTrue(binding.vpnBanner.isClickable)
+
+            assertEquals("Close this message", binding.vpnBannerClose.contentDescription.toString())
+            val size = (48 * english.resources.displayMetrics.density).toInt()
+            assertTrue(binding.vpnBannerClose.layoutParams.width >= size && binding.vpnBannerClose.layoutParams.height >= size)
+        }
     }
 
     private fun englishThemedContext(): Context {

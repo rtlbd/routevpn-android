@@ -55,7 +55,7 @@
     <color name="routevpn_connected">#2F8F62</color>
     <color name="routevpn_disabled">#3A4A5C</color>
 
-    <!-- Login screen: the notice at the top, the banner above the version. -->
+    <!-- The login screen's notice; the banner of the login and the VPN screen. -->
     <color name="routevpn_notice_surface">#3D3219</color>
     <color name="routevpn_notice_text">#FFDC94</color>
     <color name="routevpn_banner_offer">#24503F</color>

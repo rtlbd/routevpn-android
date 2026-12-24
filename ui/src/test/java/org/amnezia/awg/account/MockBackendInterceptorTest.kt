@@ -19,7 +19,7 @@ import org.amnezia.awg.account.session.SessionState
 import org.amnezia.awg.appinfo.AppFeatures
 import org.amnezia.awg.appinfo.AppInfo
 import org.amnezia.awg.appinfo.AppInfoParser
-import org.amnezia.awg.appinfo.LoginBanner
+import org.amnezia.awg.appinfo.AppBanner
 import org.amnezia.awg.appinfo.LoginInfoParser
 import org.amnezia.awg.appinfo.AppLink
 import org.amnezia.awg.vpn.RouteConfig
@@ -264,7 +264,8 @@ class MockBackendInterceptorTest {
         val login = LoginInfoParser.parse(config.login)
         assertEquals("Maintenance tonight, 2–3 AM", login.notice?.text?.get(Locale.ENGLISH))
         assertEquals("ঈদ অফার", login.banner?.title?.get(Locale("bn", "BD")))
-        assertEquals(LoginBanner.Icon.MOON, login.banner?.icon)
+        assertEquals(AppBanner.Icon.MOON, login.banner?.icon)
+        assertEquals("20% off when you renew", LoginInfoParser.parseHome(config.home)?.text?.get(Locale.ENGLISH))
     }
 
     @Test
@@ -274,6 +275,7 @@ class MockBackendInterceptorTest {
         assertNull(config.links)
         assertNull(config.about)
         assertNull(config.login)
+        assertNull(config.home)
         assertFalse(AppFeatures.localSwitching(config.features))
     }
 

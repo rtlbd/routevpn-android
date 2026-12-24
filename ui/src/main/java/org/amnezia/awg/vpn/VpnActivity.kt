@@ -34,10 +34,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.amnezia.awg.Application
 import org.amnezia.awg.R
+import org.amnezia.awg.appinfo.AppBanner
 import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.databinding.ActivityVpnBinding
 import org.amnezia.awg.navigation.Navigation
 import org.amnezia.awg.ui.ApiErrorMessages
+import org.amnezia.awg.ui.BannerCard
 import org.amnezia.awg.ui.MainTab
 import org.amnezia.awg.ui.RouteVpnActivity
 import org.amnezia.awg.ui.UpdatePrompt
@@ -47,14 +49,15 @@ import org.amnezia.awg.util.ErrorMessages
 /**
  * VPN home: status, connection time, the round connect button and (while connected) download and
  * upload in one card; the server location, which opens the location sheet ([LocationSheet]); the
- * plan; and the bottom bar shared with the menu. Logic lives in [VpnController] (through
- * [VpnViewModel]); this class draws [VpnUiState] and [Traffic], asks for VPN consent the way
- * `TunnelToggleActivity` does, and carries out [VpnEffect]s.
+ * plan; an offer or news when the Core has one ([HomeBanner]); and the bottom bar shared with the
+ * menu. Logic lives in [VpnController] (through [VpnViewModel]); this class draws [VpnUiState] and
+ * [Traffic], asks for VPN consent the way `TunnelToggleActivity` does, and carries out [VpnEffect]s.
  */
 class VpnActivity : RouteVpnActivity() {
     private lateinit var binding: ActivityVpnBinding
     private val viewModel: VpnViewModel by viewModels()
     private lateinit var locationSheet: LocationSheet
+    private lateinit var bannerCard: BannerCard
     private var lastLook: VpnLook? = null
 
     /** Turns the ring around the button while connecting; with animations off the ring stands still. */
@@ -104,6 +107,9 @@ class VpnActivity : RouteVpnActivity() {
         binding.vpnPlanRenew.setOnClickListener { openRenew(viewModel.state.value.renewUrl) }
         binding.vpnLoadRetry.setOnClickListener { viewModel.retryLoad() }
         binding.vpnRenew.setOnClickListener { openRenew(viewModel.state.value.renewUrl) }
+        bannerCard = with(binding) {
+            BannerCard(vpnBanner, vpnBannerTitle, vpnBannerText, vpnBannerIcon, vpnBannerFlag, ::showLinkFailed)
+        }
         renderTraffic(Traffic())
         binding.vpnTime.setOnChronometerTickListener { chronometer ->
             chronometer.text = VpnFormat.duration(SystemClock.elapsedRealtime() - chronometer.base, VpnTexts.locale(this))
@@ -114,6 +120,7 @@ class VpnActivity : RouteVpnActivity() {
                 launch { viewModel.state.collect(::render) }
                 launch { viewModel.effects.collect(::handle) }
                 launch { viewModel.traffic.collect { renderTraffic(it ?: Traffic()) } }
+                launch { viewModel.banner.collect(::renderBanner) }
             }
         }
         if (updateRequired) showUpdateRequired(updateUrl)
@@ -315,6 +322,13 @@ class VpnActivity : RouteVpnActivity() {
         binding.vpnPlanChevron.isVisible = !renew
     }
 
+    private fun renderBanner(banner: AppBanner?) {
+        binding.vpnBanner.isVisible = banner != null
+        if (banner == null) return
+        bannerCard.draw(banner, VpnTexts.locale(this))
+        binding.vpnBannerClose.setOnClickListener { viewModel.closeBanner(banner) }
+    }
+
     private fun renderLocation(state: VpnUiState) {
         val server = state.autoServer
         val option = server ?: state.selectedOption
@@ -382,10 +396,10 @@ class VpnActivity : RouteVpnActivity() {
     }
 
     private fun openRenew(url: String?) {
-        if (!Navigation.openRenew(this, url)) {
-            Toast.makeText(this, R.string.routevpn_open_link_failed, Toast.LENGTH_LONG).show()
-        }
+        if (!Navigation.openRenew(this, url)) showLinkFailed()
     }
+
+    private fun showLinkFailed() = Toast.makeText(this, R.string.routevpn_open_link_failed, Toast.LENGTH_LONG).show()
 
     private fun color(@ColorRes id: Int): Int = ContextCompat.getColor(this, id)
 

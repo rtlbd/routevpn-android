@@ -30,11 +30,14 @@ import java.io.IOException
  * [corruptionHandler]): not a secret, and **not** cleared on sign-out (the links do not belong to
  * an account).
  *
- * The value is one versioned JSON string, `{"v":1,"links":{…},"about":{…},"login":{…}}`, with the blocks in
- * the wire shape. Every read checks the fields again with [AppInfoParser], so a value written by
+ * The value is one versioned JSON string, `{"v":1,"links":{…},"about":{…},"login":{…},"home":{…}}`,
+ * with the blocks in the wire shape. Every read checks the fields again with [AppInfoParser], so a value written by
  * an older build with looser rules, or damaged on disk, can never reach a screen; an unknown
- * version or unreadable value reads as [AppInfo.EMPTY]. `login` came later: a value stored without it
- * has no notice and no banner, and an older build ignores it.
+ * version or unreadable value reads as [AppInfo.EMPTY]. `login` and
+ * `home` came later: a value stored without them has no notice and no banner, and an older build
+ * ignores them.
+ *
+ * A second key holds the [AppBanner.identity] of the VPN screen's banner the user closed last.
  *
  * Never used for the forced-update decision: it holds no version fields.
  */
@@ -43,14 +46,10 @@ class AppInfoStore(
     private val log: (String, Throwable?) -> Unit = { _, _ -> },
 ) {
     /** The stored info (validated), [AppInfo.EMPTY] when there is none; emits on every change. */
-    val appInfo: Flow<AppInfo> = dataStore.data
-        .catch { e ->
-            if (e !is IOException) throw e
-            log("Could not read the stored app info", e)
-            emit(emptyPreferences())
-        }
-        .map { decode(it[KEY]) }
-        .distinctUntilChanged()
+    val appInfo: Flow<AppInfo> = preferences().map { decode(it[KEY]) }.distinctUntilChanged()
+
+    /** [AppBanner.identity] of the VPN screen's banner the user closed last, null for none. */
+    val closedHomeBanner: Flow<String?> = preferences().map { it[CLOSED_HOME_BANNER] }.distinctUntilChanged()
 
     suspend fun get(): AppInfo = appInfo.first()
 
@@ -59,10 +58,10 @@ class AppInfoStore(
      * field null or invalid in the answer becomes null); a block that was not sent keeps them. No
      * write when no block was sent or nothing changed. Throws if the DataStore cannot be written.
      */
-    suspend fun update(links: JsonElement?, about: JsonElement?, login: JsonElement? = null) {
-        if (listOf(links, about, login).none(AppInfoParser::isBlock)) return
+    suspend fun update(links: JsonElement?, about: JsonElement?, login: JsonElement? = null, home: JsonElement? = null) {
+        if (listOf(links, about, login, home).none(AppInfoParser::isBlock)) return
         dataStore.edit { prefs ->
-            val encoded = encode(AppInfoParser.merge(decode(prefs[KEY]), links, about, login))
+            val encoded = encode(AppInfoParser.merge(decode(prefs[KEY]), links, about, login, home))
             // DataStore skips the disk write when the value is unchanged.
             if (prefs[KEY] != encoded) prefs[KEY] = encoded
         }
@@ -74,11 +73,23 @@ class AppInfoStore(
         dataStore.edit { it[KEY] = value }
     }
 
+    /** Remembers the closed banner in place of the one before. Throws if the DataStore cannot be written. */
+    suspend fun setClosedHomeBanner(identity: String) {
+        dataStore.edit { it[CLOSED_HOME_BANNER] = identity }
+    }
+
+    private fun preferences(): Flow<Preferences> = dataStore.data.catch { e ->
+        if (e !is IOException) throw e
+        log("Could not read the stored app info", e)
+        emit(emptyPreferences())
+    }
+
     private fun encode(info: AppInfo): String = buildJsonObject {
         put(FIELD_VERSION, VERSION)
         put(FIELD_LINKS, AppInfoParser.linksJson(info))
         put(FIELD_ABOUT, AppInfoParser.aboutJson(info))
         put(FIELD_LOGIN, LoginInfoParser.json(info.login))
+        put(FIELD_HOME, LoginInfoParser.homeJson(info.homeBanner))
     }.toString()
 
     private fun decode(value: String?): AppInfo {
@@ -95,7 +106,7 @@ class AppInfoStore(
             log("Stored app info is unreadable; ignoring it", null)
             return AppInfo.EMPTY
         }
-        return AppInfoParser.parse(root[FIELD_LINKS], root[FIELD_ABOUT], root[FIELD_LOGIN])
+        return AppInfoParser.parse(root[FIELD_LINKS], root[FIELD_ABOUT], root[FIELD_LOGIN], root[FIELD_HOME])
     }
 
     companion object {
@@ -117,10 +128,13 @@ class AppInfoStore(
         /** Preference key of the JSON value. Visible for tests. */
         internal val KEY = stringPreferencesKey("app_info")
 
+        private val CLOSED_HOME_BANNER = stringPreferencesKey("closed_home_banner")
+
         private const val VERSION = 1
         private const val FIELD_VERSION = "v"
         private const val FIELD_LINKS = "links"
         private const val FIELD_ABOUT = "about"
         private const val FIELD_LOGIN = "login"
+        private const val FIELD_HOME = "home"
     }
 }

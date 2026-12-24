@@ -31,7 +31,7 @@ import kotlinx.serialization.json.put
  * A value that breaks a rule becomes null (it is refused, never truncated) and the other fields
  * are kept. Plain Kotlin, JVM-tested.
  *
- * The `login` block has its own parser ([LoginInfoParser]).
+ * The `login` and `home` blocks have their own parser ([LoginInfoParser]).
  *
  * Block shapes: `links` is an object with the [AppLink.key]s; `about` is
  * `{"tagline": {"en", "bn"}, "company"}`. A block that is missing, JSON null or not an object
@@ -50,14 +50,20 @@ object AppInfoParser {
     fun isBlock(block: JsonElement?): Boolean = block is JsonObject
 
     /** [AppInfo] from the blocks; a block that was not sent leaves its fields null. */
-    fun parse(links: JsonElement?, about: JsonElement?, login: JsonElement? = null): AppInfo =
-        merge(AppInfo.EMPTY, links, about, login)
+    fun parse(links: JsonElement?, about: JsonElement?, login: JsonElement? = null, home: JsonElement? = null): AppInfo =
+        merge(AppInfo.EMPTY, links, about, login, home)
 
     /**
      * [stored] with each block that was sent replacing its fields (a field null or invalid in the
      * response becomes null); a block that was not sent (older Core) keeps the stored fields.
      */
-    fun merge(stored: AppInfo, links: JsonElement?, about: JsonElement?, login: JsonElement? = null): AppInfo {
+    fun merge(
+        stored: AppInfo,
+        links: JsonElement?,
+        about: JsonElement?,
+        login: JsonElement? = null,
+        home: JsonElement? = null,
+    ): AppInfo {
         var result = stored
         if (links is JsonObject) {
             result = result.copy(
@@ -78,6 +84,7 @@ object AppInfoParser {
             )
         }
         if (login is JsonObject) result = result.copy(login = LoginInfoParser.parse(login))
+        if (home is JsonObject) result = result.copy(homeBanner = LoginInfoParser.parseHome(home))
         return result
     }
 
@@ -93,6 +100,7 @@ object AppInfoParser {
         taglineBn = tagline(info.taglineBn),
         company = company(info.company),
         login = LoginInfoParser.parse(LoginInfoParser.json(info.login)),
+        homeBanner = LoginInfoParser.parseHome(LoginInfoParser.homeJson(info.homeBanner)),
     )
 
     /** The `links` block for [info], in the wire shape (all six keys, null when unset). */

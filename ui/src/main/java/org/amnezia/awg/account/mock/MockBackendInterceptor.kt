@@ -54,7 +54,8 @@ import java.util.UUID
  *
  * `/app/config` sends sample `links` (all six, `https://example.com/…`, see [SAMPLE_LINKS]) and
  * `about` (an English and a Bengali tagline, company "Route Technologies"), so debug builds and the
- * emulator show the full account menu, `login` (a maintenance notice and an offer, [SAMPLE_LOGIN])
+ * emulator show the full account menu, `login` (a maintenance notice and an offer, [SAMPLE_LOGIN]),
+ * `home` (an offer on the VPN screen, [SAMPLE_HOME])
  * and `features.local_switching: true`.
  *
  * `GET /devices/{id}/network` (fleet network profile, ADR-0048) answers `404` until the device's
@@ -363,7 +364,7 @@ class MockBackendInterceptor(
         val links = SAMPLE_LINKS.entries.joinToString(",", "{", "}") { (key, url) -> "\"$key\":${url.quoted()}" }
         val about = """{"tagline":{"en":${SAMPLE_TAGLINE_EN.quoted()},"bn":${SAMPLE_TAGLINE_BN.quoted()}},""" +
             """"company":${SAMPLE_COMPANY.quoted()}}"""
-        return """$versions,"links":$links,"about":$about,"login":$SAMPLE_LOGIN,"features":{"local_switching":true}}"""
+        return """$versions,"links":$links,"about":$about,"login":$SAMPLE_LOGIN,"home":$SAMPLE_HOME,"features":{"local_switching":true}}"""
     }
 
     /**
@@ -551,6 +552,11 @@ class MockBackendInterceptor(
             """"url":null,"ends_at":null},""" +
             """"banner":{"style":"offer","icon":"moon","country_code":null,"title":{"en":"Eid offer","bn":"ঈদ অফার"},""" +
             """"text":{"en":"20% off all plans","bn":"সব প্ল্যানে ২০% ছাড়"},"url":"https://example.com/offer","ends_at":null}}"""
+
+        /** The VPN screen's banner, as in the approved design. */
+        const val SAMPLE_HOME = """{"banner":{"style":"offer","icon":"moon","country_code":null,""" +
+            """"title":{"en":"Eid offer","bn":"ঈদ অফার"},"text":{"en":"20% off when you renew","bn":"রিনিউ করলে ২০% ছাড়"},""" +
+            """"url":"https://example.com/offer","ends_at":null}}"""
 
         const val TEST_PASSWORD = "password123"
         private const val ACCESS = "mock-access"
