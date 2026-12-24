@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- The VPN screen can show an offer or news below the plan, when the service has one. The X closes
+  it for good; a new message shows again.
+
 ## [1.3.4]
 
 ### Added

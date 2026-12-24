@@ -10,9 +10,11 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import org.amnezia.awg.Application
 import org.amnezia.awg.BuildConfig
 import org.amnezia.awg.account.store.SelectedLocationStore
+import org.amnezia.awg.appinfo.AppBanner
 
 /**
  * VPN home screen state holder. Thin: it wires [VpnController] to the app's account layer and
@@ -49,7 +51,28 @@ class VpnViewModel : ViewModel() {
     val traffic: Flow<Traffic?> = TrafficFeed(gateway::trafficTotals, SystemClock::elapsedRealtime)
         .of(controller.state.map { it.look == VpnLook.ON })
 
-    fun onVisible() = controller.onVisible()
+    private val homeBanner = HomeBanner(
+        banner = account.appInfoRepository.appInfo.map { it.homeBanner },
+        closed = account.appInfoStore.closedHomeBanner,
+        saveClosed = account.appInfoStore::setClosedHomeBanner,
+        now = System::currentTimeMillis,
+        log = { message, e -> Log.w(TAG_BANNER, message, e) },
+    )
+
+    /** The offer or news to show below the plan, null for none. */
+    val banner: Flow<AppBanner?> = homeBanner.shown
+
+    /** In the application scope: leaving the screen right after the tap must not lose it. */
+    fun closeBanner(banner: AppBanner) {
+        Application.getCoroutineScope().launch { homeBanner.close(banner) }
+    }
+
+    fun onVisible() {
+        controller.onVisible()
+        // So that a new or removed banner shows up when the user comes back to a screen that is
+        // still alive. At most one call per AppInfoRepository.TTL_MILLIS, shared with the version check.
+        viewModelScope.launch { account.appInfoRepository.refresh() }
+    }
 
     fun retryLoad() = controller.retryLoad()
 
@@ -68,6 +91,7 @@ class VpnViewModel : ViewModel() {
 
     private companion object {
         const val TAG = "AmneziaWG/VpnController"
+        const val TAG_BANNER = "AmneziaWG/HomeBanner"
     }
 }
 

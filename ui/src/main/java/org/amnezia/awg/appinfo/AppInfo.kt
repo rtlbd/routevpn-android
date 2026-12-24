@@ -16,8 +16,9 @@ enum class AppLink(val key: String) {
 }
 
 /**
- * The app's links and "about" texts and what the login screen shows ([login]), from `GET /app/config`
- * (`links`, `about`, `login`), set by an admin in the Core. Public, non-secret values, but never logged (see [toString]).
+ * The app's links and "about" texts, what the login screen shows ([login]) and the VPN screen's
+ * banner ([homeBanner]), from `GET /app/config` (`links`, `about`, `login`, `home`), set by an
+ * admin in the Core. Public, non-secret values, but never logged (see [toString]).
  *
  * Every other field is null when unset, and only ever holds a value that passed [AppInfoParser]'s
  * rules (the Core's): links are trimmed absolute `https://` URLs in printable ASCII with a host and
@@ -36,6 +37,7 @@ data class AppInfo(
     val taglineBn: String? = null,
     val company: String? = null,
     val login: LoginInfo = LoginInfo.EMPTY,
+    val homeBanner: AppBanner? = null,
 ) {
     /** The URL of [link], or null when the Core has none (the screen then hides that entry). */
     fun url(link: AppLink): String? = when (link) {
@@ -72,6 +74,7 @@ data class AppInfo(
             "company".takeIf { company != null },
             "notice".takeIf { login.notice != null },
             "banner".takeIf { login.banner != null },
+            "homeBanner".takeIf { homeBanner != null },
         )
         return "AppInfo(set=$set)"
     }

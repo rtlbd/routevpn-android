@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- VPN home: the status and round connect button in one card (with download and upload while
-     connected), then the server location and the plan; the bar with Home, Locations and Menu
+     connected), then the server location, the plan and an offer or news; the bar with Home, Locations and Menu
      floats at the bottom. Colours and texts that depend on the state are set by VpnActivity. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -484,6 +484,85 @@
                         android:layout_marginStart="12dp"
                         android:importantForAccessibility="no"
                         android:src="@drawable/account_ic_chevron" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Offer or news from the Core (HomeBanner, BannerCard). Last, so that nothing moves
+                 when it comes or goes. -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/vpn_banner"
+                style="@style/Widget.RouteVPN.LoginNotice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/vpn_card_gap"
+                android:visibility="gone"
+                app:cardBackgroundColor="@color/routevpn_banner_offer"
+                app:cardCornerRadius="@dimen/routevpn_corner_card"
+                tools:visibility="visible">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:minHeight="64dp"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="2dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:paddingTop="10dp"
+                        android:paddingBottom="10dp">
+
+                        <TextView
+                            android:id="@+id/vpn_banner_title"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.RouteVPN.Body"
+                            android:textColor="@color/routevpn_on_banner"
+                            android:textStyle="bold"
+                            tools:text="Eid offer" />
+
+                        <TextView
+                            android:id="@+id/vpn_banner_text"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:alpha="0.85"
+                            android:textAppearance="@style/TextAppearance.RouteVPN.Body"
+                            android:textColor="@color/routevpn_on_banner"
+                            android:textSize="13sp"
+                            tools:text="20% off when you renew" />
+                    </LinearLayout>
+
+                    <!-- Decoration only: the title says what it is about. -->
+                    <ImageView
+                        android:id="@+id/vpn_banner_icon"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:layout_marginStart="12dp"
+                        android:importantForAccessibility="no"
+                        tools:src="@drawable/auth_ic_moon" />
+
+                    <com.google.android.material.imageview.ShapeableImageView
+                        android:id="@+id/vpn_banner_flag"
+                        style="@style/Widget.RouteVPN.Flag"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:layout_marginStart="12dp"
+                        android:importantForAccessibility="no"
+                        android:visibility="gone" />
+
+                    <ImageButton
+                        android:id="@+id/vpn_banner_close"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/vpn_banner_close"
+                        android:src="@drawable/vpn_ic_close"
+                        app:tint="@color/routevpn_on_banner" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
