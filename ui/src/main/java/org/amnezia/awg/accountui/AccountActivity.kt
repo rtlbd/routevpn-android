@@ -28,13 +28,18 @@ import org.amnezia.awg.account.api.ErrorCodes
 import org.amnezia.awg.account.session.AccountKind
 import org.amnezia.awg.databinding.AccountDialogDeleteBinding
 import org.amnezia.awg.databinding.ActivityAccountBinding
+import org.amnezia.awg.databinding.MenuRowBinding
 import org.amnezia.awg.navigation.Navigation
+import org.amnezia.awg.pages.AppPage
+import org.amnezia.awg.pages.PageTarget
 import org.amnezia.awg.splittunnel.SplitTunnelSummary
 import org.amnezia.awg.ui.ApiErrorMessages
 import org.amnezia.awg.ui.MainTab
 import org.amnezia.awg.ui.MenuRowEnd
 import org.amnezia.awg.ui.MenuRows
+import org.amnezia.awg.ui.PlanTexts
 import org.amnezia.awg.ui.RouteVpnActivity
+import org.amnezia.awg.ui.setEnd
 import org.amnezia.awg.ui.setSubtitle
 import org.amnezia.awg.ui.setUp
 import java.text.DateFormat
@@ -43,8 +48,8 @@ import java.util.Date
 /**
  * The menu, the third entry of the bottom bar it shares with the VPN screen: who is signed in and
  * the plan (with Renew), ACCOUNT (Devices, Split tunnelling, Settings), HELP (FAQ, Support), ABOUT (Privacy Policy, Terms of
- * Service, About RouteVPN), Log out, Delete account and the app version. Link entries come from
- * the server (`AppInfo`) and are hidden while their link is null ([MenuLinks]). The state lives
+ * Service, About RouteVPN), Log out, Delete account and the app version. The help and about entries
+ * come from the server (`AppInfo`); one that leads nowhere is hidden ([MenuLinks]). The state lives
  * in [AccountViewModel].
  */
 class AccountActivity : RouteVpnActivity() {
@@ -88,16 +93,16 @@ class AccountActivity : RouteVpnActivity() {
             startActivity(Navigation.settings(this))
         }
         binding.accountFaqRow.setUp(R.drawable.account_ic_help, R.string.account_faq, MenuRowEnd.BROWSER) {
-            openLink(Navigation.openUrl(this, appInfo().faqUrl))
+            openLink(Navigation.openPage(this, PageTarget.of(appInfo(), AppPage.FAQ)))
         }
         binding.accountSupportRow.setUp(R.drawable.account_ic_support, R.string.account_support, MenuRowEnd.BROWSER) {
             openLink(Navigation.openSupport(this, appInfo().supportUrl))
         }
         binding.accountPrivacyRow.setUp(R.drawable.account_ic_privacy, R.string.account_privacy, MenuRowEnd.BROWSER) {
-            openLink(Navigation.openUrl(this, appInfo().privacyUrl))
+            openLink(Navigation.openPage(this, PageTarget.of(appInfo(), AppPage.PRIVACY)))
         }
         binding.accountTermsRow.setUp(R.drawable.account_ic_terms, R.string.account_terms, MenuRowEnd.BROWSER) {
-            openLink(Navigation.openUrl(this, appInfo().termsUrl))
+            openLink(Navigation.openPage(this, PageTarget.of(appInfo(), AppPage.TERMS)))
         }
         binding.accountAboutRow.setUp(R.drawable.account_ic_info, R.string.about_title, MenuRowEnd.CHEVRON) {
             startActivity(Navigation.about(this))
@@ -163,18 +168,23 @@ class AccountActivity : RouteVpnActivity() {
         )
     }
 
-    /** Link rows without a link are hidden, and so is HELP without FAQ and Support. */
+    /** Entries that lead nowhere are hidden, and so is HELP without FAQ and Support. */
     private fun renderLinks(links: MenuLinks) {
         binding.accountHelpSection.isVisible = links.helpSection
-        binding.accountFaqRow.root.isVisible = links.faq
+        binding.accountFaqRow.show(links.faq)
         binding.accountSupportRow.root.isVisible = links.support
-        binding.accountSupportDivider.isVisible = MenuRows.dividersAbove(listOf(links.faq, links.support))[1]
+        binding.accountSupportDivider.isVisible = MenuRows.dividersAbove(listOf(links.faq != null, links.support))[1]
 
-        val about = MenuRows.dividersAbove(listOf(links.privacy, links.terms, true))
-        binding.accountPrivacyRow.root.isVisible = links.privacy
-        binding.accountTermsRow.root.isVisible = links.terms
+        val about = MenuRows.dividersAbove(listOf(links.privacy != null, links.terms != null, true))
+        binding.accountPrivacyRow.show(links.privacy)
+        binding.accountTermsRow.show(links.terms)
         binding.accountTermsDivider.isVisible = about[1]
         binding.accountAboutDivider.isVisible = about[2]
+    }
+
+    private fun MenuRowBinding.show(target: PageTarget?) {
+        root.isVisible = target != null
+        setEnd(if (target is PageTarget.InApp) MenuRowEnd.CHEVRON else MenuRowEnd.BROWSER)
     }
 
     private fun renderHeader(header: AccountHeader?) {
@@ -236,7 +246,7 @@ class AccountActivity : RouteVpnActivity() {
         binding.accountPlan.text = summary.plan?.label(this) ?: getString(R.string.account_plan_none)
         val date = summary.expiresAtMillis?.let { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it)) }
         binding.accountExpiry.text = when {
-            summary.status == SubscriptionSummary.Status.NONE -> getString(R.string.account_no_plan_body)
+            summary.status == SubscriptionSummary.Status.NONE -> getString(PlanTexts.menuNoPlan(hasRenewUrl))
             date == null -> ""
             active -> getString(R.string.account_active_until, date)
             else -> getString(R.string.account_ended_on, date)

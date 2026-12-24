@@ -11,7 +11,7 @@ git clone --recurse-submodules https://github.com/rtlbd/routevpn-android
 cd routevpn-android
 ./gradlew :tunnel:testDebugUnitTest :ui:testDebugUnitTest   # unit tests
 ./gradlew :ui:assembleDebug                  # debug APK (io.routedns.awg.debug)
-./gradlew :ui:bundleRelease                  # unsigned release AAB (all ABIs)
+./gradlew :ui:bundleGoogleplay               # unsigned AAB for Google Play (all ABIs)
 ./gradlew -PamneziawgSplitAbi=true :ui:assembleRelease   # unsigned per-ABI + universal APKs
 ./gradlew :ui:writeReleaseDependencies       # ui/build/sbom/release-dependencies.txt
 ./gradlew :ui:lintRelease                    # lint report (not run in CI by default)
@@ -26,9 +26,14 @@ On memory-constrained machines add `--max-workers=2 -Dorg.gradle.parallel=false`
 |---|---|---|
 | `debug` | `io.routedns.awg.debug` | `versionName` suffix `-debug` |
 | `release` | `io.routedns.awg` | R8 + resource shrinking; unsigned (signed by `release.yml`) |
-| `googleplay` | `io.routedns.awg` | `initWith(release)`; no own sources, currently identical to `release` and unused by the workflows |
+| `googleplay` | `io.routedns.awg` | `initWith(release)` plus `BuildConfig.GOOGLE_PLAY`; the AAB of a release |
 
-There are no product flavors. The Play AAB is built from `release`.
+There are no product flavors. The AAB is built from `googleplay`, the APKs from `release`. The only
+difference is `appinfo/GooglePlayRule`: the Play build has no Renew, Website, FAQ, privacy or terms
+link (FAQ, privacy and terms show only when they are written in the Core), banners and the notice
+have no link, and "Update" opens the app's page on Google Play. Google Play does not allow links
+to a purchase outside Play, and wants updates to come from Play. The two share the
+native libraries of `:tunnel`'s `release` build type (`matchingFallbacks`), so those are built once.
 
 ## ABIs and outputs
 

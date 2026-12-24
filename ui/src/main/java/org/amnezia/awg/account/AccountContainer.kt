@@ -41,6 +41,9 @@ import org.amnezia.awg.account.store.TunnelOwnershipStore
 import org.amnezia.awg.account.store.UnencryptedSecretBox
 import org.amnezia.awg.appinfo.AppInfoRepository
 import org.amnezia.awg.appinfo.AppInfoStore
+import org.amnezia.awg.appinfo.GooglePlayRule
+import org.amnezia.awg.pages.PageRepository
+import org.amnezia.awg.pages.PageStore
 import org.amnezia.awg.splittunnel.SplitTunnelContainer
 import java.util.Locale
 
@@ -87,6 +90,12 @@ class AccountContainer private constructor(context: Context) {
             appContext.preferencesDataStoreFile(AccountSnapshotStore.DATASTORE_NAME)
         }
 
+    /** Its own file: the FAQ, privacy policy and terms read so far. Public texts, kept after sign-out. */
+    private val pagesDataStore: DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(corruptionHandler = PageStore.corruptionHandler(log = ::warn)) {
+            appContext.preferencesDataStoreFile(PageStore.DATASTORE_NAME)
+        }
+
     private val useMock = BuildConfig.DEBUG && BuildConfig.API_BASE_URL.isEmpty()
 
     val isAvailable: Boolean = useMock || BuildConfig.API_BASE_URL.isNotEmpty()
@@ -129,6 +138,20 @@ class AccountContainer private constructor(context: Context) {
             fetch = { if (isAvailable) repository.appConfig() else ApiResult.UnexpectedResponse(null, null) },
             store = appInfoStore,
             clock = SystemClock::elapsedRealtime,
+            log = ::warn,
+            rule = if (BuildConfig.GOOGLE_PLAY) GooglePlayRule else null,
+        )
+    }
+
+    /** The FAQ, privacy policy and terms as written in the Core. Usable in every build, signed in or out. */
+    val pages: PageRepository by lazy {
+        PageRepository(
+            fetch = { if (isAvailable) repository.appPage(it.key) else ApiResult.UnexpectedResponse(null, null) },
+            versions = {
+                appInfoRepository.refresh()
+                appInfoRepository.get().pages
+            },
+            store = PageStore(pagesDataStore, log = ::warn),
             log = ::warn,
         )
     }

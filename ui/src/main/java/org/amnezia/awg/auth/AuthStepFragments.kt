@@ -6,6 +6,7 @@ package org.amnezia.awg.auth
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
@@ -13,6 +14,7 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
 import org.amnezia.awg.BuildConfig
 import org.amnezia.awg.R
@@ -22,6 +24,10 @@ import org.amnezia.awg.databinding.FragmentAuthOtpBinding
 import org.amnezia.awg.databinding.FragmentAuthPasswordBinding
 import org.amnezia.awg.databinding.FragmentAuthRegisterBinding
 import org.amnezia.awg.databinding.FragmentAuthResetBinding
+import org.amnezia.awg.navigation.Navigation
+import org.amnezia.awg.pages.PageTarget
+import org.amnezia.awg.ui.TextLink
+import org.amnezia.awg.ui.setTextWithLinks
 
 /** Step 1: email or card number, Log in, Sign up, version; a notice and a banner ([LoginNotices]). */
 class IdentifyFragment : AuthStepFragment(R.layout.fragment_auth_identify) {
@@ -176,6 +182,30 @@ class RegisterFragment : AuthStepFragment(R.layout.fragment_auth_register) {
             showFieldError(binding.registerPasswordField, state.errorFor(AuthField.PASSWORD))
             showFieldError(binding.registerConfirmField, state.errorFor(AuthField.CONFIRM))
             showError(binding.registerError, state.generalError)
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.legal.collect { (terms, privacy) -> showLegal(binding.registerLegal, terms, privacy) }
+            }
+        }
+    }
+
+    /** "By creating an account you accept the Terms and the Privacy Policy", with what there is of the two. */
+    private fun showLegal(view: TextView, terms: PageTarget?, privacy: PageTarget?) {
+        val links = listOfNotNull(
+            terms?.let { TextLink(getString(R.string.page_terms_short)) { open(view, it) } },
+            privacy?.let { TextLink(getString(R.string.account_privacy)) { open(view, it) } },
+        )
+        view.isVisible = links.isNotEmpty()
+        when (links.size) {
+            1 -> view.setTextWithLinks(getString(R.string.page_accept_one, links[0].label), links)
+            2 -> view.setTextWithLinks(getString(R.string.page_accept_both, links[0].label, links[1].label), links)
+        }
+    }
+
+    private fun open(view: View, target: PageTarget) {
+        if (!Navigation.openPage(requireContext(), target)) {
+            Snackbar.make(view, R.string.routevpn_open_link_failed, Snackbar.LENGTH_LONG).show()
         }
     }
 }

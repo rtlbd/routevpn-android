@@ -31,6 +31,9 @@ import org.amnezia.awg.databinding.ActivityAccountBinding
 import org.amnezia.awg.databinding.ActivityVpnBinding
 import org.amnezia.awg.databinding.MainTabsBinding
 import org.amnezia.awg.launch.LaunchActivity
+import org.amnezia.awg.navigation.Navigation
+import org.amnezia.awg.pages.AppPage
+import org.amnezia.awg.pages.PageActivity
 import org.amnezia.awg.settings.RouteSettingsActivity
 import org.amnezia.awg.splittunnel.SplitTunnelActivity
 import org.amnezia.awg.splittunnel.SplitTunnelMode
@@ -124,6 +127,10 @@ class SmokeTest {
             }
             instrumentation.runOnMainSync { auth.findViewById<View>(R.id.identify_sign_up).performClick() }
             assertTrue("Sign up does not open the registration form", waitUntil { auth.findViewById<View>(R.id.register_email_input)?.isShown == true })
+            if (BuildConfig.API_BASE_URL.isEmpty()) {
+                // The debug mock has both pages written.
+                assertTrue("the terms line is not shown", waitUntil { auth.findViewById<View>(R.id.register_legal)?.isShown == true })
+            }
             instrumentation.runOnMainSync { auth.finish() }
         } finally {
             instrumentation.removeMonitor(monitor)
@@ -284,6 +291,26 @@ class SmokeTest {
         assertTrue(text.contains("GNU GENERAL PUBLIC LICENSE"))
         ActivityScenario.launch(LicencesActivity::class.java).use { scenario ->
             assertTrue("the licences list stayed empty", scenario.waitFor { it.findViewById<ViewGroup>(R.id.licences_list).childCount > 0 })
+        }
+    }
+
+    /**
+     * The FAQ opens without a session: a stored copy or, in a build with the debug mock, the
+     * mock's page; its first question is open. Without an answer it offers to try again.
+     */
+    @Test
+    fun faqShowsQuestionsOrRetry() {
+        val intent = Intent(context, PageActivity::class.java).putExtra(Navigation.EXTRA_PAGE, AppPage.FAQ.key)
+        ActivityScenario.launch<PageActivity>(intent).use { scenario ->
+            assertTrue(
+                "neither the questions nor the error is shown",
+                scenario.waitFor(30_000) {
+                    it.findViewById<ViewGroup>(R.id.page_list).childCount > 0 || it.findViewById<View>(R.id.page_error_retry).isShown
+                },
+            )
+            if (BuildConfig.API_BASE_URL.isEmpty()) {
+                scenario.onActivity { assertTrue(it.findViewById<View>(R.id.page_question_answer).isShown) }
+            }
         }
     }
 

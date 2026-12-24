@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -684,6 +685,28 @@ class AccountRepositoryTest {
         server.enqueue(json(200, SUBSCRIPTION_JSON))
         assertTrue(account.repository.subscription() is ApiResult.Success)
         assertEquals("Bearer a1", server.takeRequest().getHeader("Authorization"))
+    }
+
+    @Test
+    fun pagesAreMissingOnAnOlderCoreAndNullWhenNotAvailable() = runBlocking {
+        val repository = account().repository
+        server.enqueue(json(200, data("""{"min_version_code":1}""")))
+        assertEquals(JsonObject(emptyMap()), (repository.appConfig() as ApiResult.Success).value.pages)
+        server.enqueue(json(200, data("""{"min_version_code":1,"pages":null}""")))
+        assertNull((repository.appConfig() as ApiResult.Success).value.pages)
+    }
+
+    @Test
+    fun appPagesArePublic() = runBlocking {
+        val account = signedIn(MemoryTokenStore())
+        server.enqueue(json(200, data("""{"page":"faq"}""")))
+        assertEquals("""{"page":"faq"}""", (account.repository.appPage("faq") as ApiResult.Success).value.toString())
+        server.takeRequest().let {
+            assertEquals("/api/v1/app/pages/faq", it.path)
+            assertNull("no token even when one is in memory", it.getHeader("Authorization"))
+        }
+        server.enqueue(error(404, ErrorCodes.NOT_FOUND))
+        assertEquals(404, (account.repository.appPage("terms") as ApiResult.Failure).status)
     }
 
     @Test

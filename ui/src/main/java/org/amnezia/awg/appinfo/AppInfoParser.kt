@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.amnezia.awg.pages.PageParser
 
 /**
  * Reads the `links` and `about` blocks of `GET /app/config` into [AppInfo], with the rules the
@@ -31,7 +32,8 @@ import kotlinx.serialization.json.put
  * A value that breaks a rule becomes null (it is refused, never truncated) and the other fields
  * are kept. Plain Kotlin, JVM-tested.
  *
- * The `login` and `home` blocks have their own parser ([LoginInfoParser]).
+ * The `login` and `home` blocks have their own parser ([LoginInfoParser]), and so has `pages`
+ * ([PageParser]).
  *
  * Block shapes: `links` is an object with the [AppLink.key]s; `about` is
  * `{"tagline": {"en", "bn"}, "company"}`. A block that is missing, JSON null or not an object
@@ -50,8 +52,13 @@ object AppInfoParser {
     fun isBlock(block: JsonElement?): Boolean = block is JsonObject
 
     /** [AppInfo] from the blocks; a block that was not sent leaves its fields null. */
-    fun parse(links: JsonElement?, about: JsonElement?, login: JsonElement? = null, home: JsonElement? = null): AppInfo =
-        merge(AppInfo.EMPTY, links, about, login, home)
+    fun parse(
+        links: JsonElement?,
+        about: JsonElement?,
+        login: JsonElement? = null,
+        home: JsonElement? = null,
+        pages: JsonElement? = null,
+    ): AppInfo = merge(AppInfo.EMPTY, links, about, login, home, pages)
 
     /**
      * [stored] with each block that was sent replacing its fields (a field null or invalid in the
@@ -63,6 +70,7 @@ object AppInfoParser {
         about: JsonElement?,
         login: JsonElement? = null,
         home: JsonElement? = null,
+        pages: JsonElement? = null,
     ): AppInfo {
         var result = stored
         if (links is JsonObject) {
@@ -85,6 +93,7 @@ object AppInfoParser {
         }
         if (login is JsonObject) result = result.copy(login = LoginInfoParser.parse(login))
         if (home is JsonObject) result = result.copy(homeBanner = LoginInfoParser.parseHome(home))
+        if (pages is JsonObject) result = result.copy(pages = PageParser.versions(pages))
         return result
     }
 
@@ -101,6 +110,7 @@ object AppInfoParser {
         company = company(info.company),
         login = LoginInfoParser.parse(LoginInfoParser.json(info.login)),
         homeBanner = LoginInfoParser.parseHome(LoginInfoParser.homeJson(info.homeBanner)),
+        pages = info.pages.filterValues { it > 0 },
     )
 
     /** The `links` block for [info], in the wire shape (all six keys, null when unset). */
@@ -132,17 +142,19 @@ object AppInfoParser {
     /** The trimmed one-line text if it follows the text rule, else null. */
     internal fun text(raw: String?, maxCodePoints: Int): String? {
         val value = raw?.let(::trimSpace)?.takeIf { it.isNotEmpty() } ?: return null
-        if (!isWellFormed(value)) return null
-        var count = 0
+        return value.takeIf { isLine(it) && it.codePointCount(0, it.length) <= maxCodePoints }
+    }
+
+    /** True if [value] is one line without control or format characters (also when it is empty). */
+    internal fun isLine(value: String): Boolean {
+        if (!isWellFormed(value)) return false
         var index = 0
         while (index < value.length) {
             val codePoint = value.codePointAt(index)
-            if (!isAllowed(codePoint)) return null
-            count++
-            if (count > maxCodePoints) return null
+            if (!isAllowed(codePoint)) return false
             index += Character.charCount(codePoint)
         }
-        return value
+        return true
     }
 
     /**

@@ -16,6 +16,8 @@ import kotlinx.coroutines.launch
 import org.amnezia.awg.Application
 import org.amnezia.awg.BuildConfig
 import org.amnezia.awg.appinfo.LoginInfo
+import org.amnezia.awg.pages.AppPage
+import org.amnezia.awg.pages.PageTarget
 import org.amnezia.awg.ui.AppUpdateCheck
 import org.amnezia.awg.ui.UpdateRequired
 
@@ -39,6 +41,11 @@ class AuthViewModel : ViewModel() {
     /** The notice and the banner to show now: the stored copy, then what [updateRequired]'s call brings. */
     val loginInfo: Flow<LoginInfo> = account.appInfoRepository.appInfo
         .map { it.login.at(System.currentTimeMillis()) }
+        .distinctUntilChanged()
+
+    /** The terms and the privacy policy to name below "Create account"; null for one that opens nowhere. */
+    val legal: Flow<Pair<PageTarget?, PageTarget?>> = account.appInfoRepository.appInfo
+        .map { PageTarget.of(it, AppPage.TERMS) to PageTarget.of(it, AppPage.PRIVACY) }
         .distinctUntilChanged()
 
     init {

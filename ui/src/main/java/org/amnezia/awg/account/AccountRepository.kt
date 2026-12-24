@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.AppConfigDto
 import org.amnezia.awg.account.api.CardActivateRequest
@@ -340,6 +341,9 @@ class AccountRepository(
      * stores the links); do not call it from screens.
      */
     suspend fun appConfig(): ApiResult<AppConfigDto> = apiCall(json) { api.appConfig(PLATFORM).data }
+
+    /** The raw `GET /app/pages/{page}`, signed in or out. Only for `org.amnezia.awg.pages.PageRepository`. */
+    suspend fun appPage(page: String): ApiResult<JsonElement> = apiCall(json) { api.appPage(page).data }
 
     /**
      * Ends the session: removes this phone from the account's devices and revokes the session on

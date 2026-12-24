@@ -22,6 +22,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
+import org.amnezia.awg.pages.PageParser
 import java.io.IOException
 
 /**
@@ -30,12 +31,12 @@ import java.io.IOException
  * [corruptionHandler]): not a secret, and **not** cleared on sign-out (the links do not belong to
  * an account).
  *
- * The value is one versioned JSON string, `{"v":1,"links":{…},"about":{…},"login":{…},"home":{…}}`,
+ * The value is one versioned JSON string, `{"v":1,"links":{…},"about":{…},"login":{…},"home":{…},"pages":{…}}`,
  * with the blocks in the wire shape. Every read checks the fields again with [AppInfoParser], so a value written by
  * an older build with looser rules, or damaged on disk, can never reach a screen; an unknown
- * version or unreadable value reads as [AppInfo.EMPTY]. `login` and
- * `home` came later: a value stored without them has no notice and no banner, and an older build
- * ignores them.
+ * version or unreadable value reads as [AppInfo.EMPTY]. `login`,
+ * `home` and `pages` came later: a value stored without them has no notice, no banner and no page,
+ * and an older build ignores them.
  *
  * A second key holds the [AppBanner.identity] of the VPN screen's banner the user closed last.
  *
@@ -58,12 +59,19 @@ class AppInfoStore(
      * field null or invalid in the answer becomes null); a block that was not sent keeps them. No
      * write when no block was sent or nothing changed. Throws if the DataStore cannot be written.
      */
-    suspend fun update(links: JsonElement?, about: JsonElement?, login: JsonElement? = null, home: JsonElement? = null) {
-        if (listOf(links, about, login, home).none(AppInfoParser::isBlock)) return
+    suspend fun update(
+        links: JsonElement?,
+        about: JsonElement?,
+        login: JsonElement? = null,
+        home: JsonElement? = null,
+        pages: JsonElement? = null,
+    ) {
+        if (listOf(links, about, login, home, pages).none(AppInfoParser::isBlock)) return
         dataStore.edit { prefs ->
-            val encoded = encode(AppInfoParser.merge(decode(prefs[KEY]), links, about, login, home))
+            val stored = decode(prefs[KEY])
+            val merged = AppInfoParser.merge(stored, links, about, login, home, pages)
             // DataStore skips the disk write when the value is unchanged.
-            if (prefs[KEY] != encoded) prefs[KEY] = encoded
+            if (merged != stored) prefs[KEY] = encode(merged)
         }
     }
 
@@ -90,6 +98,7 @@ class AppInfoStore(
         put(FIELD_ABOUT, AppInfoParser.aboutJson(info))
         put(FIELD_LOGIN, LoginInfoParser.json(info.login))
         put(FIELD_HOME, LoginInfoParser.homeJson(info.homeBanner))
+        put(FIELD_PAGES, PageParser.versionsJson(info.pages))
     }.toString()
 
     private fun decode(value: String?): AppInfo {
@@ -106,7 +115,7 @@ class AppInfoStore(
             log("Stored app info is unreadable; ignoring it", null)
             return AppInfo.EMPTY
         }
-        return AppInfoParser.parse(root[FIELD_LINKS], root[FIELD_ABOUT], root[FIELD_LOGIN], root[FIELD_HOME])
+        return AppInfoParser.parse(root[FIELD_LINKS], root[FIELD_ABOUT], root[FIELD_LOGIN], root[FIELD_HOME], root[FIELD_PAGES])
     }
 
     companion object {
@@ -136,5 +145,6 @@ class AppInfoStore(
         private const val FIELD_ABOUT = "about"
         private const val FIELD_LOGIN = "login"
         private const val FIELD_HOME = "home"
+        private const val FIELD_PAGES = "pages"
     }
 }

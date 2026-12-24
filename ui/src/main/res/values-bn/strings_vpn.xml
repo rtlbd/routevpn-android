@@ -28,6 +28,7 @@
     <string name="vpn_status_expired_detail">আবার কানেক্ট করতে প্ল্যান রিনিউ করুন</string>
     <string name="vpn_status_no_plan">কোনো চালু প্ল্যান নেই</string>
     <string name="vpn_status_no_plan_detail">কানেক্ট করতে একটি প্ল্যান নিন</string>
+    <string name="vpn_plan_needed">চালু প্ল্যান ছাড়া কানেক্ট করা যাবে না</string>
 
     <string name="vpn_download">ডাউনলোড</string>
     <string name="vpn_upload">আপলোড</string>

@@ -333,6 +333,7 @@
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/split_list"
+            android:defaultFocusHighlightEnabled="false"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
@@ -342,6 +343,7 @@
             android:visibility="gone"
             app:layout_behavior="@string/appbar_scrolling_view_behavior"
             tools:listitem="@layout/split_tunnel_app_item"
-            tools:visibility="visible" />
+            tools:visibility="visible"
+            tools:targetApi="o" />
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 </LinearLayout>

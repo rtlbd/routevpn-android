@@ -41,6 +41,7 @@ import org.amnezia.awg.navigation.Navigation
 import org.amnezia.awg.ui.ApiErrorMessages
 import org.amnezia.awg.ui.BannerCard
 import org.amnezia.awg.ui.MainTab
+import org.amnezia.awg.ui.PlanTexts
 import org.amnezia.awg.ui.RouteVpnActivity
 import org.amnezia.awg.ui.UpdatePrompt
 import org.amnezia.awg.ui.setUp
@@ -231,7 +232,7 @@ class VpnActivity : RouteVpnActivity() {
         binding.vpnStatusTitle.text = title
         binding.vpnStatusDetail.isVisible = look == VpnLook.EXPIRED
         if (look == VpnLook.EXPIRED) {
-            binding.vpnStatusDetail.setText(if (none) R.string.vpn_status_no_plan_detail else R.string.vpn_status_expired_detail)
+            binding.vpnStatusDetail.setText(PlanTexts.vpnDetail(none, canRenew = state.renewUrl != null))
         }
         binding.vpnConnect.isEnabled = state.action != ConnectAction.NONE
         binding.vpnConnect.contentDescription = getString(R.string.vpn_button_description, label, title)
@@ -368,7 +369,11 @@ class VpnActivity : RouteVpnActivity() {
 
     private fun showNotice(notice: VpnNotice) {
         val message = when (notice) {
-            is VpnNotice.Api -> ApiErrorMessages.message(this, notice.result)
+            is VpnNotice.Api -> if (notice.action == NoticeAction.RENEW) {
+                getString(PlanTexts.connectRefused(canRenew = viewModel.state.value.renewUrl != null))
+            } else {
+                ApiErrorMessages.message(this, notice.result)
+            }
             VpnNotice.BadServerConfig -> getString(R.string.api_error_bad_server_config)
             is VpnNotice.Engine -> getString(R.string.vpn_engine_error, ErrorMessages[notice.error])
             VpnNotice.SubscriptionEnded -> getString(R.string.vpn_subscription_ended_disconnected)

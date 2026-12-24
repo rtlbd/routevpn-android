@@ -5,9 +5,11 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
+    android:defaultFocusHighlightEnabled="false"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true">
+    android:fillViewport="true"
+    tools:targetApi="o">
 
     <org.amnezia.awg.auth.LoginColumn
         android:layout_width="match_parent"
@@ -156,6 +158,7 @@
                         android:layout_marginTop="@dimen/auth_identify_divider_top"
                         android:background="@color/routevpn_surface_border" />
 
+                    <!-- With large text the sentence wraps, so that the link always stays on the screen. -->
                     <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -167,9 +170,11 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:layout_weight="1"
                             android:text="@string/auth_new_here"
                             android:textAppearance="@style/TextAppearance.RouteVPN.BodySecondary"
-                            android:textSize="14sp" />
+                            android:textSize="14sp"
+                            tools:ignore="InefficientWeight" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/identify_sign_up"

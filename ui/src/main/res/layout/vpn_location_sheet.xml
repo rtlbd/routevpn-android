@@ -2,6 +2,7 @@
 <!-- Location sheet (LocationSheet): title and close, search, then AUTO, recent regions and the
      countries with their cities (RecyclerView, vpn_location_row / vpn_location_city). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/location_sheet_root"
     android:layout_width="match_parent"
@@ -71,6 +72,7 @@
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/location_list"
+        android:defaultFocusHighlightEnabled="false"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -79,5 +81,6 @@
         android:paddingTop="8dp"
         android:paddingEnd="8dp"
         android:paddingBottom="16dp"
-        android:scrollbars="vertical" />
+        android:scrollbars="vertical"
+        tools:targetApi="o" />
 </LinearLayout>

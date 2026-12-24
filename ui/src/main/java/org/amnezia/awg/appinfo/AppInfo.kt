@@ -3,6 +3,7 @@
  */
 package org.amnezia.awg.appinfo
 
+import org.amnezia.awg.pages.AppPage
 import java.util.Locale
 
 /** The public links the Core can send in `GET /app/config` `links` (the JSON key is [key]). */
@@ -17,8 +18,8 @@ enum class AppLink(val key: String) {
 
 /**
  * The app's links and "about" texts, what the login screen shows ([login]) and the VPN screen's
- * banner ([homeBanner]), from `GET /app/config` (`links`, `about`, `login`, `home`), set by an
- * admin in the Core. Public, non-secret values, but never logged (see [toString]).
+ * banner ([homeBanner]), and which pages are written ([pages]: their versions), from
+ * `GET /app/config` (`links`, `about`, `login`, `home`, `pages`), set by an admin in the Core. Public, non-secret values, but never logged (see [toString]).
  *
  * Every other field is null when unset, and only ever holds a value that passed [AppInfoParser]'s
  * rules (the Core's): links are trimmed absolute `https://` URLs in printable ASCII with a host and
@@ -38,6 +39,7 @@ data class AppInfo(
     val company: String? = null,
     val login: LoginInfo = LoginInfo.EMPTY,
     val homeBanner: AppBanner? = null,
+    val pages: Map<AppPage, Long> = emptyMap(),
 ) {
     /** The URL of [link], or null when the Core has none (the screen then hides that entry). */
     fun url(link: AppLink): String? = when (link) {
@@ -75,6 +77,7 @@ data class AppInfo(
             "notice".takeIf { login.notice != null },
             "banner".takeIf { login.banner != null },
             "homeBanner".takeIf { homeBanner != null },
+            "pages".takeIf { pages.isNotEmpty() },
         )
         return "AppInfo(set=$set)"
     }

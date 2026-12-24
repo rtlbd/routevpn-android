@@ -65,7 +65,7 @@ jobs:
             ;;
           release_unsigned)
             [[ "${LINT}" == true ]] && lint_task=(:ui:lintRelease)
-            ./gradlew "${flags[@]}" :ui:bundleRelease "${lint_task[@]}"
+            ./gradlew "${flags[@]}" :ui:bundleGoogleplay "${lint_task[@]}"
             ./gradlew "${flags[@]}" -PamneziawgSplitAbi=true :ui:assembleRelease
             ;;
           *) echo "::error::unknown target ${TARGET}"; exit 1 ;;
@@ -87,7 +87,7 @@ jobs:
             abi="$(basename "${apk}" -release-unsigned.apk)"; abi="${abi#ui-}"
             cp "${apk}" "${out}/routevpn-${version}-${abi}-UNSIGNED.apk"
           done
-          cp ui/build/outputs/bundle/release/ui-release.aab "${out}/routevpn-${version}-release-UNSIGNED.aab"
+          cp ui/build/outputs/bundle/googleplay/ui-googleplay.aab "${out}/routevpn-${version}-release-UNSIGNED.aab"
           echo "::warning::These release outputs are UNSIGNED validation builds. Do not distribute them."
         fi
         (cd "${out}" && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
