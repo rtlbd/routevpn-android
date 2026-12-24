@@ -39,6 +39,8 @@
     <string name="vpn_status_expired_detail">Renew your plan to connect again</string>
     <string name="vpn_status_no_plan">No active plan</string>
     <string name="vpn_status_no_plan_detail">Get a plan to connect</string>
+    <!-- Instead of the lines that ask to renew or get a plan, when the app has no link for it. -->
+    <string name="vpn_plan_needed">You cannot connect without an active plan</string>
 
     <!-- Download and upload while connected -->
     <string name="vpn_download">Download</string>

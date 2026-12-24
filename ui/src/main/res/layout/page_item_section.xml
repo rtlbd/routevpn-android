@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One heading and its text in the privacy policy or the terms; PageAdapter sets the background
+     and the padding, so that all of them look like one card. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="18dp"
+    android:paddingEnd="18dp"
+    tools:background="@drawable/split_tunnel_bg_row_single">
+
+    <TextView
+        android:id="@+id/page_section_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:accessibilityHeading="true"
+        android:textAppearance="@style/TextAppearance.RouteVPN.RowTitle"
+        android:textStyle="bold"
+        tools:targetApi="p"
+        tools:text="What we keep" />
+
+    <TextView
+        android:id="@+id/page_section_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:lineSpacingExtra="3dp"
+        android:textAppearance="@style/TextAppearance.RouteVPN.Body"
+        android:textColor="@color/routevpn_text_label"
+        tools:text="Your name and email address" />
+</LinearLayout>

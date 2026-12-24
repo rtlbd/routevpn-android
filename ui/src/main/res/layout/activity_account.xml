@@ -27,12 +27,14 @@
             app:titleCentered="true" />
 
         <androidx.core.widget.NestedScrollView
+            android:defaultFocusHighlightEnabled="false"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
             android:clipToPadding="false"
             android:fillViewport="true"
-            android:paddingBottom="@dimen/main_tabs_space">
+            android:paddingBottom="@dimen/main_tabs_space"
+            tools:targetApi="o">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -243,7 +245,7 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- 3. HELP: FAQ, Support (each only with a link; the section only with one of them) -->
+                <!-- 3. HELP: FAQ, Support (FAQ with a page or a link, Support with a link; the section only with one of them) -->
                 <LinearLayout
                     android:id="@+id/account_help_section"
                     android:layout_width="match_parent"
@@ -281,7 +283,7 @@
                     </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
 
-                <!-- 4. ABOUT: Privacy Policy, Terms of Service (each only with a link), About RouteVPN -->
+                <!-- 4. ABOUT: Privacy Policy, Terms of Service (each with a page or a link), About RouteVPN -->
                 <TextView
                     style="@style/Widget.RouteVPN.SectionLabel"
                     android:text="@string/account_section_about" />

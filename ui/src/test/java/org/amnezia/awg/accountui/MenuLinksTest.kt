@@ -4,6 +4,8 @@
 package org.amnezia.awg.accountui
 
 import org.amnezia.awg.appinfo.AppInfo
+import org.amnezia.awg.pages.AppPage
+import org.amnezia.awg.pages.PageTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,7 +15,7 @@ class MenuLinksTest {
     @Test
     fun nothingSetHidesEveryLinkAndTheHelpSection() {
         val links = MenuLinks.of(AppInfo.EMPTY)
-        assertEquals(MenuLinks(renew = false, faq = false, support = false, privacy = false, terms = false), links)
+        assertEquals(MenuLinks(renew = false, faq = null, support = false, privacy = null, terms = null), links)
         assertFalse(links.helpSection)
     }
 
@@ -29,12 +31,31 @@ class MenuLinksTest {
                 websiteUrl = "https://example.com/",
             ),
         )
-        assertEquals(MenuLinks(renew = true, faq = true, support = true, privacy = true, terms = true), all)
+        assertEquals(
+            MenuLinks(
+                renew = true,
+                faq = PageTarget.Browser("https://example.com/faq"),
+                support = true,
+                privacy = PageTarget.Browser("https://example.com/privacy"),
+                terms = PageTarget.Browser("https://example.com/terms"),
+            ),
+            all,
+        )
         assertTrue(all.helpSection)
 
         val termsOnly = MenuLinks.of(AppInfo(termsUrl = "https://example.com/terms"))
-        assertEquals(MenuLinks(renew = false, faq = false, support = false, privacy = false, terms = true), termsOnly)
+        assertEquals(MenuLinks(renew = false, faq = null, support = false, privacy = null, terms = PageTarget.Browser("https://example.com/terms")), termsOnly)
         assertFalse(termsOnly.helpSection)
+    }
+
+    @Test
+    fun aWrittenPageOpensInTheAppEvenWithoutALink() {
+        val info = AppInfo(faqUrl = "https://example.com/faq", pages = mapOf(AppPage.FAQ to 4L, AppPage.TERMS to 2L))
+        val links = MenuLinks.of(info)
+        assertEquals(PageTarget.InApp(AppPage.FAQ), links.faq)
+        assertEquals(PageTarget.InApp(AppPage.TERMS), links.terms)
+        assertEquals(null, links.privacy)
+        assertTrue(links.helpSection)
     }
 
     @Test

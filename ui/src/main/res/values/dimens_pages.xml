@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The FAQ, privacy policy and terms (PageActivity). -->
+<resources>
+    <!-- Above the first and below the last section of the card; above and below the line between two. -->
+    <dimen name="page_card_padding">18dp</dimen>
+    <dimen name="page_section_gap">14dp</dimen>
+    <!-- More below a section: the font leaves space above a title's letters, but none below a text. -->
+    <dimen name="page_section_below">4dp</dimen>
+    <dimen name="page_bullet_indent">16dp</dimen>
+</resources>

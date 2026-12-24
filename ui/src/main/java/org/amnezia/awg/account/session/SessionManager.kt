@@ -44,7 +44,7 @@ fun interface TokenRefresher {
  * Public requests never get the access token and never trigger a refresh or a sign-out:
  * requests under `/auth/` (a 401 there means wrong credentials, not an expired token), except
  * `/auth/logout`, which revokes the session of the access token it carries; and `/app/config`
- * (version check, links), which must work the same signed in, signed out or with a dead session.
+ * (version check, links) and `/app/pages/` (FAQ, privacy, terms), which must work the same signed in, signed out or with a dead session.
  */
 class SessionManager(
     private val store: TokenStore,
@@ -187,7 +187,8 @@ class SessionManager(
     /** Requests sent without the access token, whose 401 is never answered with a refresh. */
     private fun isPublicRequest(request: Request): Boolean {
         val path = request.url.encodedPath
-        return (path.contains("/auth/") && !path.endsWith("/auth/logout")) || path.endsWith(APP_CONFIG_PATH)
+        return (path.contains("/auth/") && !path.endsWith("/auth/logout")) ||
+            path.endsWith(APP_CONFIG_PATH) || path.contains(APP_PAGES_PATH)
     }
 
     private fun isConfirmationError(response: Response): Boolean = try {
@@ -212,6 +213,7 @@ class SessionManager(
         const val AUTHORIZATION = "Authorization"
         const val BEARER = "Bearer "
         const val APP_CONFIG_PATH = "/app/config"
+        const val APP_PAGES_PATH = "/app/pages/"
         const val MAX_ATTEMPTS = 2
         const val ERROR_PEEK_BYTES = 4096L
         val CONFIRMATION_ERROR = Regex("\"code\"\\s*:\\s*\"(invalid_credentials|invalid_mfa_code)\"")

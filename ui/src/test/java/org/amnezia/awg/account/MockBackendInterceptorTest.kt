@@ -5,6 +5,7 @@ package org.amnezia.awg.account
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
 import org.amnezia.awg.account.api.ApiClientFactory
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.ErrorCodes
@@ -22,6 +23,8 @@ import org.amnezia.awg.appinfo.AppInfoParser
 import org.amnezia.awg.appinfo.AppBanner
 import org.amnezia.awg.appinfo.LoginInfoParser
 import org.amnezia.awg.appinfo.AppLink
+import org.amnezia.awg.pages.AppPage
+import org.amnezia.awg.pages.PageParser
 import org.amnezia.awg.vpn.RouteConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -269,13 +272,28 @@ class MockBackendInterceptorTest {
     }
 
     @Test
+    fun appConfigNamesThePagesItServes() = runBlocking {
+        val repository = account().repository
+        val versions = AppInfoParser.parse(null, null, pages = repository.appConfig().value().pages).pages
+        assertEquals(AppPage.entries.toSet(), versions.keys)
+        for (page in AppPage.entries) {
+            val content = requireNotNull(PageParser.page(page, repository.appPage(page.key).value()))
+            assertEquals(versions[page], content.version)
+        }
+    }
+
+    @Test
     fun appConfigLikeAnOlderCore() = runBlocking {
         val mock = MockBackendInterceptor(latencyMillis = 0, appInfo = false)
-        val config = TestAccount("https://mock.routevpn.invalid/", testInterceptor = mock).repository.appConfig().value()
+        val repository = TestAccount("https://mock.routevpn.invalid/", testInterceptor = mock).repository
+        val config = repository.appConfig().value()
         assertNull(config.links)
         assertNull(config.about)
         assertNull(config.login)
         assertNull(config.home)
+        // Missing is "no pages", not "not available now" (null).
+        assertEquals(JsonObject(emptyMap()), config.pages)
+        assertTrue(repository.appPage("faq") is ApiResult.Failure)
         assertFalse(AppFeatures.localSwitching(config.features))
     }
 

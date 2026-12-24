@@ -8,7 +8,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- The FAQ, privacy policy and terms open in the app when the service has them written, and open
+  without internet once they have been read. Until then their links open in the browser as before.
+- The registration form names the terms and the privacy policy below "Create account".
+
+### Changed
+- Without a link to renew, an ended plan no longer asks to renew or get one.
+- The Google Play version has no links to buy or renew a plan, and updates come from Google Play.
+
+### Fixed
+- With a hardware keyboard, the screens no longer turn grey while no button has the focus.
+
 ### CI
+- The AAB of a release is now built from the `googleplay` build type and the APKs from `release`
+  as before; the release checks that each has the right one. File names are unchanged.
 - `setup-android`, `attest-build-provenance`, `action-gh-release` and `upload-artifact` run on
   Node.js 24 (v4.0.4, v4.2.2, v3.1.0 and v7.0.2): GitHub has deprecated Node.js 20 for actions.
 

@@ -14,6 +14,8 @@ import org.amnezia.awg.accountui.DevicesActivity
 import org.amnezia.awg.activity.LogViewerActivity
 import org.amnezia.awg.auth.AuthActivity
 import org.amnezia.awg.launch.LaunchActivity
+import org.amnezia.awg.pages.PageActivity
+import org.amnezia.awg.pages.PageTarget
 import org.amnezia.awg.settings.RouteSettingsActivity
 import org.amnezia.awg.splittunnel.SplitTunnelActivity
 import org.amnezia.awg.vpn.VpnActivity
@@ -47,6 +49,9 @@ object Navigation {
 
     /** [home] extra: true to open the location sheet (Boolean). */
     const val EXTRA_LOCATIONS = "org.amnezia.awg.extra.LOCATIONS"
+
+    /** [openPage] extra: which page, an `AppPage.key` (String). */
+    const val EXTRA_PAGE = "org.amnezia.awg.extra.PAGE"
 
     private const val NEW_ROOT = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
 
@@ -90,6 +95,16 @@ object Navigation {
 
     /** Split tunnelling (which apps use the VPN), on top of the menu. */
     fun splitTunnel(context: Context): Intent = Intent(context, SplitTunnelActivity::class.java)
+
+    /** Opens the FAQ, privacy policy or terms, in the app or in the browser. False if nothing was opened. */
+    fun openPage(context: Context, target: PageTarget?): Boolean = when (target) {
+        is PageTarget.InApp -> {
+            context.startActivity(Intent(context, PageActivity::class.java).putExtra(EXTRA_PAGE, target.page.key))
+            true
+        }
+        is PageTarget.Browser -> openUrl(context, target.url)
+        null -> false
+    }
 
     /** The log viewer, on top of the settings screen. */
     fun logs(context: Context): Intent = Intent(context, LogViewerActivity::class.java)

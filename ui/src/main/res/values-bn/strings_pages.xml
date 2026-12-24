@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="page_updated">শেষ আপডেট: %1$s</string>
+    <string name="page_faq_support">উত্তর পাননি? %1$s</string>
+    <string name="page_faq_support_link">সাপোর্টে লিখুন</string>
+    <string name="page_error_title">পাতাটা আনা যায়নি</string>
+    <string name="page_error_offline">ইন্টারনেট দেখে আবার চেষ্টা করুন।</string>
+    <string name="page_error_retry">আবার চেষ্টা করুন</string>
+    <string name="page_accept_both">অ্যাকাউন্ট খুললে %1$s ও %2$s মেনে নিচ্ছেন।</string>
+    <string name="page_accept_one">অ্যাকাউন্ট খুললে %1$s মেনে নিচ্ছেন।</string>
+    <string name="page_terms_short">শর্তাবলি</string>
+</resources>

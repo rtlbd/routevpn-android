@@ -19,6 +19,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import org.amnezia.awg.pages.AppPage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -208,6 +209,21 @@ class AppInfoStoreTest {
         store.update(null, null, null, home("Eid offer"))
         store.update(null, null, null, json("""{"banner":null}"""))
         assertEquals(full, store.get())
+    }
+
+    @Test
+    fun pageVersionsAreStoredKeptReplacedAndRemoved() = runBlocking {
+        val store = store()
+        store.update(links, about, pages = json("""{"faq":4,"privacy":null,"terms":2}"""))
+        val pages = mapOf(AppPage.FAQ to 4L, AppPage.TERMS to 2L)
+        assertEquals(full.copy(pages = pages), store.get())
+        store.save(store.get())
+        store.update(links, about, pages = JsonNull)
+        assertEquals("not available now: kept", pages, store.get().pages)
+        store.update(links, about, pages = json("""{"faq":5}"""))
+        assertEquals(mapOf(AppPage.FAQ to 5L), store.get().pages)
+        store.update(links, about, pages = json("{}"))
+        assertEquals("a Core without pages", full, store.get())
     }
 
     @Test

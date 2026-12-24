@@ -39,6 +39,18 @@ fun MenuRowBinding.setUp(
     menuRowTitle.setText(title)
     menuRowSubtitle.isVisible = subtitle != 0
     if (subtitle != 0) menuRowSubtitle.setText(subtitle)
+    setEnd(end)
+    if (danger) {
+        val red = ContextCompat.getColor(context, R.color.routevpn_danger_text)
+        menuRowTile.setBackgroundResource(R.drawable.account_bg_icon_tile_danger)
+        ImageViewCompat.setImageTintList(menuRowIcon, ColorStateList.valueOf(red))
+        menuRowTitle.setTextColor(red)
+    }
+    root.setOnClickListener { onClick() }
+}
+
+/** The icon at the end of the row, for a row whose target can change. */
+fun MenuRowBinding.setEnd(end: MenuRowEnd?) {
     menuRowEnd.isVisible = end != null
     when (end) {
         MenuRowEnd.CHEVRON -> {
@@ -47,17 +59,10 @@ fun MenuRowBinding.setUp(
         }
         MenuRowEnd.BROWSER -> {
             menuRowEnd.setImageResource(R.drawable.account_ic_external)
-            menuRowEnd.contentDescription = context.getString(R.string.account_opens_in_browser)
+            menuRowEnd.contentDescription = root.context.getString(R.string.account_opens_in_browser)
         }
         null -> Unit
     }
-    if (danger) {
-        val red = ContextCompat.getColor(context, R.color.routevpn_danger_text)
-        menuRowTile.setBackgroundResource(R.drawable.account_bg_icon_tile_danger)
-        ImageViewCompat.setImageTintList(menuRowIcon, ColorStateList.valueOf(red))
-        menuRowTitle.setTextColor(red)
-    }
-    root.setOnClickListener { onClick() }
 }
 
 /** Shows [text] as the row's subtitle (a value that changes, e.g. the split-tunnelling summary). */

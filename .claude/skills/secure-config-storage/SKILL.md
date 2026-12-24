@@ -22,6 +22,7 @@ and to this codebase.
 | Fleet network profile (`account/network`: interface address, DNS, routes, every fleet server's endpoint, public key and AWG obfuscation values; no private key) | Own DataStore `network_profile` (`NetworkProfileStore`, one versioned JSON value with the device id, `ETag` and fetch time, re-checked by `NetworkProfileParser` on every read), from `GET /devices/{id}/network`; a second key `network_profile_limits` holds only refresh timestamps (`RefreshLimits`) and survives the clears below. App-private, not encrypted, like the tunnel config. Cleared on sign-out (`RouteSignOutSteps.clearNetworkProfile`), by a `404` and when the device id changes; a profile of another device id is never returned | Same as the config's endpoints and obfuscation values (server blocking, fingerprinting). Server-supplied input: endpoints, keys and obfuscation keys/values are validated (no newlines, no `#`, known AWG keys only) before anything can turn them into config lines. Never logged (`toString` of the DTOs and models prints counts and key names only) |
 | Account snapshot (`account/store/AccountSnapshot`: last plan name, status, end date and device counts, last region list, server of the last config: region, country, city) | Own DataStore `account_snapshot` (`AccountSnapshotStore`, one versioned JSON value with the account id), written by `AccountRepository` from `GET subscriptions/current`, `GET vpn/servers` and the VPN screen's connects. App-private, not encrypted (no secret in it). Read only for the signed-in account id; cleared on every sign-in, sign-out and account deletion | Low (which plan, when it ends, which server). Display only: a stored plan never decides a connect (the Core does). Never logged |
 | App links and "about" texts (`appinfo/AppInfo`: renew, support, FAQ, privacy, terms, website, taglines, company) | DataStore `app_info` (own file, kept after sign-out), from the public `GET /app/config` | Public values, but treated as untrusted input: re-validated on every read, never logged (`AppInfo.toString` names fields only) |
+| FAQ, privacy policy, terms (`pages/PageStore`) | DataStore `app_pages` (own file, kept after sign-out), from the public `GET /app/pages/{page}` | Public texts, untrusted input: plain text only, checked by `PageParser` on arrival and on every read; no links or markup are interpreted |
 
 ## Rules
 
@@ -120,8 +121,8 @@ KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").app
 - Server-supplied configs are untrusted input: parse with `Config.parse()` and surface
   `BadConfigException` through `ErrorMessages`; never execute or eval anything from the payload.
 - With Always-on lockdown, API calls only work while the tunnel is up (see `vpn-lifecycle`).
-- `GET /app/config` is public: `SessionManager.isPublicRequest` sends it without a token and a
-  401 there never refreshes or signs out. Only `appinfo/AppInfoRepository` calls it. Links from it
+- `GET /app/config` and `GET /app/pages/{page}` are public: `SessionManager.isPublicRequest` sends them without a token and a
+  401 there never refreshes or signs out. Only `appinfo/AppInfoRepository` and `pages/PageRepository` call them. Links from it
   are server-supplied input: `AppInfoParser` applies the Core's own rules (`LinkRule`: `https://`
   URLs in printable ASCII with a host and no user info, ≤ 2048 bytes; one-line texts without
   control characters, ZWJ/ZWNJ allowed), so the app and the Core accept the same values;
