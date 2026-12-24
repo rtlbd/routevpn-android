@@ -77,7 +77,7 @@ indirection, not the command line.
 | `actions/setup-go` | `924ae3a1cded613372ab5595356fb5720e22ba16` (v6) |
 | `gradle/actions/setup-gradle` | `0723195856401067f7a2779048b490ace7a47d7c` (v5) |
 | `android-actions/setup-android` | `be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd` (v4.0.4) |
-| `actions/upload-artifact` | `330a01c490aca151604b8cf639adc76d48f6c5d4` (v5) |
+| `actions/upload-artifact` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` (v7.0.2) |
 | `reactivecircus/android-emulator-runner` | `a421e43855164a8197daf9d8d40fe71c6996bb0d` (v2) |
 | `softprops/action-gh-release` | `b8fc24e13ab96efed5a0dd7ec0e96411a26065e3` (v3.1.0) |
 | `actions/attest-build-provenance` | `4d101475d8b20a2381f78447822ac1eab6504dd8` (v4.2.2) |
@@ -86,8 +86,8 @@ indirection, not the command line.
 
 Most SHAs are the commits the runner resolved for those tags in earlier runs of this repository
 ("Download action repository ... (SHA:...)" in the job log). `android-actions/setup-android`,
-`softprops/action-gh-release`, `actions/attest-build-provenance`, `actions/dependency-review-action`
-and `github/codeql-action` were resolved with `git ls-remote` on the action's repository
+`actions/upload-artifact`, `softprops/action-gh-release`, `actions/attest-build-provenance`,
+`actions/dependency-review-action` and `github/codeql-action` were resolved with `git ls-remote` on the action's repository
 (the commit the tag points to, December 2026); check them against the "Set up job" log of their
 first run. Update pins deliberately (for example with Dependabot for GitHub Actions), not by
 editing tags blindly. The `Workflow lint` job runs zizmor, which fails on an unpinned action.
