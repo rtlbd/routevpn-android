@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### CI
+- `setup-android`, `attest-build-provenance` and `action-gh-release` run on Node.js 24 (v4.0.4, v4.2.2
+  and v3.1.0): GitHub has deprecated Node.js 20 for actions.
+
 ## [1.3.5]
 
 ### Added
