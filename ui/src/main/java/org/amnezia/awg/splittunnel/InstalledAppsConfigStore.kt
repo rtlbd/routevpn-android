@@ -37,7 +37,7 @@ class InstalledAppsConfigStore(
     override fun load(name: String): Config {
         val config = delegate.load(name)
         val filtered = try {
-            SplitTunnelRules.withoutMissingApps(config, installedApps::isInstalled)
+            SplitTunnelRules.withoutMissingApps(config, isInstalled = installedApps::isInstalled)
         } catch (e: Exception) {
             log("Could not check the apps of a saved tunnel config", e)
             return config

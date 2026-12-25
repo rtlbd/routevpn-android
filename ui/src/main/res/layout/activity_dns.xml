@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Settings > DNS (DnsActivity): four radio rows in one card; "Custom" opens the address fields. -->
+<!-- Settings > DNS (DnsActivity): three radio rows, the encryption choice under a chosen
+     service, then the user's own servers and "Add DNS". -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -62,6 +63,10 @@
                             android:id="@+id/dns_ads"
                             layout="@layout/dns_row" />
 
+                        <include
+                            android:id="@+id/dns_ads_encryption"
+                            layout="@layout/dns_encryption" />
+
                         <View
                             style="@style/Widget.RouteVPN.MenuDivider"
                             android:layout_marginStart="0dp" />
@@ -70,96 +75,55 @@
                             android:id="@+id/dns_family"
                             layout="@layout/dns_row" />
 
-                        <View
-                            style="@style/Widget.RouteVPN.MenuDivider"
-                            android:layout_marginStart="0dp" />
-
                         <include
-                            android:id="@+id/dns_custom"
-                            layout="@layout/dns_row" />
+                            android:id="@+id/dns_family_encryption"
+                            layout="@layout/dns_encryption" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
-                        <!-- Starts under the row's texts (16 dp padding, 20 dp mark, 14 dp gap). -->
+                <TextView
+                    style="@style/Widget.RouteVPN.GroupLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:layout_marginBottom="@dimen/routevpn_gap_small"
+                    android:text="@string/dns_mine" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:contentPadding="0dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <!-- One dns_row per server, filled by DnsActivity. -->
                         <LinearLayout
-                            android:id="@+id/dns_fields"
+                            android:id="@+id/dns_custom_list"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:divider="@drawable/dns_divider"
                             android:orientation="vertical"
-                            android:paddingStart="50dp"
-                            android:paddingEnd="@dimen/routevpn_gap"
-                            android:paddingBottom="@dimen/routevpn_gap"
-                            android:visibility="gone"
-                            tools:visibility="visible">
+                            android:showDividers="middle|end" />
 
-                            <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:labelFor="@id/dns_primary_input"
-                                android:text="@string/dns_primary"
-                                android:textAppearance="@style/TextAppearance.RouteVPN.Label" />
-
-                            <com.google.android.material.textfield.TextInputLayout
-                                android:id="@+id/dns_primary_field"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
-                                app:boxBackgroundColor="@color/routevpn_background"
-                                app:hintEnabled="false">
-
-                                <com.google.android.material.textfield.TextInputEditText
-                                    android:id="@+id/dns_primary_input"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:digits="0123456789."
-                                    android:imeOptions="actionNext"
-                                    android:importantForAutofill="no"
-                                    android:inputType="phone"
-                                    android:maxLength="15"
-                                    android:maxLines="1"
-                                    tools:ignore="LabelFor"
-                                    tools:targetApi="o" />
-                            </com.google.android.material.textfield.TextInputLayout>
-
-                            <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="14dp"
-                                android:labelFor="@id/dns_secondary_input"
-                                android:text="@string/dns_secondary"
-                                android:textAppearance="@style/TextAppearance.RouteVPN.Label" />
-
-                            <com.google.android.material.textfield.TextInputLayout
-                                android:id="@+id/dns_secondary_field"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
-                                app:boxBackgroundColor="@color/routevpn_background"
-                                app:hintEnabled="false">
-
-                                <com.google.android.material.textfield.TextInputEditText
-                                    android:id="@+id/dns_secondary_input"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:digits="0123456789."
-                                    android:imeOptions="actionDone"
-                                    android:importantForAutofill="no"
-                                    android:inputType="phone"
-                                    android:maxLength="15"
-                                    android:maxLines="1"
-                                    tools:ignore="LabelFor"
-                                    tools:targetApi="o" />
-                            </com.google.android.material.textfield.TextInputLayout>
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/dns_save"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="16dp"
-                                android:enabled="false"
-                                android:text="@string/dns_save"
-                                android:textColor="@color/dns_save_text"
-                                app:backgroundTint="@color/dns_save_background" />
-                        </LinearLayout>
+                        <TextView
+                            android:id="@+id/dns_add"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:drawablePadding="14dp"
+                            android:focusable="true"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center_vertical"
+                            android:minHeight="52dp"
+                            android:paddingHorizontal="@dimen/routevpn_gap"
+                            android:text="@string/dns_add"
+                            android:textAppearance="@style/TextAppearance.RouteVPN.Body"
+                            android:textColor="@color/routevpn_link"
+                            app:drawableStartCompat="@drawable/dns_ic_add" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 

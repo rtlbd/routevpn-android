@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Under a chosen blocking service: whether its queries are encrypted. Starts under the row's texts
+     (16 dp padding, 20 dp mark, 14 dp gap). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="50dp"
+    android:paddingEnd="@dimen/routevpn_gap"
+    android:paddingBottom="10dp"
+    android:visibility="gone"
+    tools:visibility="visible">
+
+    <TextView
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="12dp"
+        android:layout_weight="1"
+        android:text="@string/dns_encryption"
+        android:textAppearance="@style/TextAppearance.RouteVPN.Body"
+        android:textSize="14sp" />
+
+    <include
+        android:id="@+id/dns_encryption_choice"
+        layout="@layout/dns_protocol"
+        android:layout_width="174dp"
+        android:layout_height="wrap_content" />
+</LinearLayout>

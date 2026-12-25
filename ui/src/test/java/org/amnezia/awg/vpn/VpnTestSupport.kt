@@ -248,7 +248,11 @@ class Harness(scope: CoroutineScope) {
                 tunnelAppsReads++
                 tunnelApps()
             },
-            dns = DnsSource { dns.apply(it) },
+            dns = object : DnsSource {
+                override suspend fun apply(config: Config) = dns.apply(config)
+                override suspend fun sent() = dns.sent()
+                override suspend fun restore(config: Config, sent: List<String>?) = dns.restore(config, sent)
+            },
             localSwitch = localSwitch,
             handshakes = handshakes,
             wallClock = { wall },

@@ -200,13 +200,13 @@ class SplitTunnelRulesTest {
     fun missingAppsAreLeftOutOfASavedConfig() {
         val keys = KeyPair()
         val saved = RouteConfig.build(serverConfig, keys.privateKey, TunnelApps.Excluded(listOf("com.example.bank", "com.example.gone")))
-        val filtered = SplitTunnelRules.withoutMissingApps(saved, isInstalled)
+        val filtered = SplitTunnelRules.withoutMissingApps(saved, isInstalled = isInstalled)
         assertEquals(TunnelApps.Excluded(listOf("com.example.bank")), SplitTunnelRules.appsOf(filtered))
         assertEquals(keys.privateKey, filtered.`interface`.keyPair.privateKey)
 
         // Nothing missing: the very same object, no rebuild.
         val complete = RouteConfig.build(serverConfig, keys.privateKey, TunnelApps.Excluded(listOf("com.example.bank")))
-        assertSame(complete, SplitTunnelRules.withoutMissingApps(complete, isInstalled))
+        assertSame(complete, SplitTunnelRules.withoutMissingApps(complete, isInstalled = isInstalled))
 
         // No apps listed: no lookups at all.
         val plain = RouteConfig.build(serverConfig, keys.privateKey)
@@ -214,7 +214,7 @@ class SplitTunnelRulesTest {
 
         // Every included app missing: every app uses the VPN.
         val onlyGone = RouteConfig.build(serverConfig, keys.privateKey, TunnelApps.Included(listOf("com.example.gone")))
-        assertEquals(TunnelApps.All, SplitTunnelRules.appsOf(SplitTunnelRules.withoutMissingApps(onlyGone, isInstalled)))
+        assertEquals(TunnelApps.All, SplitTunnelRules.appsOf(SplitTunnelRules.withoutMissingApps(onlyGone, isInstalled = isInstalled)))
     }
 
     @Test

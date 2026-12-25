@@ -6,56 +6,40 @@ package org.amnezia.awg.dns
 import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
-import android.view.KeyEvent
-import android.view.View
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
-import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.snackbar.Snackbar
-import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import org.amnezia.awg.Application
 import org.amnezia.awg.R
 import org.amnezia.awg.databinding.ActivityDnsBinding
+import org.amnezia.awg.databinding.DnsEncryptionBinding
 import org.amnezia.awg.databinding.DnsRowBinding
+import org.amnezia.awg.dns.proxy.DnsProtocol
 import org.amnezia.awg.splittunnel.CheckableRow
 import org.amnezia.awg.ui.RouteVpnActivity
 import org.amnezia.awg.util.ErrorMessages
 
 /**
- * Settings > DNS (approved design): RouteVPN's own servers, two blocking services, or the user's
- * own. The first three apply on a tap; "Custom" opens two fields and applies on Save, until then the
- * current choice stays. [DnsApplier] stores and applies; a connected VPN reconnects once. Needs no
+ * Settings > DNS (approved design): RouteVPN's own servers, two blocking services with DoT or DoH,
+ * and the servers the user added ([DnsServerSheet] adds, changes and deletes them). A tap applies at
+ * once: [DnsApplier] stores the choice, and a connected VPN reconnects once if it has to. Needs no
  * session: the setting is the phone's.
  */
-class DnsActivity : RouteVpnActivity() {
+class DnsActivity : RouteVpnActivity(), DnsServerSheet.Host {
     private lateinit var binding: ActivityDnsBinding
     private val dns by lazy { Application.getAccount().dns }
 
     private var stored = DnsSetting()
     private var loaded = false
-
-    /** "Custom" is tapped open but not saved yet. */
-    private var editing = false
-
-    private val rows: List<Pair<DnsMode, DnsRowBinding>>
-        get() = listOf(
-            DnsMode.DEFAULT to binding.dnsDefault,
-            DnsMode.BLOCK_ADS to binding.dnsAds,
-            DnsMode.FAMILY to binding.dnsFamily,
-            DnsMode.CUSTOM to binding.dnsCustom,
-        )
-
-    private val shownMode: DnsMode
-        get() = if (editing) DnsMode.CUSTOM else stored.mode
+    private var rendering = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,31 +47,19 @@ class DnsActivity : RouteVpnActivity() {
         setContentView(binding.root)
         applySystemBarInsets(binding.dnsRoot)
         binding.dnsToolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
-        editing = savedInstanceState?.getBoolean(KEY_EDITING) ?: false
 
-        for ((mode, row) in rows) {
-            row.dnsRowTitle.setText(mode.title)
-            row.dnsRowCaption.setText(mode.caption)
-            row.root.setOnClickListener { choose(mode) }
-            CheckableRow.install(row.root, CheckableRow.RADIO) { shownMode == mode }
-        }
-        setUpField(binding.dnsPrimaryField, required = true)
-        setUpField(binding.dnsSecondaryField, required = false)
-        binding.dnsSecondaryInput.setOnEditorActionListener { _, action, event ->
-            val enter = event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN
-            val done = action == EditorInfo.IME_ACTION_DONE || enter
-            if (done) save()
-            done
-        }
-        binding.dnsSave.setOnClickListener { save() }
+        setUp(binding.dnsDefault, R.string.dns_default, R.string.dns_default_caption, null)
+        setUp(binding.dnsAds, DnsPreset.BLOCK_ADS.title, R.string.dns_ads_caption, DnsPreset.BLOCK_ADS.name)
+        setUp(binding.dnsFamily, DnsPreset.FAMILY.title, R.string.dns_family_caption, DnsPreset.FAMILY.name)
+        setUp(binding.dnsAdsEncryption)
+        setUp(binding.dnsFamilyEncryption)
+        binding.dnsAdd.setOnClickListener { if (loaded) DnsServerSheet.show(supportFragmentManager, null) }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     dns.store.setting.collect {
                         stored = it
-                        // After a rotation the fields have restored themselves.
-                        if (!loaded && savedInstanceState == null) fillFields()
                         loaded = true
                         render()
                     }
@@ -102,90 +74,77 @@ class DnsActivity : RouteVpnActivity() {
         binding.dnsPrivateNote.isVisible = privateDnsIsSet()
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putBoolean(KEY_EDITING, editing)
+    private fun setUp(row: DnsRowBinding, @StringRes title: Int, @StringRes caption: Int, id: String?) {
+        row.dnsRowTitle.setText(title)
+        row.dnsRowCaption.setText(caption)
+        row.root.setOnClickListener { change(stored.copy(selected = id)) }
+        CheckableRow.install(row.root, CheckableRow.RADIO) { stored.selected == id }
     }
 
-    private fun choose(mode: DnsMode) {
-        if (!loaded || mode == shownMode) return
-        if (mode == DnsMode.CUSTOM) {
-            editing = true
-            render()
-            binding.dnsPrimaryInput.requestFocus()
-            return
+    private fun setUp(encryption: DnsEncryptionBinding) {
+        encryption.dnsEncryptionChoice.root.addOnButtonCheckedListener { group, buttonId, checked ->
+            if (checked && !rendering) change(stored.copy(encryption = group.protocolOf(buttonId)))
         }
-        editing = false
-        hideKeyboard()
-        // Back from an unsaved "Custom" to the choice in use: nothing changed.
-        if (mode != stored.mode) {
-            stored = stored.copy(mode = mode)
-            dns.applier.change(stored)
-        }
+    }
+
+    /** Shown at once; the store and the tunnel follow. */
+    private fun change(setting: DnsSetting) {
+        if (!loaded || setting == stored) return
+        stored = setting
+        dns.applier.change(setting)
         render()
     }
 
-    private fun save() {
-        val fields = listOf(binding.dnsPrimaryField, binding.dnsSecondaryField)
-        if (!fields.map { validate(it, required = it === binding.dnsPrimaryField) }.all { it }) return
-        hideKeyboard()
-        editing = false
-        stored = DnsSetting(DnsMode.CUSTOM, fields.map(::text).filter { it.isNotEmpty() }.distinct())
-        dns.applier.change(stored)
-        render()
+    override fun server(id: String): CustomDns? = stored.custom.firstOrNull { it.id == id }
+
+    /** A new server is used at once; a changed one stays as chosen or not as it was. */
+    override fun save(server: CustomDns) {
+        val new = server(server.id) == null
+        change(stored.with(server).let { if (new) it.copy(selected = server.id) else it })
     }
 
-    private fun setUpField(field: TextInputLayout, required: Boolean) {
-        field.editText?.doAfterTextChanged {
-            // A complete address that can never work is named at once.
-            val local = DnsRules.check(text(field)) == DnsAddressCheck.LOCAL_NETWORK
-            field.error = if (local) getString(R.string.dns_error_local) else null
-            field.isErrorEnabled = local
-            renderSave()
-        }
-        // Red only once the user is done with the field, not while an address is half typed.
-        field.editText?.setOnFocusChangeListener { _, focused -> if (!focused && text(field).isNotEmpty()) validate(field, required) }
-    }
-
-    private fun validate(field: TextInputLayout, required: Boolean): Boolean {
-        val error = errorOf(text(field), required)
-        field.error = error?.let(::getString)
-        field.isErrorEnabled = error != null
-        return error == null
-    }
-
-    @StringRes
-    private fun errorOf(address: String, required: Boolean): Int? = when {
-        address.isEmpty() && !required -> null
-        else -> when (DnsRules.check(address)) {
-            DnsAddressCheck.OK -> null
-            DnsAddressCheck.INVALID -> R.string.dns_error_invalid
-            DnsAddressCheck.LOCAL_NETWORK -> R.string.dns_error_local
-        }
-    }
-
-    private fun text(field: TextInputLayout): String = field.editText?.text?.toString().orEmpty().trim()
-
-    private fun fillFields() {
-        binding.dnsPrimaryInput.setText(stored.custom.getOrNull(0))
-        binding.dnsSecondaryInput.setText(stored.custom.getOrNull(1))
-    }
+    override fun delete(id: String) = change(stored.without(id))
 
     private fun render() {
-        for ((mode, row) in rows) row.root.isSelected = mode == shownMode
-        binding.dnsFields.isVisible = shownMode == DnsMode.CUSTOM
-        renderSave()
+        rendering = true
+        binding.dnsDefault.root.isSelected = stored.selected == null
+        binding.dnsAds.root.isSelected = stored.preset == DnsPreset.BLOCK_ADS
+        binding.dnsFamily.root.isSelected = stored.preset == DnsPreset.FAMILY
+        binding.dnsAdsEncryption.root.isVisible = stored.preset == DnsPreset.BLOCK_ADS
+        binding.dnsFamilyEncryption.root.isVisible = stored.preset == DnsPreset.FAMILY
+        for (encryption in listOf(binding.dnsAdsEncryption, binding.dnsFamilyEncryption)) {
+            encryption.dnsEncryptionChoice.root.check(stored.encryption.button)
+        }
+        renderCustom()
+        rendering = false
     }
 
-    private fun renderSave() {
-        binding.dnsSave.isEnabled = errorOf(text(binding.dnsPrimaryField), required = true) == null &&
-            errorOf(text(binding.dnsSecondaryField), required = false) == null
+    private fun renderCustom() {
+        val list = binding.dnsCustomList
+        while (list.childCount > stored.custom.size) list.removeViewAt(list.childCount - 1)
+        while (list.childCount < stored.custom.size) DnsRowBinding.inflate(layoutInflater, list, true)
+        stored.custom.forEachIndexed { index, server ->
+            val row = DnsRowBinding.bind(list.getChildAt(index))
+            row.dnsRowTitle.text = server.name
+            row.dnsRowCaption.text = getString(
+                R.string.dns_custom_caption,
+                getString(server.protocol.label),
+                server.addresses.joinToString(", ") { DnsAddress.host(server.protocol, it) },
+            )
+            row.root.isSelected = stored.selected == server.id
+            row.root.setOnClickListener { change(stored.copy(selected = server.id)) }
+            CheckableRow.install(row.root, CheckableRow.RADIO) { stored.selected == server.id }
+            row.dnsRowEdit.isVisible = true
+            row.dnsRowEdit.contentDescription = getString(R.string.dns_edit_named, server.name)
+            row.dnsRowEdit.setOnClickListener { DnsServerSheet.show(supportFragmentManager, server.id) }
+        }
     }
 
     private fun show(outcome: DnsOutcome) {
         dns.applier.shown(outcome)
         when (outcome) {
             DnsOutcome.Reconnected -> snackbar(getString(R.string.dns_reconnected), success = true).show()
+            DnsOutcome.Changed -> snackbar(getString(R.string.dns_changed), success = true).show()
             DnsOutcome.Saved -> snackbar(getString(R.string.dns_saved), success = true).show()
             is DnsOutcome.Failed -> snackbar(getString(R.string.dns_failed, ErrorMessages[outcome.error]), success = false)
                 .setAction(R.string.routevpn_retry) { dns.applier.retry() }
@@ -217,38 +176,40 @@ class DnsActivity : RouteVpnActivity() {
         return snackbar
     }
 
-    private fun hideKeyboard() {
-        val view: View = currentFocus ?: return
-        ContextCompat.getSystemService(this, InputMethodManager::class.java)?.hideSoftInputFromWindow(view.windowToken, 0)
-    }
-
     /** True if the phone's Private DNS names a provider: Android then asks that one, whatever is chosen here. */
     private fun privateDnsIsSet(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
         val connectivity = ContextCompat.getSystemService(this, ConnectivityManager::class.java) ?: return false
         return connectivity.getLinkProperties(connectivity.activeNetwork)?.privateDnsServerName != null
     }
-
-    private companion object {
-        const val KEY_EDITING = "editing"
-    }
 }
 
-/** The choice's name, on its row and in Settings. */
 @get:StringRes
-val DnsMode.title: Int
+private val DnsPreset.title: Int
     get() = when (this) {
-        DnsMode.DEFAULT -> R.string.dns_default
-        DnsMode.BLOCK_ADS -> R.string.dns_ads
-        DnsMode.FAMILY -> R.string.dns_family
-        DnsMode.CUSTOM -> R.string.dns_custom
+        DnsPreset.BLOCK_ADS -> R.string.dns_ads
+        DnsPreset.FAMILY -> R.string.dns_family
     }
 
 @get:StringRes
-private val DnsMode.caption: Int
+private val DnsProtocol.label: Int
     get() = when (this) {
-        DnsMode.DEFAULT -> R.string.dns_default_caption
-        DnsMode.BLOCK_ADS -> R.string.dns_ads_caption
-        DnsMode.FAMILY -> R.string.dns_family_caption
-        DnsMode.CUSTOM -> R.string.dns_custom_caption
+        DnsProtocol.PLAIN -> R.string.dns_ip
+        DnsProtocol.DOT -> R.string.dns_dot
+        DnsProtocol.DOH -> R.string.dns_doh
     }
+
+/** The choice's name, for the settings row. */
+fun DnsSetting.title(text: (Int) -> String): String =
+    selectedCustom?.name ?: text(preset?.title ?: R.string.dns_default)
+
+/** The buttons of `dns_protocol.xml` (off or IP, DoT, DoH). */
+internal val DnsProtocol.button: Int
+    get() = when (this) {
+        DnsProtocol.PLAIN -> R.id.dns_choice_plain
+        DnsProtocol.DOT -> R.id.dns_choice_dot
+        DnsProtocol.DOH -> R.id.dns_choice_doh
+    }
+
+internal fun MaterialButtonToggleGroup.protocolOf(buttonId: Int = checkedButtonId): DnsProtocol =
+    DnsProtocol.entries.firstOrNull { it.button == buttonId } ?: DnsProtocol.DOH

@@ -36,7 +36,9 @@ import org.amnezia.awg.pages.AppPage
 import org.amnezia.awg.pages.PageActivity
 import org.amnezia.awg.settings.RouteSettingsActivity
 import org.amnezia.awg.dns.DnsActivity
+import org.amnezia.awg.dns.DnsServerSheet
 import org.amnezia.awg.dns.DnsSetting
+import org.amnezia.awg.dns.EngineDnsChannel
 import org.amnezia.awg.splittunnel.SplitTunnelActivity
 import org.amnezia.awg.splittunnel.SplitTunnelMode
 import org.amnezia.awg.ui.BannerCard
@@ -200,26 +202,40 @@ class SmokeTest {
         }
     }
 
-    /** The DNS screen opens without a session; "Custom" shows the address fields and changes nothing yet. */
+    /** The DNS screen opens without a session; "Add DNS" opens the sheet, whose server is saved and chosen. */
     @Test
-    fun dnsScreenOpensTheCustomFields() {
+    fun dnsScreenAddsAServer() {
         val store = Application.getAccount().dns.store
         val original = runBlocking { store.get() }
         try {
             runBlocking { store.set(DnsSetting()) }
             ActivityScenario.launch(DnsActivity::class.java).use { scenario ->
                 assertTrue("no choice is selected", scenario.waitFor(10_000) { it.findViewById<View>(R.id.dns_default).isSelected })
+                scenario.onActivity { it.findViewById<View>(R.id.dns_add).performClick() }
+                fun sheet(activity: DnsActivity) =
+                    activity.supportFragmentManager.fragments.filterIsInstance<DnsServerSheet>().firstOrNull()?.view
+                assertTrue("no sheet", scenario.waitFor(10_000) { sheet(it)?.isShown == true })
                 scenario.onActivity { activity ->
-                    assertFalse(activity.findViewById<View>(R.id.dns_fields).isShown)
-                    activity.findViewById<View>(R.id.dns_custom).performClick()
-                    assertFalse(activity.findViewById<View>(R.id.dns_save).isEnabled)
+                    val sheet = checkNotNull(sheet(activity))
+                    val save = sheet.findViewById<View>(R.id.dns_save)
+                    assertFalse(save.isEnabled)
+                    sheet.findViewById<TextView>(R.id.dns_primary_input).text = "https://dns.example.net/dns-query"
+                    assertTrue(save.isEnabled)
+                    save.performClick()
                 }
-                assertTrue("no address fields", scenario.waitFor(10_000) { it.findViewById<View>(R.id.dns_fields).isShown })
+                assertTrue("not listed", scenario.waitFor(10_000) { it.findViewById<ViewGroup>(R.id.dns_custom_list).childCount == 1 })
+                assertTrue("not stored", scenario.waitFor(10_000) { runBlocking { store.get() }.selectedCustom?.name == "dns.example.net" })
             }
-            assertEquals(DnsSetting(), runBlocking { store.get() })
         } finally {
             runBlocking { store.set(original) }
         }
+    }
+
+    /** The engine library has the DNS hook, and what is written to its socket is accepted. */
+    @Test
+    fun engineOpensTheDnsSocket() = runBlocking {
+        val channel = EngineDnsChannel.open()
+        channel.send(ByteArray(32))
     }
 
     /**

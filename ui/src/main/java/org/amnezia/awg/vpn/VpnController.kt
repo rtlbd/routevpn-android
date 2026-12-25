@@ -244,7 +244,7 @@ class VpnController(
     private suspend fun saveOriginWhileDown(origin: BeforeSwitch) {
         if (!mayTouchTunnel()) return
         try {
-            origin.config?.let { tunnel.save(it) }
+            configToPutBack(origin)?.let { tunnel.save(it) }
             setServer(origin.server)
         } catch (e: CancellationException) {
             throw e
@@ -486,7 +486,12 @@ class VpnController(
     private class Candidate(val server: NetworkServer, val config: Config, val peer: Key)
 
     /** What ran before a local switch, put back by [restoreAfterLocalFailure]. */
-    private class BeforeSwitch(val down: Boolean, val config: Config?, val server: ServerDto?)
+    private class BeforeSwitch(
+        val down: Boolean,
+        val config: Config?,
+        val server: ServerDto?,
+        val sentDns: List<String>?,
+    )
 
     /**
      * The local switch to [region] (see the class comment). Cancellable while it waits for a
@@ -501,7 +506,9 @@ class VpnController(
         val apps = tunnelApps()
         var candidates = candidates(profile, region, pair, apps)
         if (candidates.isEmpty()) return LocalOutcome.UseCore(CoreReason.NO_USABLE_SERVER)
-        val before = switchOrigin ?: BeforeSwitch(fromDown, readLocal(null) { tunnel.savedConfig() }, memory.server)
+        val before = switchOrigin ?: BeforeSwitch(
+            fromDown, readLocal(null) { tunnel.savedConfig() }, memory.server, readLocal(null) { dns.sent() },
+        )
         var tried = 0
         var timeouts = 0
         var refreshed = false
@@ -605,15 +612,16 @@ class VpnController(
     private suspend fun restoreAfterLocalFailure(before: BeforeSwitch): Boolean = withContext(NonCancellable) {
         if (!mayTouchTunnel()) return@withContext false
         try {
+            val config = configToPutBack(before)
             if (before.down) {
                 // Saving on a tunnel that is still up would start that config: only once it is down.
                 if (tunnel.down()) {
-                    before.config?.let { tunnel.save(it) }
+                    config?.let { tunnel.save(it) }
                 } else {
                     log("Local switch: could not bring the tunnel down; the previous config was not stored again")
                 }
-            } else if (before.config != null) {
-                tunnel.save(before.config)
+            } else if (config != null) {
+                tunnel.save(config)
                 tunnel.up()
             }
             setServer(before.server)
@@ -623,6 +631,10 @@ class VpnController(
         switchOrigin = null
         true
     }
+
+    /** The config from before a switch; the user may have chosen other DNS servers since it began. */
+    private suspend fun configToPutBack(before: BeforeSwitch): Config? =
+        before.config?.let { config -> readLocal(config) { dns.restore(config, before.sentDns) } }
 
     /** A local read; a failure counts as [fallback] (the Core path then runs). */
     private suspend fun <T> readLocal(fallback: T, read: suspend () -> T): T = try {

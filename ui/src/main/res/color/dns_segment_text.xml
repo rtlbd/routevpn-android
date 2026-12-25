@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Segment buttons: the chosen one is brighter. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/routevpn_text_primary" android:state_checked="true" />
+    <item android:color="@color/routevpn_text_secondary" />
+</selector>

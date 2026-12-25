@@ -10,8 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - Settings has a DNS page: RouteVPN's own DNS (default), "Block ads" (AdGuard), "Family"
-  (Cloudflare, blocks malware and adult sites) or your own servers. A connected VPN reconnects once
-  after a change.
+  (Cloudflare, blocks malware and adult sites) or your own servers, by IP address, DNS over TLS
+  (DoT) or DNS over HTTPS (DoH). The two blocking services use DoH unless you choose DoT or off.
 - The FAQ, privacy policy and terms open in the app when the service has them written, and open
   without internet once they have been read. Until then their links open in the browser as before.
 - The registration form names the terms and the privacy policy below "Create account".

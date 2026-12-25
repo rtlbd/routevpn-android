@@ -11,10 +11,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.amnezia.awg.Application
+import org.amnezia.awg.BuildConfig
 import org.amnezia.awg.account.store.TunnelOwnershipStore
 import org.amnezia.awg.backend.Tunnel
 import org.amnezia.awg.config.Config
 import org.amnezia.awg.crypto.Key
+import org.amnezia.awg.dns.DnsRules
 import org.amnezia.awg.model.ObservableTunnel
 import org.amnezia.awg.model.TunnelManager
 import org.amnezia.awg.splittunnel.SplitTunnelRules
@@ -82,6 +84,7 @@ object RouteTunnel {
         manager: TunnelManager = defaultManager,
         ownership: TunnelOwnershipStore = defaultOwnership,
     ): ObservableTunnel = lock.withLock {
+        val config = finish(config)
         val tunnels = manager.getTunnels()
         val existing = tunnels[NAME]
         if (existing != null && ownership.isOwned()) {
@@ -114,8 +117,8 @@ object RouteTunnel {
     ): TunnelAppsUpdate = lock.withLock {
         val tunnel = find(manager, ownership) ?: return@withLock TunnelAppsUpdate.NO_TUNNEL
         val current = tunnel.getConfigAsync()
-        if (SplitTunnelRules.appsOf(current) == apps) return@withLock TunnelAppsUpdate.UNCHANGED
-        val updated = withContext(Dispatchers.IO) { SplitTunnelRules.apply(current, apps) }
+        val updated = withContext(Dispatchers.IO) { finish(SplitTunnelRules.apply(current, apps)) }
+        if (SplitTunnelRules.appsOf(updated) == SplitTunnelRules.appsOf(current)) return@withLock TunnelAppsUpdate.UNCHANGED
         val wasUp = tunnel.state == Tunnel.State.UP
         manager.setTunnelConfig(tunnel, updated)
         if (wasUp) TunnelAppsUpdate.RECONNECTED else TunnelAppsUpdate.SAVED
@@ -133,12 +136,16 @@ object RouteTunnel {
     ): TunnelAppsUpdate = lock.withLock {
         val tunnel = find(manager, ownership) ?: return@withLock TunnelAppsUpdate.NO_TUNNEL
         val current = tunnel.getConfigAsync()
-        val updated = withContext(Dispatchers.IO) { transform(current) }
+        val updated = withContext(Dispatchers.IO) { finish(transform(current)) }
         if (updated === current) return@withLock TunnelAppsUpdate.UNCHANGED
         val wasUp = tunnel.state == Tunnel.State.UP
         manager.setTunnelConfig(tunnel, updated)
         if (wasUp) TunnelAppsUpdate.RECONNECTED else TunnelAppsUpdate.SAVED
     }
+
+    /** Every config on its way to the engine: encrypted DNS and "only selected apps" fit together. */
+    private suspend fun finish(config: Config): Config =
+        withContext(Dispatchers.IO) { DnsRules.withOwnApp(config, BuildConfig.APPLICATION_ID) }
 
     /**
      * Split tunnelling, after an app was removed (uninstalled, archived, or uninstalled with its

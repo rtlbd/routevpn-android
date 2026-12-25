@@ -38,7 +38,7 @@ object LegacyTunnelCleanup {
      * gone, split tunnelling starts listening for removed apps for the rest of the process
      * (`SplitTunnelContainer.watchRemovedApps`), drops apps uninstalled while RouteVPN could not
      * listen and brings the saved RouteVPN config in line with its setting
-     * (`SplitTunnelMaintenance.cleanUp`).
+     * (`SplitTunnelMaintenance.cleanUp`), and the same for the DNS setting (`DnsApplier.reconcile`).
      */
     fun start(scope: CoroutineScope): Job = scope.launch {
         try {
@@ -60,6 +60,8 @@ object LegacyTunnelCleanup {
         } catch (e: Throwable) {
             Log.e(TAG, "Split tunnelling cleanup failed: ${e.javaClass.simpleName}")
         }
+        // Handles its own errors.
+        Application.getAccount().dns.applier.reconcile()
     }
 
     /** Deletes the leftover tunnels. Returns how many were deleted. */

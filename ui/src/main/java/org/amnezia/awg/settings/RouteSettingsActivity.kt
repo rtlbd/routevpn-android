@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
+import android.text.TextUtils
 import android.util.Log
 import android.widget.Toast
 import androidx.annotation.RequiresApi
@@ -50,10 +51,16 @@ class RouteSettingsActivity : RouteVpnActivity() {
         binding.settingsDnsRow.setUp(R.drawable.about_ic_website, R.string.dns_title, MenuRowEnd.CHEVRON) {
             startActivity(Navigation.dns(this))
         }
+        // The user names their own servers.
+        binding.settingsDnsRow.menuRowValue.run {
+            maxWidth = resources.displayMetrics.widthPixels / 2
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 Application.getAccount().dns.store.setting.collect {
-                    binding.settingsDnsRow.menuRowValue.setText(it.mode.title)
+                    binding.settingsDnsRow.menuRowValue.text = it.title(::getString)
                     binding.settingsDnsRow.menuRowValue.isVisible = true
                 }
             }

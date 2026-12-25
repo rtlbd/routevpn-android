@@ -5,6 +5,9 @@ package org.amnezia.awg.dns
 
 import org.amnezia.awg.config.BadConfigException
 import org.amnezia.awg.config.Config
+import org.amnezia.awg.dns.proxy.DnsProxy
+import org.amnezia.awg.splittunnel.SplitTunnelRules
+import org.amnezia.awg.splittunnel.TunnelApps
 import java.io.IOException
 
 /** Whether a typed DNS server address can be used. */
@@ -45,6 +48,9 @@ object DnsRules {
         }
     }
 
+    /** True for an address a DNS server can have, home networks included. */
+    fun isIpv4(address: String): Boolean = check(address) != DnsAddressCheck.INVALID
+
     /** What the `DNS` line of [config] holds now: servers, then search domains. */
     fun of(config: Config): List<String> =
         config.`interface`.dnsServers.mapNotNull { it.hostAddress } + config.`interface`.dnsSearchDomains
@@ -54,6 +60,23 @@ object DnsRules {
     fun apply(config: Config, entries: List<String>): Config {
         if (of(config) == entries) return config
         return Config.parse(apply(config.toAwgQuickString(), entries).byteInputStream())
+    }
+
+    /** True if the app itself answers the queries of a tunnel with [config] (DoT, DoH). */
+    fun isEncrypted(config: Config): Boolean = DnsProxy.ADDRESS in of(config)
+
+    /**
+     * [config] with RouteVPN itself among the apps that use the VPN while [isEncrypted], and without
+     * it otherwise (split tunnelling "only selected apps"; other configs are returned as they are).
+     * The app asks the encrypted server for all of them, and that must go through the tunnel too,
+     * not past it from the phone's own address (or nowhere, with Android's lockdown).
+     */
+    @Throws(BadConfigException::class, IOException::class)
+    fun withOwnApp(config: Config, ownPackage: String): Config {
+        val included = (SplitTunnelRules.appsOf(config) as? TunnelApps.Included)?.packages ?: return config
+        if ((ownPackage in included) == isEncrypted(config)) return config
+        val packages = if (isEncrypted(config)) (included + ownPackage).sorted() else included - ownPackage
+        return SplitTunnelRules.apply(config, if (packages.isEmpty()) TunnelApps.All else TunnelApps.Included(packages))
     }
 
     /** [configText] with the `DNS` lines of `[Interface]` replaced by one for [entries] (none if empty). */
