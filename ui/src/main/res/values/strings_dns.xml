@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings > DNS (DnsActivity). AdGuard and Cloudflare are the services' names: do not translate. -->
+<resources>
+    <string name="dns_title">DNS</string>
+    <string name="dns_default">Default</string>
+    <string name="dns_default_caption">RouteVPN</string>
+    <string name="dns_ads">Block ads</string>
+    <string name="dns_ads_caption">Ads and trackers · AdGuard</string>
+    <string name="dns_family">Family</string>
+    <string name="dns_family_caption">Malware and adult sites · Cloudflare</string>
+    <string name="dns_encryption">Encryption</string>
+    <string name="dns_encryption_off">Off</string>
+    <string name="dns_ip">IP</string>
+    <string name="dns_dot" translatable="false">DoT</string>
+    <string name="dns_doh" translatable="false">DoH</string>
+    <string name="dns_mine">My DNS</string>
+    <!-- %1$s: IP, DoT or DoH; %2$s: the server's address. -->
+    <string name="dns_custom_caption" translatable="false">%1$s · %2$s</string>
+    <string name="dns_add">Add DNS</string>
+    <string name="dns_edit">Change DNS</string>
+    <!-- %1$s: the name the user gave the server. For screen readers. -->
+    <string name="dns_edit_named">Change %1$s</string>
+    <string name="dns_delete">Delete</string>
+    <string name="dns_name">Name</string>
+    <string name="dns_address">Address</string>
+    <string name="dns_primary">First address</string>
+    <string name="dns_secondary">Second address (optional)</string>
+    <string name="dns_example_ip" translatable="false">9.9.9.9</string>
+    <string name="dns_example_dot" translatable="false">dns.quad9.net</string>
+    <string name="dns_example_doh" translatable="false">https://dns.quad9.net/dns-query</string>
+    <string name="dns_error_invalid">Enter an IP address, like 9.9.9.9</string>
+    <string name="dns_error_dot">Enter the server\'s name, like dns.quad9.net</string>
+    <string name="dns_error_doh">Enter the server\'s address, like https://dns.quad9.net/dns-query</string>
+    <string name="dns_save">Save</string>
+    <string name="dns_error_local">Home network addresses do not work with the VPN</string>
+    <string name="dns_private_note">Private DNS is on in your phone\'s settings, so this choice may have no effect.</string>
+    <string name="dns_reconnected">DNS changed. RouteVPN reconnected.</string>
+    <string name="dns_changed">DNS changed.</string>
+    <string name="dns_saved">DNS changed. It applies the next time you connect.</string>
+    <!-- %1$s: the reason, a full sentence. -->
+    <string name="dns_failed">Saved, but RouteVPN could not use the new DNS: %1$s</string>
+</resources>

@@ -8,23 +8,28 @@ import android.content.ComponentName
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
+import android.text.TextUtils
 import android.util.Log
 import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.amnezia.awg.Application
 import org.amnezia.awg.QuickTileService
 import org.amnezia.awg.R
 import org.amnezia.awg.databinding.ActivityRouteSettingsBinding
+import org.amnezia.awg.dns.title
 import org.amnezia.awg.navigation.Navigation
 import org.amnezia.awg.ui.MenuRowEnd
 import org.amnezia.awg.ui.RouteVpnActivity
 import org.amnezia.awg.ui.setUp
 
 /**
- * RouteVPN settings: add the Quick Settings tile (Android 13+) and view logs. Opened from the menu,
+ * RouteVPN settings: DNS, add the Quick Settings tile (Android 13+) and view logs. Opened from the menu,
  * which has split tunnelling and shows the app version at its bottom; the engine is not named or
  * versioned here.
  *
@@ -42,6 +47,24 @@ class RouteSettingsActivity : RouteVpnActivity() {
         applySystemBarInsets(binding.settingsRoot)
 
         binding.settingsToolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
+
+        binding.settingsDnsRow.setUp(R.drawable.about_ic_website, R.string.dns_title, MenuRowEnd.CHEVRON) {
+            startActivity(Navigation.dns(this))
+        }
+        // The user names their own servers.
+        binding.settingsDnsRow.menuRowValue.run {
+            maxWidth = resources.displayMetrics.widthPixels / 2
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                Application.getAccount().dns.store.setting.collect {
+                    binding.settingsDnsRow.menuRowValue.text = it.title(::getString)
+                    binding.settingsDnsRow.menuRowValue.isVisible = true
+                }
+            }
+        }
 
         // No end icon on the tile row: it opens a system prompt, not another screen.
         binding.settingsTileRow.setUp(

@@ -37,6 +37,7 @@ class VpnViewModel : ViewModel() {
         now = SystemClock::elapsedRealtime,
         appInfo = account.appInfoRepository.appInfo,
         splitTunnel = account.splitTunnel.source,
+        dns = account.dns.applier,
         localSwitch = ProfileLocalSwitchSource(account.networkProfiles, account.deviceKeys),
         handshakes = gateway,
         wallClock = System::currentTimeMillis,

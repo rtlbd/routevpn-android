@@ -20,6 +20,7 @@ import (
 	"strings"
 	"unsafe"
 
+	"github.com/amnezia-vpn/amneziawg-android/dnshook"
 	"github.com/amnezia-vpn/amneziawg-go/v3/conn"
 	"github.com/amnezia-vpn/amneziawg-go/v3/device"
 	"github.com/amnezia-vpn/amneziawg-go/v3/ipc"
@@ -88,7 +89,7 @@ func awgTurnOn(interfaceName string, tunFd int32, settings string) int32 {
 	}
 
 	logger.Verbosef("Attaching to interface %v", name)
-	device := device.NewDevice(tun, conn.NewStdNetBind(), logger)
+	device := device.NewDevice(dnshook.Wrap(tun), conn.NewStdNetBind(), logger)
 
 	err = device.IpcSet(settings)
 	if err != nil {
@@ -222,6 +223,17 @@ func awgVersion() *C.char {
 		}
 	}
 	return C.CString("unknown")
+}
+
+// awgDnsSocket returns the app's end of the DNS hook's socket pair (see dnshook), or -1.
+//
+//export awgDnsSocket
+func awgDnsSocket() int32 {
+	fd, err := dnshook.AppSocket()
+	if err != nil {
+		return -1
+	}
+	return int32(fd)
 }
 
 func main() {}

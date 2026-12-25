@@ -230,6 +230,9 @@ class Harness(scope: CoroutineScope) {
     var tunnelApps: suspend () -> TunnelApps = { TunnelApps.All }
     var tunnelAppsReads = 0
 
+    /** The DNS choice; RouteVPN's own servers unless a test sets it. */
+    var dns: DnsSource = DnsSource.DEFAULT
+
     val controller by lazy {
         VpnController(
             account = account,
@@ -244,6 +247,11 @@ class Harness(scope: CoroutineScope) {
             splitTunnel = SplitTunnelSource {
                 tunnelAppsReads++
                 tunnelApps()
+            },
+            dns = object : DnsSource {
+                override suspend fun apply(config: Config) = dns.apply(config)
+                override suspend fun sent() = dns.sent()
+                override suspend fun restore(config: Config, sent: List<String>?) = dns.restore(config, sent)
             },
             localSwitch = localSwitch,
             handshakes = handshakes,

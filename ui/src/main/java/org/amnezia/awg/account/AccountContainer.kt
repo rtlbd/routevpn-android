@@ -42,6 +42,7 @@ import org.amnezia.awg.account.store.UnencryptedSecretBox
 import org.amnezia.awg.appinfo.AppInfoRepository
 import org.amnezia.awg.appinfo.AppInfoStore
 import org.amnezia.awg.appinfo.GooglePlayRule
+import org.amnezia.awg.dns.DnsContainer
 import org.amnezia.awg.pages.PageRepository
 import org.amnezia.awg.pages.PageStore
 import org.amnezia.awg.splittunnel.SplitTunnelContainer
@@ -129,6 +130,11 @@ class AccountContainer private constructor(context: Context) {
         SplitTunnelContainer(appContext, Application.getPreferencesDataStore(), Application.getCoroutineScope())
     }
 
+    private val dnsLazy = lazy { DnsContainer(Application.getPreferencesDataStore(), Application.getCoroutineScope()) }
+
+    /** The DNS setting (Settings > DNS), kept in the same DataStore as split tunnelling. */
+    val dns: DnsContainer by dnsLazy
+
     /**
      * The only path to `GET /app/config`: version checks and links (see [AppInfoRepository]).
      * Usable in every build; without an API address its calls fail and the stored copy stays.
@@ -176,12 +182,13 @@ class AccountContainer private constructor(context: Context) {
     private val client: Client by clientLazy
 
     /**
-     * Closes the API's pooled connections. Called when the network or the RouteVPN tunnel changes:
+     * Closes the API's pooled connections and the encrypted DNS server's. Called when the network or the RouteVPN tunnel changes:
      * a connection opened on the previous network would fail the next request although the phone
      * is online. Cheap; does nothing before the first API call.
      */
     fun dropApiConnections() {
         if (clientLazy.isInitialized()) client.http.connectionPool.evictAll()
+        if (dnsLazy.isInitialized()) dns.proxy.dropConnections()
     }
 
     val repository: AccountRepository by lazy {

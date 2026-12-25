@@ -94,6 +94,15 @@ class Application : android.app.Application() {
             }
         }
 
+        // RouteVPN: a tunnel restored below (Always-on, boot) may leave its DNS queries to the app.
+        coroutineScope.launch(Dispatchers.Default) {
+            try {
+                getAccount().dns.applier.start()
+            } catch (e: Throwable) {
+                Log.e(TAG, "Encrypted DNS not started: ${e.javaClass.simpleName}")
+            }
+        }
+
         // RouteVPN: the connection time of the RouteVPN tunnel whoever started it, and fresh API
         // connections whenever the tunnel goes up or down.
         val clock = ConnectionClock(VpnSessionMemory.process, SystemClock::elapsedRealtime) { dropApiConnections() }

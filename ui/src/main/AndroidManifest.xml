@@ -120,6 +120,16 @@
             android:theme="@style/Theme.RouteVPN"
             android:windowSoftInputMode="adjustResize|stateHidden" />
 
+        <!-- DNS servers, from the settings screen. Not exported: it changes the tunnel config.
+             The keyboard goes away with the sheet that needed it. -->
+        <activity
+            android:name=".dns.DnsActivity"
+            android:exported="false"
+            android:label="@string/dns_title"
+            android:parentActivityName=".settings.RouteSettingsActivity"
+            android:theme="@style/Theme.RouteVPN"
+            android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
+
         <activity
             android:name=".activity.LogViewerActivity"
             android:exported="false"

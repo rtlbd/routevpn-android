@@ -18,6 +18,7 @@ import org.amnezia.awg.account.network.ObfuscationParam
 import org.amnezia.awg.account.network.ProfileRefreshResult
 import org.amnezia.awg.config.Config
 import org.amnezia.awg.crypto.Key
+import org.amnezia.awg.dns.DnsRules
 import org.amnezia.awg.splittunnel.TunnelApps
 import org.amnezia.awg.vpn.LocalSwitchTestData.DEVICE
 import org.amnezia.awg.vpn.LocalSwitchTestData.FLEET_ADDRESS
@@ -359,6 +360,38 @@ class VpnControllerLocalSwitchTest {
         val sg = Key.fromBase64(profile.ordered("sg").first().serverPublicKey)
         // The Core is asked through the config that worked, not through the unverified server.
         assertEquals(listOf(coreKey, sg, coreKey, coreKey), tunnel.savedConfigs.map { it.peerKey() })
+    }
+
+    @Test
+    fun dnsChosenDuringASwitchIsInTheConfigThatIsPutBack() {
+        for (disconnect in listOf(true, false)) vpnTest {
+            var chosen: List<String>? = null
+            val restoredWith = mutableListOf<List<String>?>()
+            dns = object : DnsSource {
+                override suspend fun apply(config: Config) = chosen?.let { DnsRules.apply(config, it) } ?: config
+                override suspend fun sent() = listOf("192.0.2.53")
+                override suspend fun restore(config: Config, sent: List<String>?): Config {
+                    restoredWith += sent
+                    return apply(config)
+                }
+            }
+            fleet()
+            connectedThroughCore()
+            val coreKey = tunnel.saved!!.peerKey()
+            handshakes.gate = CompletableDeferred()
+            controller.selectLocation("sg")
+            eventually { handshakes.probes > 0 }
+            settle()
+            chosen = listOf("9.9.9.9")
+            handshakes.gate = null
+            if (disconnect) controller.disconnect() else controller.selectLocation("auto")
+            until { !it.working && (if (disconnect) it.tunnel == TunnelStatus.DOWN else account.configCalls.size == 2) }
+            settle()
+            val putBack = tunnel.savedConfigs[2]
+            assertEquals(coreKey, putBack.peerKey())
+            assertEquals(chosen, DnsRules.of(putBack))
+            assertEquals(listOf(listOf("192.0.2.53")), restoredWith.toList())
+        }
     }
 
     @Test

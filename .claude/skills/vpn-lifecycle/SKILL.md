@@ -68,9 +68,25 @@ testing on API 34–36.
 
 ## DNS, MTU, routing
 
-- **DNS:** comes only from `Interface.DNS`. Without DNS servers, Android keeps using the
-  underlying network's resolver → DNS leak. Server-provided configs must include DNS. Private DNS
+- **DNS:** comes only from `Interface.DNS`. Settings > DNS (`dns/`: `DnsStore`, `DnsRules`,
+  `DnsApplier`) replaces that line: `VpnController` passes every config through `DnsSource` just
+  before saving it (which also remembers the servers RouteVPN sent, for "Default"), and a change on
+  the screen rewrites the saved config with `RouteTunnel.setDns` (under `RouteTunnel.lock`; an UP
+  tunnel reconnects once, 0.7 s after the last tap). The saved config never stays behind the setting:
+  `LegacyTunnelCleanup` ends with `DnsApplier.reconcile` at every process start, and the config a
+  failed or cancelled local switch puts back goes through `DnsSource.restore`. Public IPv4 addresses only: tunnels carry no
+  IPv6, home network addresses are not reachable, and `addDnsServer` throws for loopback. Without
+  DNS servers, Android keeps using the underlying network's resolver → DNS leak. Server-provided configs must include DNS. Private DNS
   (DoT) set by the user still applies on top of the VPN.
+- **Encrypted DNS (DoT, DoH):** `addDnsServer` takes addresses only, so such a config has
+  `DNS = 198.18.0.53` (`DnsProxy.ADDRESS`), which exists nowhere. The engine hook (see
+  `amneziawg-engine`) hands the queries to `dns/proxy/DnsProxy`, which asks the server over TLS with
+  the app's own sockets, through the tunnel. Rules: a query is never sent in plain (failure =
+  SERVFAIL); the server's own name is asked at RouteVPN's DNS servers (`DnsBootstrap`), never through
+  the system resolver, which would ask the proxy itself; `DnsStore.active` keeps the server for the
+  saved config, so Always-on, boot restore and a failed change still get answers
+  (`DnsApplier.start` at process start); switching between two encrypted servers needs no reconnect;
+  `AccountContainer.dropApiConnections` also drops the DNS server's connections.
 - **MTU:** `Interface.MTU`, default 1280 in `GoBackend` (safe for IPv6 and most mobile networks).
   AmneziaWG junk/padding (`Jc`, `S1`–`S4`) does not change the inner MTU, but large `S1`/`S2`
   values add bytes to handshake packets; if handshakes fail only on some networks, test lower MTU
@@ -100,7 +116,9 @@ every build). Screen: Menu → "Split tunnelling" (`SplitTunnelActivity`).
   30+, invisible) apps, malformed names and RouteVPN's own package are never listed: GoBackend calls
   `addDisallowedApplication`/`addAllowedApplication` without catching `NameNotFoundException`, so one
   missing app would stop the tunnel from coming up. In INCLUDE mode RouteVPN's own API calls
-  therefore go outside the tunnel (as while the VPN is off).
+  therefore go outside the tunnel (as while the VPN is off), except with encrypted DNS: then every
+  save in `RouteTunnel` adds RouteVPN to the list (`DnsRules.withOwnApp`), because it asks the DNS
+  server for the chosen apps.
 - **Connect:** `VpnController` reads `SplitTunnelSource` at every connect and `RouteConfig.build`
   adds the line; the saved config carries it, so the tile, Always-on, restore after restart and the
   network-change reconnect follow the same rules without reading the setting.

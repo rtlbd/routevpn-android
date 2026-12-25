@@ -19,7 +19,8 @@ New app features (login, subscriptions, server lists, Compose screens) sit *on t
 | Kernel backend (root + kernel module; kept in `:tunnel`, not selected by the app) | `tunnel/src/main/java/org/amnezia/awg/backend/AwgQuickBackend.java`, `util/RootShell.java`, `util/ToolsInstaller.java` | Java |
 | JNI bridge class | `tunnel/src/main/java/org/amnezia/awg/GoBackend.java` (static `native` methods) | Java |
 | JNI glue | `tunnel/tools/libwg-go/jni.c` (`Java_org_amnezia_awg_GoBackend_*`) | C |
-| Go engine entry points | `tunnel/tools/libwg-go/api-android.go` (`awgTurnOn`, `awgTurnOff`, `awgGetSocketV4/V6`, `awgGetConfig`, `awgVersion`) | Go |
+| Go engine entry points | `tunnel/tools/libwg-go/api-android.go` (`awgTurnOn`, `awgTurnOff`, `awgGetSocketV4/V6`, `awgGetConfig`, `awgVersion`, `awgDnsSocket`) | Go |
+| DNS hook (RouteVPN's own) | `tunnel/tools/libwg-go/dnshook` (no cgo, tested with `go test`), wrapped around the TUN device in `awgTurnOn`; `awgDnsSocket` in `api-android.go`/`jni.c`/`GoBackend.java`. Packets to 198.18.0.53 never enter the tunnel: UDP 53 goes to the app as `client IPv4, port, DNS message` datagrams, TCP is refused with a reset. Other packets pass unchanged | Go |
 | Go deps / toolchain | `tunnel/tools/libwg-go/go.mod` (`github.com/amnezia-vpn/amneziawg-go`), `Makefile` (`GO_VERSION` + SHA-256 per platform) | Go/Make |
 | Native build | `tunnel/tools/CMakeLists.txt` → `libwg-go.so`, `libwg.so`, `libwg-quick.so`; submodules `tunnel/tools/amneziawg-tools`, `tunnel/tools/elf-cleaner` | CMake |
 | Config model + parser | `tunnel/src/main/java/org/amnezia/awg/config/` (`Config`, `Interface`, `Peer`, `InetEndpoint`, `InetNetwork`, `Attribute`, `BadConfigException`) | Java |

@@ -3,6 +3,7 @@
  */
 package org.amnezia.awg.splittunnel
 
+import org.amnezia.awg.BuildConfig
 import org.amnezia.awg.config.BadConfigException
 import org.amnezia.awg.config.Config
 import java.io.IOException
@@ -21,7 +22,8 @@ import java.util.Locale
  * - in EXCLUDE mode RouteVPN's own traffic (account API) keeps using the VPN, as the
  *   vpn-lifecycle rule "never exclude the app itself" asks;
  * - in INCLUDE mode RouteVPN is not added either, so its own API calls go outside the tunnel, as
- *   they do while the VPN is off.
+ *   they do while the VPN is off. The exception is encrypted DNS, which RouteVPN sends for every
+ *   app: `DnsRules.withOwnApp` adds RouteVPN when such a config is saved.
  *
  * Server lines: the RouteVPN Core does not send per-app lines, and any it sends anyway are dropped
  * ([apply]), like a `PrivateKey` in `RouteConfig.withPrivateKey`: only this phone's setting decides.
@@ -112,15 +114,23 @@ object SplitTunnelRules {
     /**
      * [config] without the apps [isInstalled] says are missing, or [config] itself when every
      * listed app is installed (or none is listed). An include list that ends up empty becomes
-     * "every app uses the VPN", like an empty choice in [resolve].
+     * "every app uses the VPN", like an empty choice in [resolve]; so does one with only
+     * [ownPackage] left, which is there for encrypted DNS.
      */
     @Throws(BadConfigException::class, IOException::class)
-    fun withoutMissingApps(config: Config, isInstalled: (String) -> Boolean): Config {
+    fun withoutMissingApps(
+        config: Config,
+        ownPackage: String = BuildConfig.APPLICATION_ID,
+        isInstalled: (String) -> Boolean,
+    ): Config {
         val current = appsOf(config)
         val filtered = when (current) {
             TunnelApps.All -> return config
             is TunnelApps.Excluded -> appsOf(SplitTunnelMode.EXCLUDE, current.packages.filter { installed(isInstalled, it) })
-            is TunnelApps.Included -> appsOf(SplitTunnelMode.INCLUDE, current.packages.filter { installed(isInstalled, it) })
+            is TunnelApps.Included -> appsOf(
+                SplitTunnelMode.INCLUDE,
+                current.packages.filter { installed(isInstalled, it) }.takeIf { it != listOf(ownPackage) }.orEmpty(),
+            )
         }
         return if (filtered == current) config else apply(config, filtered)
     }
