@@ -82,7 +82,8 @@ jobs:
         set -euo pipefail
         chmod +x ./gradlew
         flags=(--no-daemon --stacktrace --max-workers=2 -Dorg.gradle.parallel=false)
-        ./gradlew "${flags[@]}" :ui:bundleRelease :ui:writeReleaseDependencies
+        # The AAB is the Google Play build (build type googleplay: no purchase links, updates from Play).
+        ./gradlew "${flags[@]}" :ui:bundleGoogleplay :ui:writeReleaseDependencies
         # -PamneziawgSplitAbi: one APK per ABI plus a universal APK (ui/build.gradle.kts). The native
         # libraries built for the bundle are reused (up to date), so this only packages the APKs.
         ./gradlew "${flags[@]}" -PamneziawgSplitAbi=true :ui:assembleRelease
@@ -116,7 +117,7 @@ jobs:
         actual_count="$(find "${apk_dir}" -maxdepth 1 -name '*.apk' | wc -l)"
         (( actual_count == expected_count )) || { echo "::error::expected ${expected_count} APKs in ${apk_dir}, found ${actual_count}"; ls -l "${apk_dir}"; exit 1; }
 
-        aab=ui/build/outputs/bundle/release/ui-release.aab
+        aab=ui/build/outputs/bundle/googleplay/ui-googleplay.aab
         [[ -f "${aab}" ]] || { echo "::error::missing ${aab}"; exit 1; }
         python3 - "${aab}" ${ABIS} <<'PY'
         import sys, zipfile
@@ -126,6 +127,18 @@ jobs:
         if missing or "base/manifest/AndroidManifest.xml" not in names:
             sys.exit(f"::error::{aab}: missing native libraries for {missing} or the base manifest")
         print(f"ok {aab}: base module with native libraries for {' '.join(abis)}")
+        PY
+        # The Google Play rule (GooglePlayRule.kt) must be in the AAB and only there: R8 drops it from
+        # the release build type. Its store address tells the two apart.
+        python3 - "${aab}" "${apk_dir}/ui-universal-release-unsigned.apk" <<'PY'
+        import sys, zipfile
+        marker = b"https://play.google.com/store/apps/details?id=io.routedns.awg"
+        for path, expected in zip(sys.argv[1:], (True, False)):
+            with zipfile.ZipFile(path) as z:
+                found = any(marker in z.read(n) for n in z.namelist() if n.endswith(".dex"))
+            if found != expected:
+                sys.exit(f"::error::{path}: the Google Play rule is {'missing' if expected else 'included'}")
+            print(f"ok {path}: Google Play rule {'included' if found else 'not included'}")
         PY
 
     # Keys exist on disk only during this step and are deleted when it ends (also on failure).
@@ -203,7 +216,7 @@ jobs:
         fi
         aab="${DIST}/upload/routevpn-${VERSION}-release.aab"
         jarsigner -keystore "${aab_ks}" -storepass:env AAB_STOREPASS -keypass:env AAB_KEYPASS \
-          -signedjar "${aab}" ui/build/outputs/bundle/release/ui-release.aab "${aab_alias}" >/dev/null
+          -signedjar "${aab}" ui/build/outputs/bundle/googleplay/ui-googleplay.aab "${aab_alias}" >/dev/null
         jarsigner -verify "${aab}" | grep -q '^jar verified\.' \
           || { echo "::error::${aab}: jarsigner verification failed"; jarsigner -verify "${aab}"; exit 1; }
         aab_cert="$(keytool -printcert -jarfile "${aab}" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1)"
@@ -296,8 +309,7 @@ jobs:
     - name: Build provenance attestation
       id: attest
       continue-on-error: true
-      # Not pinned to a SHA yet (see docs/ci-cd/secrets-and-permissions.md#action-pinning).
-      uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
       with:
         subject-path: |
           ${{ env.DIST }}/upload/routevpn-*.apk
@@ -362,7 +374,7 @@ jobs:
 
     # Always a draft: review the assets, then publish the release in the GitHub UI.
     - name: Publish draft GitHub Release
-      uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+      uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
       with:
         tag_name: ${{ github.ref_name }}
         name: RouteVPN ${{ steps.version.outputs.version }}

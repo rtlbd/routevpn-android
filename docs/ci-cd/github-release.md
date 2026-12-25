@@ -10,7 +10,7 @@ Created by `release.yml` as a **draft** named `RouteVPN <version>`; a maintainer
 | `routevpn-<v>-armeabi-v7a.apk` | Older 32-bit ARM phones |
 | `routevpn-<v>-x86.apk`, `routevpn-<v>-x86_64.apk` | Emulators, some tablets and Chromebooks |
 | `routevpn-<v>-universal.apk` | All ABIs in one file |
-| `routevpn-<v>-release.aab` | Signed Android App Bundle for Google Play (not installable directly) |
+| `routevpn-<v>-release.aab` | Signed Android App Bundle for Google Play (not installable directly; the build without purchase links, see [build-process.md](build-process.md#variants)) |
 | `SHA256SUMS.txt` | SHA-256 of the 5 APKs and the AAB |
 | `SHA256SUMS.txt.sig`, `routevpn-checksums-signing-key.asc` | Only when checksum signing is configured |
 | `SBOM.spdx.json` | Software bill of materials ([sbom-and-provenance.md](sbom-and-provenance.md)) |

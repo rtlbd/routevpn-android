@@ -39,6 +39,8 @@
     <string name="vpn_status_expired_detail">Renew your plan to connect again</string>
     <string name="vpn_status_no_plan">No active plan</string>
     <string name="vpn_status_no_plan_detail">Get a plan to connect</string>
+    <!-- Instead of the lines that ask to renew or get a plan, when the app has no link for it. -->
+    <string name="vpn_plan_needed">You cannot connect without an active plan</string>
 
     <!-- Download and upload while connected -->
     <string name="vpn_download">Download</string>
@@ -72,6 +74,9 @@
     <!-- TalkBack for the location field: %1$s selected location. -->
     <string name="vpn_location_description">Server location: %1$s</string>
     <string name="vpn_use_auto">Use Auto</string>
+
+    <!-- TalkBack: the X on the offer or news below the plan; it does not come back. -->
+    <string name="vpn_banner_close">Close this message</string>
 
     <!-- Messages -->
     <string name="vpn_subscription_ended_disconnected">Your subscription has ended, so the VPN was turned off.</string>

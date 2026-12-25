@@ -7,7 +7,7 @@
          ci.yml                                release.yml  (environment: github-release)
   unit tests, debug APK,                             |
   release tooling tests,              1. validate tag, versionName, versionCode, changelog
-  SBOM dry run                        2. Gradle: :ui:bundleRelease + assembleRelease (ABI splits)
+  SBOM dry run                        2. Gradle: :ui:bundleGoogleplay + assembleRelease (ABI splits)
                                          -- no secrets available --
                                       3. verify outputs with aapt2 (package, versionCode,
                                          versionName, minSdk, ABIs) and the AAB contents
@@ -40,9 +40,10 @@ the Gradle build has finished and are deleted at the end of the signing step, so
 any third-party Gradle plugin or dependency) never runs with key material on disk or in its
 environment. This also keeps local builds free of signing setup.
 
-**One release job, two Gradle invocations.** `:ui:bundleRelease` builds the AAB (all ABIs in one
-bundle); `assembleRelease -PamneziawgSplitAbi=true` then packages the per-ABI and universal APKs,
-reusing the already compiled native code and dex. The ABI split property is not passed to the
+**One release job, two Gradle invocations.** `:ui:bundleGoogleplay` builds the AAB (all ABIs in one
+bundle, build type `googleplay`: see [build-process.md](build-process.md#variants));
+`assembleRelease -PamneziawgSplitAbi=true` then builds the per-ABI and universal APKs, reusing the
+already compiled native code. The ABI split property is not passed to the
 bundle build, because it only affects APK packaging. A single job avoids passing unsigned
 artifacts between jobs and fits the memory-constrained runner pool.
 

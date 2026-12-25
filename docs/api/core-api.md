@@ -321,7 +321,7 @@ or `{card_code}` (a card the account redeemed) for card accounts (wrong: `422 in
 ## App config
 
 `GET app/config?platform=android` → `{platform, min_version_code, latest_version_code,
-update_url, links, about, features?}`:
+update_url, links, about, login, home, pages, features?}`:
 
 ```json
 {"data": {"platform": "android", "min_version_code": 10, "latest_version_code": 12, "update_url": "https://…",
@@ -329,7 +329,9 @@ update_url, links, about, features?}`:
   "about": {"tagline": {"en": "…", "bn": "…"}, "company": "Route Technologies"},
   "login": {"notice": {"text": {"en": "…", "bn": "…"}, "url": null, "ends_at": "2026-12-24T21:00:00Z"},
             "banner": {"style": "offer", "icon": "moon", "country_code": null, "title": {"en": "…", "bn": "…"},
-                       "text": {"en": "…", "bn": null}, "url": "https://…", "ends_at": null}}}}
+                       "text": {"en": "…", "bn": null}, "url": "https://…", "ends_at": null}},
+  "home": {"banner": null},
+  "pages": {"faq": 4, "privacy": null, "terms": 2}}}
 ```
 
 - **Public.** `SessionManager` never adds the access token to it, never refreshes for it and never
@@ -357,8 +359,9 @@ update_url, links, about, features?}`:
   becomes null without affecting the others, and texts are refused, never truncated. `links`
   and `about` are read as raw JSON, so a malformed block cannot fail the response (and skip a
   forced update); a block that is not an object counts as not sent. The Core sends `"links":
-  null`, `"about": null` and `"login": null` when it cannot read its record ("not available now"): the app then
-  keeps its stored copy, while a null member inside a block ("not set") hides that entry.
+  null`, `"about": null`, `"login": null` and `"home": null` when it cannot read its record ("not
+  available now"): the app then keeps its stored copy, while a null member inside a block ("not
+  set") hides that entry.
 - **Login screen** (`login`; the Core's ADR-0050). `notice` is a line at the top, `banner` a card
   above the version, each null for none. `appinfo/LoginInfoParser` checks them with the Core's rules
   (texts at most 60 code points, the title 30; links as above). The app draws the banner itself:
@@ -368,6 +371,21 @@ update_url, links, about, features?}`:
   by the phone's clock, for the stored copy. The other language is shown when the app's own is not
   set. `auth/LoginNotices` hides both on a sideways phone and while the keyboard is open, and
   `auth/LoginColumn` keeps the form in its place when they appear.
+- **VPN screen** (`home`; the Core's ADR-0051). `banner` is a card below the plan, null for none,
+  with the same shape and rules as `login.banner` (`LoginInfoParser.parseHome`) and drawn by the
+  same `ui/BannerCard`. `vpn/HomeBanner` decides whether it shows: not after its `ends_at` (also
+  while the screen is open), and not once the user closed it. The app remembers the last closed one
+  as a hash of its content without `ends_at` (`AppBanner.identity`, in `app_info`), so a new text,
+  link or picture shows it again and a moved end does not. Closing is not reported to the Core.
+  The screen asks for the config every time it becomes visible (at most one call in 5 minutes, see
+  above).
+- **Pages** (`pages`; the Core's ADR-0053). The version of each page that is written, null for one
+  that is not. Unlike the other blocks, a missing `pages` (older Core) means that there are none;
+  null as a whole means "not available now" and keeps the stored versions. See [App pages](#app-pages).
+- **Google Play build** (`BuildConfig.GOOGLE_PLAY`). `appinfo/GooglePlayRule` removes the renew,
+  website, FAQ, privacy and terms links and the links of the notice and the banners from everything
+  `AppInfoRepository` hands out, and replaces `update_url` by the app's page on Google Play. Support
+  stays, so its address must not be a page that sells plans.
 - **Features.** `features.local_switching` (optional; `true` only when the Core runs
   `VPN_FLEET_MODE=all`) is read like the links (`appinfo/AppFeatures`): a missing or malformed
   block, a missing key or anything but a JSON `true` means false, and never fails the response.
@@ -378,10 +396,33 @@ update_url, links, about, features?}`:
   field null in the answer becomes null). A damaged file is replaced by an empty one
   (`AppInfoStore.corruptionHandler`), so the next answer is stored again. A Core that does not send the keys keeps the stored
   copy. Sign-out does not clear it. A null link hides its button (Renew on the VPN screen and in
-  the Menu; FAQ, Support, Privacy Policy and Terms of Service in the Menu; Website on the About
-  screen; a tagline that is null for the app's language falls back to English and hides when
+  the Menu; Support in the Menu and below the FAQ; FAQ, Privacy Policy and Terms of Service unless
+  the page is written; Website on the About screen; a tagline that is null for the app's language falls back to English and hides when
   both are null); links open in the browser through `Navigation.openUrl`
   (https only).
+
+## App pages
+
+`GET app/pages/{faq|privacy|terms}`, public like `app/config` (no access token, no refresh); `404`
+when the page is not written:
+
+```json
+{"data": {"page": "faq", "version": 4, "updated_at": "2026-12-20T10:00:00Z",
+  "sections": [{"title": {"en": "…", "bn": null}, "text": {"en": "…", "bn": "…"}}]}}
+```
+
+- **Rules** (`pages/PageParser`, the Core's `NormalizePage`): 1 to 50 sections; a title is one line
+  of at most 120 code points; a text is plain, at most 4000 code points, with `\n` line breaks, and
+  a line that starts with `- ` is a bullet; the Core also limits a page to 256 KiB. No links or
+  markup. Each has at least one language; the
+  other one is shown when the app's own is missing. A page that breaks a rule is refused as a whole.
+- **When it is fetched** (`pages/PageRepository`): on opening the page, if there is no stored copy or
+  `app/config` names another version. The stored copy (`pages/PageStore`, DataStore `app_pages`, kept
+  after sign-out) shows first, and a failed refresh keeps it without a message.
+- **Where it opens** (`pages/PageTarget`): in the app when `app/config` names a version, else
+  the page's link in the browser, else its entry is hidden. Used by the Menu and the line below
+  "Create account". While a page is written, its link in `links` is the page's address on the website
+  (for older app versions).
 
 ## App-only error codes
 
@@ -393,7 +434,7 @@ Outcomes the app makes itself, never sent by the Core (prefix `app_`): `app_inva
 
 Debug builds with an empty `routevpnApiBaseUrl` use `MockBackendInterceptor`, which follows this
 page (envelopes, codes, the device and connect flow, sample `app/config` links and texts on
-`example.com`, `features.local_switching: true`). `GET devices/{id}/network` answers `404` until
+`example.com`, the three pages, `features.local_switching: true`). `GET devices/{id}/network` answers `404` until
 the device's first connect (and for another account's device or without a current
 subscription), then a fixed profile: address `10.200.0.<n>/32`, two Singapore servers and one
 each in `in`, `de` and `us-west`, sample obfuscation values that differ between servers,

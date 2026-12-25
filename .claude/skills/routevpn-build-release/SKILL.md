@@ -16,7 +16,7 @@ This skill is the short version plus the rules.
 git submodule update --init --recursive        # amneziawg-tools, elf-cleaner (native build fails without them)
 ./gradlew :tunnel:testDebugUnitTest :ui:testDebugUnitTest
 ./gradlew :ui:assembleDebug                    # io.routedns.awg.debug
-./gradlew :ui:bundleRelease                    # unsigned AAB, all ABIs
+./gradlew :ui:bundleGoogleplay                 # unsigned AAB for Google Play, all ABIs
 ./gradlew -PamneziawgSplitAbi=true :ui:assembleRelease   # per-ABI + universal unsigned APKs
 ./gradlew :ui:lintRelease
 ```
@@ -24,7 +24,8 @@ git submodule update --init --recursive        # amneziawg-tools, elf-cleaner (n
 Low-memory machines/CI: `--no-daemon --max-workers=2 -Dorg.gradle.parallel=false`.
 JDK 17. The native build downloads the NDK, CMake and the pinned Go toolchain (SHA-256 checked).
 
-- Variants: `debug`, `release` (R8 + resource shrinking, unsigned), `googleplay` (`initWith(release)`).
+- Variants: `debug`, `release` (R8 + resource shrinking, unsigned), `googleplay` (`initWith(release)` plus
+  `BuildConfig.GOOGLE_PLAY`, used only by `appinfo/GooglePlayRule`; the AAB is built from it, the APKs from `release`).
 - ABIs: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`; native libs 16 KB aligned. Keep both when
   touching CMake/linker flags or packaging.
 - Versions: see `build-process.md` §Versions; the release workflow derives the version from the tag.

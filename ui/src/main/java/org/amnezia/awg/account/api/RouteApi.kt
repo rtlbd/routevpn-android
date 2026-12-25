@@ -3,6 +3,7 @@
  */
 package org.amnezia.awg.account.api
 
+import kotlinx.serialization.json.JsonElement
 import retrofit2.Call
 import retrofit2.Response
 import retrofit2.http.Body
@@ -16,7 +17,7 @@ import retrofit2.http.Query
 
 /**
  * The RouteVPN Core API (docs/api/core-api.md). Paths are relative to the `/api/v1/` base URL.
- * Requests under `auth/` (except `auth/logout`) and `app/config` are sent without the access
+ * Requests under `auth/` (except `auth/logout`), `app/config` and `app/pages/` are sent without the access
  * token; every other request gets it from [org.amnezia.awg.account.session.SessionManager].
  */
 interface RouteApi {
@@ -104,6 +105,13 @@ interface RouteApi {
     /** Public. Call it only through `org.amnezia.awg.appinfo.AppInfoRepository` (TTL, single flight). */
     @GET("app/config")
     suspend fun appConfig(@Query("platform") platform: String): Envelope<AppConfigDto>
+
+    /**
+     * Public: the FAQ, privacy policy or terms; `404` when it is not written. Checked by
+     * `PageParser`. Call it only through `org.amnezia.awg.pages.PageRepository`.
+     */
+    @GET("app/pages/{page}")
+    suspend fun appPage(@Path("page") page: String): Envelope<JsonElement>
 }
 
 /** Blocking refresh call, used from OkHttp's authenticator thread. */

@@ -33,6 +33,9 @@ android {
         // Both are checked here so a bad value fails the build instead of every app start.
         buildConfigField("String", "API_BASE_URL", quoted(apiBaseUrl(providers.gradleProperty("routevpnApiBaseUrl").orElse("").get())))
         buildConfigField("String", "API_PINS", quoted(apiPins(providers.gradleProperty("routevpnApiPins").orElse("").get())))
+        // True only in the Google Play build: no link that leads to a purchase, updates from Play
+        // (org.amnezia.awg.appinfo.GooglePlayRule).
+        buildConfigField("boolean", "GOOGLE_PLAY", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
@@ -57,8 +60,10 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
+        // The AAB for Google Play (release.yml). Differs from release only by the flag.
         create("googleplay") {
             initWith(getByName("release"))
+            buildConfigField("boolean", "GOOGLE_PLAY", "true")
             matchingFallbacks += "release"
         }
     }

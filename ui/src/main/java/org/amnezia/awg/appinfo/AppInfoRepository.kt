@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.amnezia.awg.account.api.ApiResult
@@ -24,10 +25,12 @@ import org.amnezia.awg.account.api.AppConfigDto
  * - **Live result for the version check:** [appConfig] returns what the Core answered (or the
  *   failure). The stored copy is never turned into an [AppConfigDto]: it holds no version fields
  *   and cannot ask for, or skip, a forced update.
- * - **Links, texts and login notices:** an answer that carries a `links`, `about` or `login` block replaces that block
- *   in [store] (a field null in the answer becomes null); an answer without them (a Core older
- *   than these keys) or with them null (the Core could not read its record) keeps the stored
- *   copy. [appInfo] shows the stored copy.
+ * - **Links, texts, notices, banners and page versions:** an answer that carries a `links`, `about`,
+ *   `login`, `home` or `pages` block replaces that block in [store] (a field null in the answer becomes null); an
+ *   answer without them (a Core older than these keys) or with them null (the Core could not read
+ *   its record) keeps the stored copy. [appInfo] shows the stored copy.
+ * - **Google Play build:** [rule] is set there and changes everything handed out ([appInfo], [get],
+ *   [appConfig]); it is null in the other builds. The store keeps what the Core sent.
  * - **Features:** [localSwitching] follows `features.local_switching` of the last successful
  *   answer in this process ([AppFeatures]: absent or malformed means false). It is not stored:
  *   it starts false at every process start until the first answer.
@@ -46,6 +49,7 @@ class AppInfoRepository(
     private val clock: () -> Long = { System.nanoTime() / NANOS_PER_MILLI },
     private val ttlMillis: Long = TTL_MILLIS,
     private val log: (String, Throwable?) -> Unit = { _, _ -> },
+    private val rule: GooglePlayRule? = null,
 ) {
     private class Fetched(val sequence: Long, val at: Long, val result: ApiResult<AppConfigDto>)
 
@@ -66,11 +70,11 @@ class AppInfoRepository(
     val localSwitching: StateFlow<Boolean> = mutableLocalSwitching.asStateFlow()
 
     /** The stored links and texts (validated); [AppInfo.EMPTY] until a Core sends them. */
-    val appInfo: Flow<AppInfo> = store.appInfo
+    val appInfo: Flow<AppInfo> = store.appInfo.map(::ruled)
 
     /** The stored links and texts once. */
     suspend fun get(): AppInfo = try {
-        store.get()
+        ruled(store.get())
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -91,8 +95,9 @@ class AppInfoRepository(
                 if (previous.sequence != seen) return@withLock previous.result
                 if (previous.result is ApiResult.Success && clock() - previous.at < ttlMillis) return@withLock previous.result
             }
-            val result = call()
-            if (result is ApiResult.Success) persist(result.value)
+            val answer = call()
+            if (answer is ApiResult.Success) persist(answer.value)
+            val result = if (rule != null && answer is ApiResult.Success) ApiResult.Success(rule.apply(answer.value)) else answer
             val next = sequence + 1
             last = Fetched(next, clock(), result)
             sequence = next
@@ -105,6 +110,8 @@ class AppInfoRepository(
         appConfig()
     }
 
+    private fun ruled(info: AppInfo): AppInfo = rule?.apply(info) ?: info
+
     private suspend fun call(): ApiResult<AppConfigDto> = try {
         fetch()
     } catch (e: CancellationException) {
@@ -116,7 +123,7 @@ class AppInfoRepository(
     private suspend fun persist(config: AppConfigDto) {
         mutableLocalSwitching.value = AppFeatures.localSwitching(config.features)
         try {
-            store.update(config.links, config.about, config.login)
+            store.update(config.links, config.about, config.login, config.home, config.pages)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -80,7 +80,7 @@ the GitHub UI first; the workflow creates it.
 |---|---|
 | Validate tag, version and changelog | bad tag format; tag ≠ `amneziawgVersionName`; `versionCode` ≤ any other `v*` tag's; no changelog section |
 | Build AAB and APKs (unsigned) | Gradle fails; container memory below 1.2 GiB |
-| Verify build outputs | an APK is missing or extra; `aapt2` reports a different package, `versionCode`, `versionName`, `minSdk` or ABI set; the AAB lacks native libraries for an ABI |
+| Verify build outputs | an APK is missing or extra; `aapt2` reports a different package, `versionCode`, `versionName`, `minSdk` or ABI set; the AAB lacks native libraries for an ABI, or is not the Google Play build (and the APKs must not be) |
 | Sign and verify APKs and AAB | signing secrets missing; a signature does not verify; APKs signed by different certificates; certificate ≠ `RELEASE_CERT_SHA256` (when set); AAB certificate mismatch |
 | Checksums | any checksum does not verify |
 | Sign checksums | key configured but import/sign/verify fails, or fingerprint ≠ `CHECKSUMS_GPG_FINGERPRINT` |

@@ -6,6 +6,7 @@ package org.amnezia.awg.account.api
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 // Request and response bodies of the RouteVPN Core API (`/api/v1`, see docs/api/core-api.md and
 // the Core's api/openapi/openapi.yaml). Only the fields the app uses are declared: the JSON
@@ -243,11 +244,15 @@ data class CardRedemptionDto(val subscription: CoreSubscriptionDto? = null)
 /**
  * `GET /app/config?platform=android`. Version codes are Android `versionCode`s; 0 means not set.
  *
- * [links], [about] and [login] are the app's public links, "about" texts and the login screen's
- * notice and banner (`org.amnezia.awg.appinfo`).
+ * [links], [about], [login] and [home] are the app's public links, "about" texts, the login
+ * screen's notice and banner, and the VPN screen's banner (`org.amnezia.awg.appinfo`).
  * They stay raw JSON here and are checked field by field by `AppInfoParser` and `LoginInfoParser`, so a malformed block
  * can never make the whole response fail (which would also skip the forced-update check). Null
  * means the Core did not send the block (a Core older than these keys).
+ *
+ * [pages] names the version of each written page (FAQ, privacy, terms). Unlike the blocks above, a
+ * Core that does not send it has no pages, so missing reads as an empty block and only null keeps
+ * the stored versions.
  *
  * [features] (optional in the contract) is read the same way by `AppFeatures`: absent, null or
  * malformed means every feature is off.
@@ -260,6 +265,8 @@ data class AppConfigDto(
     val links: JsonElement? = null,
     val about: JsonElement? = null,
     val login: JsonElement? = null,
+    val home: JsonElement? = null,
+    val pages: JsonElement? = JsonObject(emptyMap()),
     val features: JsonElement? = null,
 ) {
     // Links and texts are public, but full responses are never logged (secure-config-storage).

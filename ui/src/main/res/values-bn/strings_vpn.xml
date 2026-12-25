@@ -28,6 +28,7 @@
     <string name="vpn_status_expired_detail">আবার কানেক্ট করতে প্ল্যান রিনিউ করুন</string>
     <string name="vpn_status_no_plan">কোনো চালু প্ল্যান নেই</string>
     <string name="vpn_status_no_plan_detail">কানেক্ট করতে একটি প্ল্যান নিন</string>
+    <string name="vpn_plan_needed">চালু প্ল্যান ছাড়া কানেক্ট করা যাবে না</string>
 
     <string name="vpn_download">ডাউনলোড</string>
     <string name="vpn_upload">আপলোড</string>
@@ -51,6 +52,8 @@
     <string name="vpn_load_high">বেশি লোড</string>
     <string name="vpn_location_description">সার্ভার লোকেশন: %1$s</string>
     <string name="vpn_use_auto">Auto ব্যবহার করুন</string>
+
+    <string name="vpn_banner_close">এই বার্তা বন্ধ করুন</string>
 
     <string name="vpn_subscription_ended_disconnected">আপনার সাবস্ক্রিপশন শেষ হয়েছে, তাই ভিপিএন বন্ধ করা হয়েছে।</string>
     <string name="vpn_used_saved_config">RouteVPN-এ পৌঁছানো যায়নি, তাই সর্বশেষ সংরক্ষিত সার্ভার ব্যবহার করা হচ্ছে।</string>

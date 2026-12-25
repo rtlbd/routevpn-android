@@ -21,6 +21,8 @@ import kotlinx.coroutines.runBlocking
 import org.amnezia.awg.about.AboutActivity
 import org.amnezia.awg.about.LicencesActivity
 import org.amnezia.awg.account.session.SessionState
+import org.amnezia.awg.appinfo.AppBanner
+import org.amnezia.awg.appinfo.LocalText
 import org.amnezia.awg.auth.AuthActivity
 import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.config.BadConfigException
@@ -29,11 +31,15 @@ import org.amnezia.awg.databinding.ActivityAccountBinding
 import org.amnezia.awg.databinding.ActivityVpnBinding
 import org.amnezia.awg.databinding.MainTabsBinding
 import org.amnezia.awg.launch.LaunchActivity
+import org.amnezia.awg.navigation.Navigation
+import org.amnezia.awg.pages.AppPage
+import org.amnezia.awg.pages.PageActivity
 import org.amnezia.awg.settings.RouteSettingsActivity
 import org.amnezia.awg.dns.DnsActivity
 import org.amnezia.awg.dns.DnsSetting
 import org.amnezia.awg.splittunnel.SplitTunnelActivity
 import org.amnezia.awg.splittunnel.SplitTunnelMode
+import org.amnezia.awg.ui.BannerCard
 import org.amnezia.awg.ui.MainTab
 import org.amnezia.awg.ui.setUp
 import org.junit.Assert.assertEquals
@@ -123,6 +129,10 @@ class SmokeTest {
             }
             instrumentation.runOnMainSync { auth.findViewById<View>(R.id.identify_sign_up).performClick() }
             assertTrue("Sign up does not open the registration form", waitUntil { auth.findViewById<View>(R.id.register_email_input)?.isShown == true })
+            if (BuildConfig.API_BASE_URL.isEmpty()) {
+                // The debug mock has both pages written.
+                assertTrue("the terms line is not shown", waitUntil { auth.findViewById<View>(R.id.register_legal)?.isShown == true })
+            }
             instrumentation.runOnMainSync { auth.finish() }
         } finally {
             instrumentation.removeMonitor(monitor)
@@ -251,6 +261,30 @@ class SmokeTest {
         assertEquals(listOf(MainTab.LOCATIONS, MainTab.MENU), tapped)
     }
 
+    /** The banner below the plan is gone until there is one; it is drawn with a flag and a 48 dp close button. */
+    @Test
+    fun vpnScreenLayoutHasTheBanner() {
+        val english = englishThemedContext()
+        val news = AppBanner(AppBanner.Style.NEWS, AppBanner.Icon.FLAG, "JP", LocalText("Japan is live", null), null)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val binding = ActivityVpnBinding.inflate(LayoutInflater.from(english))
+            assertEquals(View.GONE, binding.vpnBanner.visibility)
+            val card = with(binding) { BannerCard(vpnBanner, vpnBannerTitle, vpnBannerText, vpnBannerIcon, vpnBannerFlag) {} }
+            card.draw(news, Locale("bn", "BD"))
+            assertEquals("the other language", "Japan is live", binding.vpnBannerTitle.text.toString())
+            assertEquals("no second line", View.GONE, binding.vpnBannerText.visibility)
+            assertEquals(View.VISIBLE, binding.vpnBannerFlag.visibility)
+            assertEquals(View.GONE, binding.vpnBannerIcon.visibility)
+            assertFalse("no link", binding.vpnBanner.isClickable)
+            card.draw(news.copy(url = "https://example.com/"), Locale.ENGLISH)
+            assertTrue(binding.vpnBanner.isClickable)
+
+            assertEquals("Close this message", binding.vpnBannerClose.contentDescription.toString())
+            val size = (48 * english.resources.displayMetrics.density).toInt()
+            assertTrue(binding.vpnBannerClose.layoutParams.width >= size && binding.vpnBannerClose.layoutParams.height >= size)
+        }
+    }
+
     private fun englishThemedContext(): Context {
         val configuration = Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) }
         return ContextThemeWrapper(context.createConfigurationContext(configuration), R.style.Theme_RouteVPN)
@@ -281,6 +315,26 @@ class SmokeTest {
         assertTrue(text.contains("GNU GENERAL PUBLIC LICENSE"))
         ActivityScenario.launch(LicencesActivity::class.java).use { scenario ->
             assertTrue("the licences list stayed empty", scenario.waitFor { it.findViewById<ViewGroup>(R.id.licences_list).childCount > 0 })
+        }
+    }
+
+    /**
+     * The FAQ opens without a session: a stored copy or, in a build with the debug mock, the
+     * mock's page; its first question is open. Without an answer it offers to try again.
+     */
+    @Test
+    fun faqShowsQuestionsOrRetry() {
+        val intent = Intent(context, PageActivity::class.java).putExtra(Navigation.EXTRA_PAGE, AppPage.FAQ.key)
+        ActivityScenario.launch<PageActivity>(intent).use { scenario ->
+            assertTrue(
+                "neither the questions nor the error is shown",
+                scenario.waitFor(30_000) {
+                    it.findViewById<ViewGroup>(R.id.page_list).childCount > 0 || it.findViewById<View>(R.id.page_error_retry).isShown
+                },
+            )
+            if (BuildConfig.API_BASE_URL.isEmpty()) {
+                scenario.onActivity { assertTrue(it.findViewById<View>(R.id.page_question_answer).isShown) }
+            }
         }
     }
 

@@ -273,7 +273,7 @@
         <item name="strokeWidth">1dp</item>
     </style>
 
-    <!-- Notice and banner of the login screen: flat, in one colour (set per use). -->
+    <!-- Notice and banner of the login screen, banner of the VPN screen: flat, in one colour (set per use). -->
     <style name="Widget.RouteVPN.LoginNotice" parent="Widget.Material3.CardView.Filled">
         <item name="cardCornerRadius">12dp</item>
         <item name="cardElevation">0dp</item>

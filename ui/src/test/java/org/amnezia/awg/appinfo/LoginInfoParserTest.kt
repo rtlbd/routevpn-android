@@ -33,7 +33,7 @@ class LoginInfoParserTest {
         )
         assertEquals(LoginNotice(LocalText("Maintenance tonight, 2–3 AM", "আজ রাত ২টা–৩টা মেইনটেন্যান্স"), null, end), info.notice)
         assertEquals(
-            LoginBanner(LoginBanner.Style.NEWS, LoginBanner.Icon.FLAG, "JP", LocalText("Japan is live", null),
+            AppBanner(AppBanner.Style.NEWS, AppBanner.Icon.FLAG, "JP", LocalText("Japan is live", null),
                 LocalText("New server location", null), "https://example.com/jp", null),
             info.banner,
         )
@@ -72,7 +72,7 @@ class LoginInfoParserTest {
 
     @Test
     fun aStyleOrIconFromANewerCoreIsShownPlainly() {
-        assertEquals(LoginBanner.Style.NEWS, banner(style = "sale")?.style)
+        assertEquals(AppBanner.Style.NEWS, banner(style = "sale")?.style)
         assertNull(banner(icon = "\"rocket\"")?.icon)
         val noCountry = banner(icon = "\"flag\"")
         assertNotNull(noCountry)
@@ -111,5 +111,38 @@ class LoginInfoParserTest {
         val text = AppInfo(login = parse(notice = """{"text":{"en":"Outage"}}""")).toString()
         assertEquals("AppInfo(set=[notice])", text)
         assertFalse(parse(notice = """{"text":{"en":"Outage"}}""").toString().contains("Outage"))
+    }
+
+    @Test
+    fun theHomeBannerFollowsTheSameRules() {
+        fun home(value: String) = LoginInfoParser.parseHome(Json.parseToJsonElement(value))
+        val block = """{"style":"news","icon":"flag","country_code":"JP","title":{"en":"Japan is live","bn":null},"text":null,"url":null,"ends_at":"2027-03-21T18:00:00Z"}"""
+        val banner = home("""{"banner":$block}""")
+        assertEquals(parse(banner = block).banner, banner)
+        assertNotNull(banner)
+        assertEquals("the stored shape reads back", banner, LoginInfoParser.parseHome(LoginInfoParser.homeJson(banner)))
+        assertNull(LoginInfoParser.parseHome(LoginInfoParser.homeJson(null)))
+        for (value in listOf("null", "5", "[]", "{}", """{"banner":null}""", """{"banner":"x"}""", """{"banner":{"style":"offer"}}""")) {
+            assertNull(value, home(value))
+        }
+    }
+
+    @Test
+    fun aBannersIdentityIsItsContentWithoutItsEnd() {
+        val offer = requireNotNull(banner(icon = "\"moon\"", text = """{"en":"20% off","bn":null}"""))
+        assertEquals(offer.identity, offer.copy(endsAt = end).identity)
+        assertEquals("the same after storing it", offer.identity, LoginInfoParser.parseHome(LoginInfoParser.homeJson(offer))?.identity)
+        val changed = listOf(
+            offer.copy(style = AppBanner.Style.NEWS),
+            offer.copy(icon = AppBanner.Icon.TAG),
+            offer.copy(icon = AppBanner.Icon.FLAG, countryCode = "JP"),
+            offer.copy(icon = AppBanner.Icon.FLAG, countryCode = "SG"),
+            offer.copy(title = LocalText("Eid offer", "ঈদ")),
+            offer.copy(text = null),
+            offer.copy(url = "https://example.com/"),
+        )
+        assertEquals(changed.size + 1, (changed + offer).map { it.identity }.toSet().size)
+        assertFalse(offer.toString().contains("Eid"))
+        assertEquals("AppInfo(set=[homeBanner])", AppInfo(homeBanner = offer).toString())
     }
 }

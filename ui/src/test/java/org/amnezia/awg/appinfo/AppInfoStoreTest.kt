@@ -19,6 +19,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import org.amnezia.awg.pages.AppPage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -184,5 +185,56 @@ class AppInfoStoreTest {
         val dataStore = dataStore()
         dataStore.edit { it[AppInfoStore.KEY] = """{"v":1,"links":$links,"about":$about}""" }
         assertEquals(full, store(dataStore).get())
+    }
+
+    @Test
+    fun theHomeBannerIsStoredKeptReplacedAndRemoved() = runBlocking {
+        val store = store()
+        fun home(title: String) = json("""{"banner":{"style":"offer","icon":"moon","country_code":null,"title":{"en":"$title","bn":null},"text":null,"url":null,"ends_at":null}}""")
+        store.update(links, about, null, home("Eid offer"))
+        assertEquals(full.copy(homeBanner = LoginInfoParser.parseHome(home("Eid offer"))), store.get())
+
+        // An older Core, or one that could not read its record: kept. The login screen's is another one.
+        store.update(links, about)
+        store.update(links, about, json("""{"notice":null,"banner":null}"""), JsonNull)
+        assertEquals("Eid offer", store.get().homeBanner?.title?.en)
+
+        store.update(null, null, null, home("New year"))
+        assertEquals("New year", store.get().homeBanner?.title?.en)
+        store.save(store.get())
+        assertEquals("New year", store.get().homeBanner?.title?.en)
+
+        store.update(null, null, null, home(" "))
+        assertEquals("a bad banner counts as none", full, store.get())
+        store.update(null, null, null, home("Eid offer"))
+        store.update(null, null, null, json("""{"banner":null}"""))
+        assertEquals(full, store.get())
+    }
+
+    @Test
+    fun pageVersionsAreStoredKeptReplacedAndRemoved() = runBlocking {
+        val store = store()
+        store.update(links, about, pages = json("""{"faq":4,"privacy":null,"terms":2}"""))
+        val pages = mapOf(AppPage.FAQ to 4L, AppPage.TERMS to 2L)
+        assertEquals(full.copy(pages = pages), store.get())
+        store.save(store.get())
+        store.update(links, about, pages = JsonNull)
+        assertEquals("not available now: kept", pages, store.get().pages)
+        store.update(links, about, pages = json("""{"faq":5}"""))
+        assertEquals(mapOf(AppPage.FAQ to 5L), store.get().pages)
+        store.update(links, about, pages = json("{}"))
+        assertEquals("a Core without pages", full, store.get())
+    }
+
+    @Test
+    fun onlyTheLastClosedBannerIsRemembered() = runBlocking {
+        val store = store()
+        assertEquals(null, store.closedHomeBanner.first())
+        store.setClosedHomeBanner("first")
+        store.setClosedHomeBanner("second")
+        store.update(links, about)
+        assertEquals("second", store.closedHomeBanner.first())
+        assertEquals("closing changes nothing else", full, store.get())
+        assertFalse(file().readBytes().decodeToString().contains("first"))
     }
 }

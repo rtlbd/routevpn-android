@@ -90,6 +90,12 @@
             android:parentActivityName=".accountui.AccountActivity"
             android:theme="@style/Theme.RouteVPN" />
 
+        <!-- FAQ, privacy policy, terms; opened from the menu and the registration form. -->
+        <activity
+            android:name=".pages.PageActivity"
+            android:exported="false"
+            android:theme="@style/Theme.RouteVPN" />
+
         <activity
             android:name=".about.LicencesActivity"
             android:exported="false"

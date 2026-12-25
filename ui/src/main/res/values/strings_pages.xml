@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FAQ, privacy policy and terms in the app (org.amnezia.awg.pages); their texts come from the server. -->
+<resources>
+    <!-- Argument: date, e.g. "20 December 2026". -->
+    <string name="page_updated">Last updated: %1$s</string>
+    <!-- Below the FAQ; the argument is page_faq_support_link, drawn as a link. -->
+    <string name="page_faq_support">Didn\'t find your answer? %1$s</string>
+    <string name="page_faq_support_link">Contact support</string>
+    <string name="page_error_title">Could not load this page</string>
+    <string name="page_error_offline">Check your internet and try again.</string>
+    <string name="page_error_retry">Try again</string>
+    <!-- Below "Create account". Arguments: page_terms_short and account_privacy, drawn as links. -->
+    <string name="page_accept_both">By creating an account you accept the %1$s and the %2$s.</string>
+    <string name="page_accept_one">By creating an account you accept the %1$s.</string>
+    <string name="page_terms_short">Terms</string>
+</resources>

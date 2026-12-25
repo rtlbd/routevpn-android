@@ -54,8 +54,9 @@ import java.util.UUID
  *
  * `/app/config` sends sample `links` (all six, `https://example.com/…`, see [SAMPLE_LINKS]) and
  * `about` (an English and a Bengali tagline, company "Route Technologies"), so debug builds and the
- * emulator show the full account menu, `login` (a maintenance notice and an offer, [SAMPLE_LOGIN])
- * and `features.local_switching: true`.
+ * emulator show the full account menu, `login` (a maintenance notice and an offer, [SAMPLE_LOGIN]),
+ * `home` (an offer on the VPN screen, [SAMPLE_HOME]), `pages` (FAQ, privacy and terms written,
+ * [SAMPLE_PAGES], answered by `/app/pages/{page}`) and `features.local_switching: true`.
  *
  * `GET /devices/{id}/network` (fleet network profile, ADR-0048) answers `404` until the device's
  * first connect, and while the subscription is not current; then a fixed profile: address
@@ -230,6 +231,10 @@ class MockBackendInterceptor(
         }
         "POST vpn/connect" -> withCaller(request) { user -> connect(request, user, body) }
         "GET app/config" -> ok(request, appConfigJson())
+        "GET app/pages/faq", "GET app/pages/privacy", "GET app/pages/terms" -> {
+            val page = SAMPLE_PAGES[route.substringAfterLast('/')].takeIf { appInfo }
+            if (page == null) error(request, 404, "not_found", "resource not found") else ok(request, page)
+        }
         else -> when {
             route.startsWith("DELETE devices/") -> withCaller(request) { user ->
                 val id = route.removePrefix("DELETE devices/")
@@ -363,7 +368,7 @@ class MockBackendInterceptor(
         val links = SAMPLE_LINKS.entries.joinToString(",", "{", "}") { (key, url) -> "\"$key\":${url.quoted()}" }
         val about = """{"tagline":{"en":${SAMPLE_TAGLINE_EN.quoted()},"bn":${SAMPLE_TAGLINE_BN.quoted()}},""" +
             """"company":${SAMPLE_COMPANY.quoted()}}"""
-        return """$versions,"links":$links,"about":$about,"login":$SAMPLE_LOGIN,"features":{"local_switching":true}}"""
+        return """$versions,"links":$links,"about":$about,"login":$SAMPLE_LOGIN,"home":$SAMPLE_HOME,"pages":$SAMPLE_PAGE_VERSIONS,"features":{"local_switching":true}}"""
     }
 
     /**
@@ -509,8 +514,6 @@ class MockBackendInterceptor(
 
     private fun JsonObject?.email(): String? = string("email")?.trim()?.lowercase()?.takeIf { EMAIL.matches(it) }
 
-    private fun String?.quoted() = if (this == null) "null" else "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-
     /** `{"data": …}` with status 200. */
     private fun ok(request: Request, data: String) = respond(request, 200, """{"data":$data}""")
 
@@ -551,6 +554,82 @@ class MockBackendInterceptor(
             """"url":null,"ends_at":null},""" +
             """"banner":{"style":"offer","icon":"moon","country_code":null,"title":{"en":"Eid offer","bn":"ঈদ অফার"},""" +
             """"text":{"en":"20% off all plans","bn":"সব প্ল্যানে ২০% ছাড়"},"url":"https://example.com/offer","ends_at":null}}"""
+
+        /** The VPN screen's banner, as in the approved design. */
+        const val SAMPLE_HOME = """{"banner":{"style":"offer","icon":"moon","country_code":null,""" +
+            """"title":{"en":"Eid offer","bn":"ঈদ অফার"},"text":{"en":"20% off when you renew","bn":"রিনিউ করলে ২০% ছাড়"},""" +
+            """"url":"https://example.com/offer","ends_at":null}}"""
+
+        const val SAMPLE_PAGE_VERSIONS = """{"faq":4,"privacy":3,"terms":2}"""
+
+        /** `/app/pages/{page}` by name. Samples, not RouteVPN's real policy. */
+        val SAMPLE_PAGES: Map<String, String> = mapOf(
+            "faq" to page(
+                "faq", 4,
+                Section(
+                    "It does not connect. What can I do?", "কানেক্ট হচ্ছে না, কী করব?",
+                    "Choose another location and connect again.\nIf that does not help:\n- check the phone's internet\n- restart the phone",
+                    "অন্য একটা লোকেশন বেছে আবার কানেক্ট করুন।\nতাতেও না হলে:\n- ফোনের ইন্টারনেট ঠিক আছে কি না দেখুন\n- ফোনটা একবার রিস্টার্ট দিন",
+                ),
+                Section(
+                    "How many devices can I use at once?", "একসাথে কয়টা ডিভাইসে চলবে?",
+                    "As many as your plan includes. Devices in the menu shows them.",
+                    "আপনার প্ল্যানে যতটা আছে ততটা। মেনুর ডিভাইস পাতায় দেখা যায়।",
+                ),
+                Section(
+                    "Which server should I choose?", "কোন সার্ভার বেছে নেব?",
+                    "Auto picks a fast one for you.", "অটো নিজে থেকেই দ্রুত সার্ভার বেছে নেয়।",
+                ),
+                Section(
+                    "Can some apps stay outside the VPN, for example my bank's app or a game that needs the local network?",
+                    "কিছু অ্যাপ, যেমন ব্যাংকের অ্যাপ বা লোকাল নেটওয়ার্ক লাগে এমন গেম, কি VPN ছাড়া চালানো যায়?",
+                    "Yes: Split tunnelling in the menu.", "হ্যাঁ, মেনুর স্প্লিট টানেলিং থেকে।",
+                ),
+                Section("I forgot my password.", null, "Tap \"Forgot password?\" on the login screen.", null),
+            ),
+            "privacy" to page(
+                "privacy", 3,
+                Section(
+                    "What we keep", "আমরা যা রাখি",
+                    "- Your name, email address and plan\n- Login and connection times, IP address, country and city\n- The device's name and how much data it used",
+                    "- নাম, ইমেইল ঠিকানা আর প্ল্যান\n- লগইন ও কানেক্টের সময়, IP ঠিকানা, দেশ ও শহর\n- ডিভাইসের নাম আর কত ডেটা লেগেছে",
+                ),
+                Section(
+                    "What we do not keep", "আমরা যা রাখি না",
+                    "Any record of the websites or apps you use.", "আপনি কোন ওয়েবসাইট বা অ্যাপ ব্যবহার করেন, তার কোনো রেকর্ড।",
+                ),
+                Section(
+                    "To delete your data", "তথ্য মুছতে চাইলে",
+                    "You can delete your account from the menu.", "মেনু থেকে অ্যাকাউন্ট মুছতে পারবেন।",
+                ),
+            ),
+            "terms" to page(
+                "terms", 2,
+                Section(
+                    "1. Account", "১. অ্যাকাউন্ট",
+                    "Give a correct email. Do not share your password or card number.",
+                    "সঠিক ইমেইল দিন। পাসওয়ার্ড বা কার্ড নম্বর কাউকে দেবেন না।",
+                ),
+                Section(
+                    "2. Devices", "২. ডিভাইস",
+                    "It works on as many devices at once as your plan includes.",
+                    "আপনার প্ল্যানে যতটা ডিভাইস আছে, একসাথে ততটাতেই চলবে।",
+                ),
+            ),
+        )
+
+        private fun String?.quoted() =
+            if (this == null) "null" else "\"" + replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
+
+        private class Section(val titleEn: String, val titleBn: String?, val textEn: String, val textBn: String?)
+
+        private fun page(name: String, version: Int, vararg sections: Section): String {
+            val list = sections.joinToString(",", "[", "]") {
+                """{"title":{"en":${it.titleEn.quoted()},"bn":${it.titleBn.quoted()}},""" +
+                    """"text":{"en":${it.textEn.quoted()},"bn":${it.textBn.quoted()}}}"""
+            }
+            return """{"page":"$name","version":$version,"updated_at":"2026-12-20T10:00:00Z","sections":$list}"""
+        }
 
         const val TEST_PASSWORD = "password123"
         private const val ACCESS = "mock-access"
