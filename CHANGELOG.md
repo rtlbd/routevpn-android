@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.3.7]
+
 ### Changed
 - The first Connect after signing in is faster: with an active plan the app gets the connection
   ready in the background right after sign-in (or once a plan is bought), when the service supports
