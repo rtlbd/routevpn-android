@@ -46,6 +46,12 @@ interface VpnAccountSource {
     /** `GET /app/config`, live (for the version check), from `AppInfoRepository`. */
     suspend fun appConfig(): ApiResult<AppConfigDto>
 
+    /**
+     * Has the Core set this phone up in the background so that the first connect is quick
+     * (`ConnectPreparer`): decides itself whether there is anything to do and reports nothing.
+     */
+    suspend fun prepare() = Unit
+
     /** The plan [subscription] answered last for this account (stored), or null. No network. */
     suspend fun cachedSubscription(): SubscriptionDto? = null
 
@@ -65,10 +71,12 @@ interface VpnAccountSource {
  * @param appConfig the version check's call: `AppInfoRepository::appConfig`, the single owner of
  *   `GET /app/config` (shared call, stored links). Required, so no caller falls back to the raw
  *   `AccountRepository.appConfig` by accident.
+ * @param prepare `ConnectPreparer::run`.
  */
 class RepositoryVpnAccountSource(
     private val repository: AccountRepository,
     private val appConfig: suspend () -> ApiResult<AppConfigDto>,
+    private val prepare: suspend () -> Unit = {},
 ) : VpnAccountSource {
     override val session: StateFlow<SessionState>
         get() = repository.state
@@ -82,6 +90,8 @@ class RepositoryVpnAccountSource(
     override suspend fun vpnConfig(location: String) = repository.vpnConfig(location)
 
     override suspend fun appConfig() = appConfig.invoke()
+
+    override suspend fun prepare() = prepare.invoke()
 
     override suspend fun cachedSubscription() = repository.cachedSubscription()
 

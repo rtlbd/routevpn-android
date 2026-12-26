@@ -23,6 +23,12 @@ enum class RefreshReason(val force: Boolean = false) {
     /** Sign-in, or this phone registered as a device (a new device id). */
     ACCOUNT,
 
+    /**
+     * The Core has just set this phone up after sign-in (`AccountRepository.prepare`), once per
+     * sign-in: forced like [SWITCH_FAILED], because an earlier call may have answered `404`.
+     */
+    PREPARED(force = true),
+
     /** The RouteVPN tunnel completed its first handshake. */
     TUNNEL_CONNECTED,
 

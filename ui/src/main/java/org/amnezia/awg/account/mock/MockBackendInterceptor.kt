@@ -5,6 +5,7 @@ package org.amnezia.awg.account.mock
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -47,7 +48,8 @@ import java.util.UUID
  *
  * Regions: sg, in, de, nl, us, us-west. `us` answers `no_server_available` (to try the "use AUTO"
  * message); `nl` is not in the plan (`allowed: false`). AUTO picks Singapore. A new connection is
- * `provisioning` until it is read once. The config is a valid AmneziaWG config without
+ * `provisioning` until it is read once; one made with `prepare: true` is active for the next normal
+ * connect (`200`, the same connection). The config is a valid AmneziaWG config without
  * `PrivateKey` (the app adds its own); its server and preshared keys are generated at run time and
  * the endpoint is 203.0.113.1:51820 (TEST-NET-3), so the tunnel comes up but never completes a
  * handshake.
@@ -56,7 +58,7 @@ import java.util.UUID
  * `about` (an English and a Bengali tagline, company "Route Technologies"), so debug builds and the
  * emulator show the full account menu, `login` (a maintenance notice and an offer, [SAMPLE_LOGIN]),
  * `home` (an offer on the VPN screen, [SAMPLE_HOME]), `pages` (FAQ, privacy and terms written,
- * [SAMPLE_PAGES], answered by `/app/pages/{page}`) and `features.local_switching: true`.
+ * [SAMPLE_PAGES], answered by `/app/pages/{page}`) and `features` with `local_switching` and `prepare_connect` on.
  *
  * `GET /devices/{id}/network` (fleet network profile, ADR-0048) answers `404` until the device's
  * first connect, and while the subscription is not current; then a fixed profile: address
@@ -86,7 +88,7 @@ class MockBackendInterceptor(
         var fleetAddress = false
     }
 
-    private class MockConnection(val id: String, val device: MockDevice, val region: Region, var status: String)
+    private class MockConnection(val id: String, val device: MockDevice, val region: Region, var status: String, val prepared: Boolean)
 
     private class MockUser(
         val id: String,
@@ -346,15 +348,21 @@ class MockBackendInterceptor(
         val device = user.devices.firstOrNull { it.id == body.string("device_id") }
         val code = body.string("region_code")?.lowercase()
         val region = if (code == null) REGIONS.first() else REGIONS.firstOrNull { it.code == code }
+        val prepare = body?.get("prepare")?.jsonPrimitive?.booleanOrNull == true
+        val ready = connections.values.firstOrNull { it.device === device && it.prepared && it.region == region }
         return when {
             device == null -> error(request, 404, "not_found", "resource not found")
             !user.subscription.isCurrent() -> error(request, 403, "subscription_required", "an active subscription is required")
             region == null || !region.allowed -> error(request, 403, "forbidden", "the region is not included in your plan")
             region.code == "us" -> error(request, 503, "no_server_available", "no VPN server is available right now; retry later")
+            ready != null -> {
+                ready.status = STATUS_ACTIVE
+                respond(request, 200, """{"data":${connectionJson(ready)}}""")
+            }
             else -> {
-                device.lastSeenAt = Instant.now().truncatedTo(ChronoUnit.SECONDS)
+                if (!prepare) device.lastSeenAt = Instant.now().truncatedTo(ChronoUnit.SECONDS)
                 device.fleetAddress = true
-                val connection = MockConnection("conn-${UUID.randomUUID()}", device, region, STATUS_PROVISIONING)
+                val connection = MockConnection("conn-${UUID.randomUUID()}", device, region, STATUS_PROVISIONING, prepare)
                 connections.values.removeAll { it.device === device }
                 connections[connection.id] = connection
                 respond(request, 201, """{"data":${connectionJson(connection)}}""")
@@ -368,7 +376,7 @@ class MockBackendInterceptor(
         val links = SAMPLE_LINKS.entries.joinToString(",", "{", "}") { (key, url) -> "\"$key\":${url.quoted()}" }
         val about = """{"tagline":{"en":${SAMPLE_TAGLINE_EN.quoted()},"bn":${SAMPLE_TAGLINE_BN.quoted()}},""" +
             """"company":${SAMPLE_COMPANY.quoted()}}"""
-        return """$versions,"links":$links,"about":$about,"login":$SAMPLE_LOGIN,"home":$SAMPLE_HOME,"pages":$SAMPLE_PAGE_VERSIONS,"features":{"local_switching":true}}"""
+        return """$versions,"links":$links,"about":$about,"login":$SAMPLE_LOGIN,"home":$SAMPLE_HOME,"pages":$SAMPLE_PAGE_VERSIONS,"features":{"local_switching":true,"prepare_connect":true}}"""
     }
 
     /**
@@ -451,7 +459,7 @@ class MockBackendInterceptor(
 
     private fun deviceJson(device: MockDevice): String =
         """{"id":"${device.id}","name":${device.name.quoted()},"platform":"android","status":"active",""" +
-            """"last_seen_at":${device.lastSeenAt?.toString().quoted()},"created_at":"2026-01-01T00:00:00Z"}"""
+            """"last_seen_at":${device.lastSeenAt?.toString().quoted()},"created_at":"2026-01-01T00:00:00Z","public_key":${device.publicKey.quoted()}}"""
 
     private fun emailUser(id: String, email: String, name: String?, verified: Boolean, subscription: MockSubscription): MockUser {
         val user = MockUser(id, "email", email, name, null, TEST_PASSWORD, verified, subscription)

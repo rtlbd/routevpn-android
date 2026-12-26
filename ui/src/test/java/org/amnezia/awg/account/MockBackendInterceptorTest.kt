@@ -298,8 +298,28 @@ class MockBackendInterceptorTest {
     }
 
     @Test
-    fun appConfigOffersLocalSwitching() = runBlocking {
-        assertTrue(AppFeatures.localSwitching(account().repository.appConfig().value().features))
+    fun appConfigOffersLocalSwitchingAndPrepare() = runBlocking {
+        val features = account().repository.appConfig().value().features
+        assertTrue(AppFeatures.localSwitching(features))
+        assertTrue(AppFeatures.prepareConnect(features))
+    }
+
+    @Test
+    fun aPreparedConnectionIsReadyForTheNextConnect() = runBlocking {
+        val waits = mutableListOf<Long>()
+        val devices = MemoryCoreDeviceStore()
+        val account = signedIn(
+            account = TestAccount("https://mock.routevpn.invalid/", testInterceptor = mock, devices = devices, sleep = { waits += it }),
+        )
+        assertEquals(PrepareOutcome.DONE, account.repository.prepare())
+        val profile = NetworkProfileApi(account.api, ApiClientFactory.json).fetch(requireNotNull(devices.device).id, null)
+        assertTrue("the fleet knows the phone", profile is NetworkProfileAnswer.Fresh)
+        assertEquals("sg", account.repository.vpnConfig("auto").value().server.regionCode)
+        assertTrue("active at once, nothing to wait for", waits.isEmpty())
+        assertEquals("the phone was registered once", 1, account.keys.replaced)
+        // Another region is a new connection, as before.
+        assertEquals("de", account.repository.vpnConfig("de").value().server.regionCode)
+        assertEquals(2, waits.size)
     }
 
     @Test

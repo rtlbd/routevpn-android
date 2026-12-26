@@ -59,6 +59,15 @@ class SessionManager(
     @Volatile
     private var session: StoredSession? = null
 
+    /**
+     * Names the running session: [start] makes a new one, and every request carries the one it was
+     * sent in. A late 401 of an ended session is then never sent again as the next account's.
+     */
+    private class Owner
+
+    @Volatile
+    private var owner = Owner()
+
     private val mutableState = MutableStateFlow<SessionState>(SessionState.Unknown)
     val state: StateFlow<SessionState> = mutableState.asStateFlow()
 
@@ -83,6 +92,7 @@ class SessionManager(
     suspend fun start(pair: TokenPairDto, user: AccountUser): AccountUser {
         val started = StoredSession(pair.refreshToken, user)
         synchronized(lock) {
+            owner = Owner()
             session = started
             accessToken = pair.accessToken
         }
@@ -122,11 +132,14 @@ class SessionManager(
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         if (isPublicRequest(request) || request.header(AUTHORIZATION) != null) return chain.proceed(request)
+        // Read before the token: a session that starts in between only loses a retry.
+        val sender = owner
+        val owned = request.newBuilder().tag(Owner::class.java, sender).build()
         // No access token yet (e.g. after a restart) but a session exists: refresh first instead of
         // sending a request that can only fail with 401.
-        val token = accessToken ?: if (session != null) refreshIfStill(null) else null
-        if (token == null) return chain.proceed(request)
-        return chain.proceed(request.withToken(token))
+        val token = accessToken ?: if (session != null) refreshIfStill(null, sender) else null
+        // Tagged without a token too (the refresh failed for now): its 401 belongs to this session.
+        return chain.proceed(if (token == null) owned else owned.withToken(token))
     }
 
     override fun authenticate(route: Route?, response: Response): Request? {
@@ -136,15 +149,17 @@ class SessionManager(
         // about the token: refreshing would not help.
         if (isConfirmationError(response)) return null
         val sent = request.header(AUTHORIZATION)?.removePrefix(BEARER)
-        val token = refreshIfStill(sent) ?: return null
+        val token = refreshIfStill(sent, request.tag(Owner::class.java)) ?: return null
         return request.withToken(token)
     }
 
     /**
      * Returns an access token newer than [stale]: the current one if another request already
-     * refreshed, else the result of a refresh. Null when there is no session or the refresh failed.
+     * refreshed, else the result of a refresh. Null when there is no session, the refresh failed,
+     * or the request belongs to an earlier session ([sender]).
      */
-    private fun refreshIfStill(stale: String?): String? = synchronized(lock) {
+    private fun refreshIfStill(stale: String?, sender: Owner?): String? = synchronized(lock) {
+        if (sender != null && sender !== owner) return@synchronized null
         val current = accessToken
         if (current != null && current != stale) return@synchronized current
         val active = session ?: return@synchronized null

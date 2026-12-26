@@ -157,6 +157,8 @@ data class CoreDeviceDto(
     val status: String? = null,
     @SerialName("last_seen_at") val lastSeenAt: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
+    /** The device's current public key (Base64). */
+    @SerialName("public_key") val publicKey: String? = null,
 )
 
 /** `GET /vpn/servers`: one region. [allowed] is false when the plan does not include it. */
@@ -170,11 +172,16 @@ data class VpnServerDto(
     val allowed: Boolean = true,
 )
 
-/** `POST /vpn/connect`. Without [regionCode] the Core keeps the device's server or chooses one. */
+/**
+ * `POST /vpn/connect`. Without [regionCode] the Core keeps the device's server or chooses one.
+ * [prepare] is `true` or left out, never `false`: a Core without `features.prepare_connect`
+ * refuses the field (422).
+ */
 @Serializable
 data class ConnectRequest(
     @SerialName("device_id") val deviceId: String,
     @SerialName("region_code") val regionCode: String? = null,
+    val prepare: Boolean? = null,
 )
 
 @Serializable

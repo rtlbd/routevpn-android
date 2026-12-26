@@ -110,6 +110,13 @@ class AppInfoRepository(
         appConfig()
     }
 
+    /**
+     * `features.prepare_connect` as the Core says now (within the TTL); false when it cannot be
+     * reached, so nothing is ever prepared on a guess.
+     */
+    suspend fun prepareConnect(): Boolean =
+        (appConfig() as? ApiResult.Success)?.let { AppFeatures.prepareConnect(it.value.features) } ?: false
+
     private fun ruled(info: AppInfo): AppInfo = rule?.apply(info) ?: info
 
     private suspend fun call(): ApiResult<AppConfigDto> = try {

@@ -27,7 +27,9 @@ class VpnViewModel : ViewModel() {
     private val gateway = RouteTunnelGateway(Application.getTunnelManager())
 
     private val controller = VpnController(
-        account = RepositoryVpnAccountSource(account.repository, account.appInfoRepository::appConfig),
+        account = RepositoryVpnAccountSource(
+            account.repository, account.appInfoRepository::appConfig, account.connectPreparer::run,
+        ),
         keys = DeviceKeySource { account.deviceKeys.getOrCreate() },
         tunnel = gateway,
         locationPreference = StoreLocationPreference(account.selectedLocation),

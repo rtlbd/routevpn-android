@@ -82,4 +82,14 @@ class AppFeaturesTest {
         repository.refresh()
         assertFalse("an answer without the block turns it off", repository.localSwitching.value)
     }
+
+    @Test
+    fun prepareConnectIsItsOwnFlag() {
+        assertTrue(AppFeatures.prepareConnect(json("""{"prepare_connect":true}""")))
+        assertFalse(AppFeatures.prepareConnect(json("""{"local_switching":true}""")))
+        assertFalse(AppFeatures.prepareConnect(json("""{"prepare_connect":"true"}""")))
+        assertFalse(AppFeatures.prepareConnect(json("""{"prepare_connect":false}""")))
+        assertFalse(AppFeatures.prepareConnect(null))
+        assertFalse(AppFeatures.localSwitching(json("""{"prepare_connect":true}""")))
+    }
 }
