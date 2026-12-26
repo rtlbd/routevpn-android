@@ -170,11 +170,16 @@ data class VpnServerDto(
     val allowed: Boolean = true,
 )
 
-/** `POST /vpn/connect`. Without [regionCode] the Core keeps the device's server or chooses one. */
+/**
+ * `POST /vpn/connect`. Without [regionCode] the Core keeps the device's server or chooses one.
+ * [prepare] is `true` or left out, never `false`: a Core without `features.prepare_connect`
+ * refuses the field (422).
+ */
 @Serializable
 data class ConnectRequest(
     @SerialName("device_id") val deviceId: String,
     @SerialName("region_code") val regionCode: String? = null,
+    val prepare: Boolean? = null,
 )
 
 @Serializable

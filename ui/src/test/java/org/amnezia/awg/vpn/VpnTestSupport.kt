@@ -97,6 +97,15 @@ class FakeAccount : VpnAccountSource {
 
     override suspend fun appConfig() = appConfig
 
+    /** The background preparation (`ConnectPreparer.run` in the app). */
+    var onPrepare: suspend () -> Unit = {}
+    var prepareCalls = 0
+
+    override suspend fun prepare() {
+        prepareCalls++
+        onPrepare()
+    }
+
     /** The stored copies (`AccountRepository.cached*`); none unless a test sets them. */
     var storedSubscription: SubscriptionDto? = null
     var storedLocations: List<LocationDto>? = null

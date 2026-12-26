@@ -41,6 +41,10 @@ enum class TunnelLink {
  * - **Tunnel:** [tunnel] turning [TunnelLink.CONNECTED] refreshes; while it is not
  *   [TunnelLink.DOWN], one refresh after [settleMillis] (servers installed after the first connect
  *   show up) and then one every [periodMillis].
+ * - **Prepared at sign-in:** [onPrepared] refreshes [preparedSettleMillis] later
+ *   ([RefreshReason.PREPARED]), when most servers have the phone, and once more
+ *   [preparedFollowUpMillis] after that (longer than the repository's interval) for the servers
+ *   that were not ready yet. So choosing a country is local even for the first connect.
  * - **Network change:** [onNetworkChange], [networkSettleMillis] after the last change (the
  *   tunnel reconnects first; a burst of changes makes one call).
  * - **Feature turned off:** [localSwitching] (`features.local_switching` of the live
@@ -59,11 +63,14 @@ class NetworkProfileRefresher(
     private val settleMillis: Long = SETTLE_MILLIS,
     private val networkSettleMillis: Long = NETWORK_SETTLE_MILLIS,
     private val accountSettleMillis: Long = ACCOUNT_SETTLE_MILLIS,
+    private val preparedSettleMillis: Long = PREPARED_SETTLE_MILLIS,
+    private val preparedFollowUpMillis: Long = PREPARED_FOLLOW_UP_MILLIS,
     private val log: (String, Throwable?) -> Unit = { _, _ -> },
 ) {
     private var scope: CoroutineScope? = null
     private var job: Job? = null
     private var networkJob: Job? = null
+    private var preparedJob: Job? = null
 
     /** Starts the triggers in a child of [parent]'s scope; a second call returns the same job. */
     @Synchronized
@@ -87,6 +94,19 @@ class NetworkProfileRefresher(
         networkJob = own.launch {
             delay(networkSettleMillis)
             guarded("network trigger") { repository.refresh(RefreshReason.NETWORK_CHANGED) }
+        }
+    }
+
+    /** The Core has set this phone up after sign-in. Ignored before [start]. */
+    @Synchronized
+    fun onPrepared() {
+        val own = scope ?: return
+        preparedJob?.cancel()
+        preparedJob = own.launch {
+            delay(preparedSettleMillis)
+            guarded("prepare trigger") { repository.refresh(RefreshReason.PREPARED) }
+            delay(preparedFollowUpMillis)
+            guarded("prepare trigger") { repository.refresh(RefreshReason.ACCOUNT) }
         }
     }
 
@@ -150,5 +170,7 @@ class NetworkProfileRefresher(
         const val SETTLE_MILLIS = 2 * 60_000L
         const val NETWORK_SETTLE_MILLIS = 5_000L
         const val ACCOUNT_SETTLE_MILLIS = 30_000L
+        const val PREPARED_SETTLE_MILLIS = 5_000L
+        const val PREPARED_FOLLOW_UP_MILLIS = 65_000L
     }
 }

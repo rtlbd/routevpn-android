@@ -112,7 +112,7 @@ class AccountContainer private constructor(context: Context) {
     /** Whether the "RouteVPN" tunnel in the tunnel list was created by the RouteVPN screens. */
     val tunnelOwnership: TunnelOwnershipStore by lazy { TunnelOwnershipStore(dataStore) }
 
-    /** This phone's Core device id (registered at the first connect), in the account DataStore. */
+    /** This phone's Core device id (registered soon after sign-in or at the first connect), in the account DataStore. */
     private val coreDevices: DataStoreCoreDeviceStore by lazy { DataStoreCoreDeviceStore(dataStore) }
 
     /** The stored fleet network profile (its own DataStore `network_profile`). */
@@ -204,6 +204,17 @@ class AccountContainer private constructor(context: Context) {
         )
     }
 
+    /** Sets this phone up on the Core's servers right after sign-in (see [ConnectPreparer]). */
+    val connectPreparer: ConnectPreparer by lazy {
+        ConnectPreparer(
+            repository,
+            enabled = appInfoRepository::prepareConnect,
+            onPrepared = { networkProfileRefresher?.onPrepared() },
+            elapsedClock = SystemClock::elapsedRealtime,
+            log = ::warn,
+        )
+    }
+
     /**
      * The fleet network profile for local switching (ADR-0048): read with `current()`/`profile`,
      * refreshed only through `refresh()`. Needs an API address ([isAvailable]).
@@ -222,9 +233,9 @@ class AccountContainer private constructor(context: Context) {
     }
 
     /**
-     * The refresh triggers of [networkProfiles] (app start, sign-in and registration, tunnel
-     * connected, every 15 minutes while it is up, network change). Started once by `Application`;
-     * null in a build without an API address.
+     * The refresh triggers of [networkProfiles] (app start, sign-in and registration, prepared
+     * after sign-in, tunnel connected, every 15 minutes while it is up, network change). Started
+     * once by `Application`; null in a build without an API address.
      */
     val networkProfileRefresher: NetworkProfileRefresher? by lazy {
         if (!isAvailable) return@lazy null

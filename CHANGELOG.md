@@ -8,6 +8,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- The first Connect after signing in is faster: with an active plan the app gets the connection
+  ready in the background right after sign-in (or once a plan is bought), when the service supports
+  it. Nothing connects until you tap Connect.
+- A new connection is picked up sooner: the app asks for it more often in the first moments.
+
+### Fixed
+- Canceling a connect or logging out while the phone is being added to the account no longer
+  leaves an unknown device that uses up a slot.
+
 ## [1.3.6]
 
 ### Added

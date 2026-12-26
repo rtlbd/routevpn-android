@@ -99,8 +99,16 @@ class DeviceKeyStoreTest {
         assertNull(store.get())
         store.set(CoreDevice("dev-1", TEST_PUBLIC_KEY))
         assertEquals(CoreDevice("dev-1", TEST_PUBLIC_KEY), store.get())
+        assertNull("nothing to prepare without a sign-in", store.prepareAccount())
+        store.setPrepareAccount("u1")
+        assertEquals("u1", store.prepareAccount())
+        assertEquals("the device stays", "dev-1", store.get()?.id)
+        store.setPrepareAccount(null)
+        assertNull(store.prepareAccount())
+        store.setPrepareAccount("u1")
         store.clear()
         assertNull(store.get())
+        assertNull("sign-out and a removed phone leave nothing to prepare", store.prepareAccount())
     }
 
     @Test

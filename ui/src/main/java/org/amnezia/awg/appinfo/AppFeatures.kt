@@ -16,13 +16,19 @@ import kotlinx.serialization.json.booleanOrNull
  */
 object AppFeatures {
     private const val LOCAL_SWITCHING = "local_switching"
+    private const val PREPARE_CONNECT = "prepare_connect"
 
     /**
      * `features.local_switching`: every account may read its device's network profile
      * (`GET /devices/{id}/network`, the Core's `VPN_FLEET_MODE=all`). False when not sent.
      */
-    fun localSwitching(features: JsonElement?): Boolean {
-        val value = (features as? JsonObject)?.get(LOCAL_SWITCHING) as? JsonPrimitive ?: return false
+    fun localSwitching(features: JsonElement?): Boolean = isOn(features, LOCAL_SWITCHING)
+
+    /** `features.prepare_connect`: `POST /vpn/connect` accepts `prepare`. False when not sent. */
+    fun prepareConnect(features: JsonElement?): Boolean = isOn(features, PREPARE_CONNECT)
+
+    private fun isOn(features: JsonElement?, key: String): Boolean {
+        val value = (features as? JsonObject)?.get(key) as? JsonPrimitive ?: return false
         return !value.isString && value.booleanOrNull == true
     }
 }

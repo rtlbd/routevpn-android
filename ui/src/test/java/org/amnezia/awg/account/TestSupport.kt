@@ -3,6 +3,7 @@
  */
 package org.amnezia.awg.account
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.Interceptor
@@ -47,7 +48,16 @@ class MemoryDeviceKeys(var pair: KeyPair? = null) : DeviceKeys {
     }
 }
 
-class MemoryCoreDeviceStore(var device: CoreDevice? = null) : CoreDeviceStore {
+class MemoryCoreDeviceStore(@Volatile var device: CoreDevice? = null) : CoreDeviceStore {
+    @Volatile
+    var prepare: String? = null
+
+    override suspend fun prepareAccount() = prepare
+
+    override suspend fun setPrepareAccount(accountId: String?) {
+        prepare = accountId
+    }
+
     override suspend fun get() = device
 
     override suspend fun set(device: CoreDevice) {
@@ -56,6 +66,7 @@ class MemoryCoreDeviceStore(var device: CoreDevice? = null) : CoreDeviceStore {
 
     override suspend fun clear() {
         device = null
+        prepare = null
     }
 }
 
@@ -105,6 +116,10 @@ class TestAccount(
     pollTimeoutMillis: Long = 1_000,
     val snapshot: MemorySnapshotCache = MemorySnapshotCache(),
     wallClock: () -> Long = { 1_800_000_000_000L },
+    pollIntervalMillis: Long = 10,
+    registrationWaitMillis: Long = AccountRepository.REGISTRATION_WAIT_MILLIS,
+    sleep: suspend (Long) -> Unit = { delay(it) },
+    log: (String, Throwable?) -> Unit = { _, _ -> },
 ) {
     private val config = ApiConfig(baseUrl = baseUrl, userAgent = "RouteVPN/test", testInterceptor = testInterceptor)
     private val base = ApiClientFactory.baseClient(config)
@@ -117,10 +132,13 @@ class TestAccount(
         keys,
         devices,
         ApiClientFactory.json,
-        pollIntervalMillis = 10,
+        pollIntervalMillis = pollIntervalMillis,
         pollTimeoutMillis = pollTimeoutMillis,
         snapshot = snapshot,
         wallClock = wallClock,
+        registrationWaitMillis = registrationWaitMillis,
+        sleep = sleep,
+        log = log,
     )
 }
 

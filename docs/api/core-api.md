@@ -120,7 +120,8 @@ Core's config has no `PrivateKey` line and the app adds it (`RouteConfig`). This
 client-generated key mode (ADR-0007); the Core's server-generated keys (ADR-0034) are for the
 dashboard and are not used by the app.
 
-The phone registers lazily, at the first connect (`AccountRepository.ensureDevice`):
+The phone registers right after sign-in when there is an active plan ("Prepare at sign-in" below),
+else at the first connect (`AccountRepository.ensureDevice`):
 
 1. If a Core device id is stored (`DataStoreCoreDeviceStore`) and its public key is the current
    one, it is used.
@@ -133,9 +134,45 @@ Errors: `403 subscription_required`, `409 device_limit_reached` (the app opens D
 `409 conflict` (key already registered; a new key pair is made on the next try),
 `429 rate_limited` (10 registrations an hour per account).
 
+One registration runs at a time, and one that was sent is never cancelled: a cancelled `POST` that
+the Core already handled would leave a device nobody knows, using up a slot. A cancelled connect
+or prepare leaves at once, the registration finishes in the repository's own scope and the next
+caller finds the device. Its answer is dropped when the session it was made for is over
+(sign-out, another account), and a late `401` of an ended session is never sent again with the next
+account's token (`SessionManager`).
+
 Devices screen: `GET devices` (this phone is marked by the stored id), `DELETE devices/{id}` →
-`204`. Removing this phone clears the stored id. Sign-out removes this phone
-(`DELETE devices/{id}`) and then calls `auth/logout`.
+`204`. Removing this phone clears the stored id. Sign-out starts no new registration, waits up to
+5 s for one in flight, removes this phone (`DELETE devices/{id}`) and then calls `auth/logout`. If the
+Core needs longer than that to answer a registration, its device can stay on the account until the
+user removes it.
+
+### Prepare at sign-in
+
+So that the first Connect finds everything ready, the app has the Core set the phone up in the
+background (`ConnectPreparer`, `AccountRepository.prepare`): the registration above, then
+`POST vpn/connect {device_id, prepare: true}` without `region_code`. The answer (`201`/`200`,
+`provisioning` or `active`) is not used and not polled; the next normal connect asks again and gets
+the ready connection. It never starts the tunnel, asks for no VPN consent, saves no config and
+shows nothing.
+
+- **When:** the VPN screen has a live answer (not the stored copy) with an active plan, the
+  tunnel is down and no connect runs. So also when a plan is bought or a card redeemed later.
+- **Only with `features.prepare_connect`** in `GET app/config`; off, missing or unknown means
+  nothing happens. An older Core refuses the field (`422`), and a normal connect never sends it.
+- **Once per sign-in:** a marker in the account DataStore (`prepare_account`, the account id) is set
+  when a session starts and cleared when prepare or a normal connect succeeded, when this phone
+  is removed from the devices, and on sign-out. Without it nothing is prepared: not for a session
+  from before the app update, and a removed phone never comes back by itself.
+- **Failures** (`409 device_limit_reached`, `503 no_server_available`, `403`, `429`, no network) are
+  only logged, with the status; no new try for 15 minutes in this process, whatever `Retry-After`
+  says: prepares count towards the Core's connect limit (60 an hour per device), and a `503` is
+  normal for a plan its fleet cannot serve. `404` or
+  `409 conflict` from the connect: the phone was removed; the marker is cleared and the next Connect
+  registers it again as below.
+- **Connect during prepare** cancels it and takes over; it waits only for a registration in flight.
+- **Network profile:** a successful prepare refreshes it after 5 s and once more 65 s later
+  ("Network profile" below), so choosing a country can be a local switch from the first connect.
 
 ## Locations and connect
 
@@ -151,8 +188,8 @@ Devices screen: `GET devices` (this phone is marked by the stored id), `DELETE d
   country code as a region; until then the user picks a city.
 - `POST vpn/connect {device_id, region_code?}` (no `region_code` for AUTO) → `201` new or `200`
   existing connection `{id, status, server, config?}`.
-- While `status` is `provisioning`, the app polls `GET vpn/connections/{id}` (every second, up to
-  30 s) until it is `active`; then `config.text` is the tunnel configuration without
+- While `status` is `provisioning`, the app polls `GET vpn/connections/{id}` (five times after
+  300 ms, then every second, up to 30 s in all) until it is `active`; then `config.text` is the tunnel configuration without
   `PrivateKey`.
 
 | Answer | App |
@@ -174,7 +211,8 @@ or connecting):
    `NetworkProfileRepository.enabled`, `profileForSwitch()` returns a profile (this device,
    before `expires_at`, and the kill switch under "Network profile" below allows it), the profile has at least one server in the region, and the device key is
    stored. This also applies to CONNECT from DOWN ("instant connect"); the device's first connect
-   never qualifies, because the fleet address and the profile only exist after it.
+   qualifies only after "Prepare at sign-in", because the fleet address and the profile exist only
+   once the Core has set the device up.
    - The region's servers are ordered by `ServerOrder` (rendezvous hashing: SHA-256 of the Core
      device id and the server public key, highest first), so a device always prefers the same
      server and devices spread over a region.
@@ -291,13 +329,15 @@ servers, so the app switches servers by reconfiguring the tunnel without asking 
   that arrive during a call share its result), at most one a minute (failures count), at most 30
   an hour, and after a `404` while `features.local_switching` is off at most one every 15
   minutes. The Core allows 120 an hour per device and 600 per account (`304` and `404` count).
-  A forced refresh (`RefreshReason.SWITCH_FAILED`, for a failed local switch) waits only 5 s
+  A forced refresh (`RefreshReason.SWITCH_FAILED`, for a failed local switch, and `PREPARED`, once
+  after "Prepare at sign-in") waits only 5 s
   but keeps the hourly budget and `Retry-After`. No request without a session or a device id.
   These limits survive a process restart: the first refresh of a process reads the stored
   limits back (same boot: the monotonic clock; after a reboot: the wall clock).
 - **Triggers** (`NetworkProfileRefresher`, started by `Application`): app start (signed in with
   a device id), a new device id while signed in (sign-in, registration; 30 s later, after the
-  connect that gives the device its fleet address), the RouteVPN tunnel reaching its first
+  connect that gives the device its fleet address), a successful "Prepare at sign-in" (5 s later,
+  then once more after 65 s for the servers that were not ready yet), the RouteVPN tunnel reaching its first
   handshake, 2 minutes after it comes up and then every 15 minutes while it is up, and 5 s after
   a network change (`Application.onNetworkChange`), and a live `/app/config` answer turning
   `features.local_switching` from true to false (`RefreshReason.FEATURE_OFF`). They never
@@ -386,7 +426,8 @@ update_url, links, about, login, home, pages, features?}`:
   website, FAQ, privacy and terms links and the links of the notice and the banners from everything
   `AppInfoRepository` hands out, and replaces `update_url` by the app's page on Google Play. Support
   stays, so its address must not be a page that sells plans.
-- **Features.** `features.local_switching` (optional; `true` only when the Core runs
+- **Features.** `features.prepare_connect` (optional): `POST vpn/connect` accepts `prepare`; read
+  through `AppInfoRepository.prepareConnect()`, which waits for an answer. `features.local_switching` (optional; `true` only when the Core runs
   `VPN_FLEET_MODE=all`) is read like the links (`appinfo/AppFeatures`): a missing or malformed
   block, a missing key or anything but a JSON `true` means false, and never fails the response.
   `AppInfoRepository.localSwitching` holds the value of the last successful answer in memory
@@ -434,8 +475,8 @@ Outcomes the app makes itself, never sent by the Core (prefix `app_`): `app_inva
 
 Debug builds with an empty `routevpnApiBaseUrl` use `MockBackendInterceptor`, which follows this
 page (envelopes, codes, the device and connect flow, sample `app/config` links and texts on
-`example.com`, the three pages, `features.local_switching: true`). `GET devices/{id}/network` answers `404` until
-the device's first connect (and for another account's device or without a current
+`example.com`, the three pages, `features.local_switching` and `features.prepare_connect` `true`). `GET devices/{id}/network` answers `404` until
+the device's first connect or prepare (and for another account's device or without a current
 subscription), then a fixed profile: address `10.200.0.<n>/32`, two Singapore servers and one
 each in `in`, `de` and `us-west`, sample obfuscation values that differ between servers,
 endpoints on TEST-NET-3 and server keys derived from fixed text, with an `ETag` and `304` for a

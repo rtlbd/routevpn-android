@@ -100,7 +100,8 @@ class NetworkProfileRefresherTest {
         delay(30)
         assertEquals(0, calls.size)
         awaitCalls(1)
-        assertEquals(DEVICE, cache.entry?.deviceId)
+        // Stored just after the call was counted.
+        withTimeout(5_000) { while (cache.entry?.deviceId != DEVICE) delay(5) }
 
         // Re-registration: the old profile goes first, then the new id is fetched.
         account.value = OTHER_DEVICE
@@ -172,5 +173,72 @@ class NetworkProfileRefresherTest {
         NetworkProfileRefresher(failingRepository, account, tunnel).start(scope)
         delay(100)
         assertNull(cache.entry)
+    }
+
+    @Test
+    fun aPreparedPhoneRefreshesSoonAndOnceMore() = runBlocking {
+        val refresher = NetworkProfileRefresher(
+            repository, account, tunnel, preparedSettleMillis = 100, preparedFollowUpMillis = 150,
+        )
+        refresher.onPrepared() // before start: ignored
+        refresher.start(scope)
+        delay(50)
+        account.value = DEVICE // 30 s until the account trigger
+        refresher.onPrepared()
+        delay(30)
+        assertEquals(0, calls.size)
+        awaitCalls(1)
+        awaitCalls(2) // the servers that were not ready the first time
+        delay(400)
+        assertEquals("no more than two", 2, calls.size)
+    }
+
+    @Test
+    fun thePreparedRefreshesFitTheRealLimits() = runBlocking {
+        var now = 10_000_000L
+        val limited = NetworkProfileRepository(
+            fetch = { id, _ ->
+                calls += id
+                if (calls.size == 1) NetworkProfileAnswer.NotAvailable
+                else NetworkProfileAnswer.Fresh(NetworkProfileTestData.profile(id), ETAG, 0)
+            },
+            cache = cache,
+            deviceId = account,
+            signedIn = { true },
+            localSwitching = MutableStateFlow(true),
+            elapsedClock = { now },
+            wallClock = { NetworkProfileTestData.NOW },
+        )
+        account.value = DEVICE
+        // The app started with a device the fleet does not know yet, then prepared it.
+        assertEquals(ProfileRefreshResult.NOT_AVAILABLE, limited.refresh(RefreshReason.APP_START))
+        now += NetworkProfileRefresher.PREPARED_SETTLE_MILLIS
+        assertEquals(ProfileRefreshResult.UPDATED, limited.refresh(RefreshReason.PREPARED))
+        now += 25_000
+        assertEquals("the account trigger does not add a call", ProfileRefreshResult.THROTTLED, limited.refresh(RefreshReason.ACCOUNT))
+        now += NetworkProfileRefresher.PREPARED_FOLLOW_UP_MILLIS - 25_000
+        assertEquals(ProfileRefreshResult.UPDATED, limited.refresh(RefreshReason.ACCOUNT))
+    }
+
+    @Test
+    fun aPreparedPhoneStillWaitsForRetryAfter() = runBlocking {
+        var now = 10_000_000L
+        val limited = NetworkProfileRepository(
+            fetch = { id, _ ->
+                calls += id
+                NetworkProfileAnswer.RetryLater(429, 120_000)
+            },
+            cache = cache,
+            deviceId = account,
+            signedIn = { true },
+            localSwitching = MutableStateFlow(true),
+            elapsedClock = { now },
+            wallClock = { NetworkProfileTestData.NOW },
+        )
+        account.value = DEVICE
+        assertEquals(ProfileRefreshResult.RATE_LIMITED, limited.refresh(RefreshReason.PREPARED))
+        now += 70_000
+        assertEquals(ProfileRefreshResult.THROTTLED, limited.refresh(RefreshReason.PREPARED))
+        assertEquals(1, calls.size)
     }
 }

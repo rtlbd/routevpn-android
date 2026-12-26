@@ -46,11 +46,19 @@ class DataStoreCoreDeviceStore(private val dataStore: DataStore<Preferences>) : 
         dataStore.edit {
             it.remove(ID)
             it.remove(PUBLIC_KEY)
+            it.remove(PREPARE_ACCOUNT)
         }
+    }
+
+    override suspend fun prepareAccount(): String? = dataStore.data.first()[PREPARE_ACCOUNT]
+
+    override suspend fun setPrepareAccount(accountId: String?) {
+        dataStore.edit { if (accountId == null) it.remove(PREPARE_ACCOUNT) else it[PREPARE_ACCOUNT] = accountId }
     }
 
     private companion object {
         val ID = stringPreferencesKey("core_device_id")
         val PUBLIC_KEY = stringPreferencesKey("core_device_public_key")
+        val PREPARE_ACCOUNT = stringPreferencesKey("prepare_account")
     }
 }

@@ -108,6 +108,10 @@ class VpnSessionMemory {
  * (Always-on lockdown lets the API through only then). A stored plan never stops a connect
  * ([VpnUiState.subscriptionStored]): the Core decides.
  *
+ * Prepare at sign-in: when a live answer says that the plan is active and the tunnel is down,
+ * [VpnAccountSource.prepare] runs in the background. It changes no state and shows nothing; a
+ * connect cancels it and takes over (a registration already sent is shared, never repeated).
+ *
  * All work runs in [scope] (the ViewModel's, on the main thread); the gateway and the account
  * layer move blocking work off it themselves.
  *
@@ -155,6 +159,7 @@ class VpnController(
     private var sessionEnded = false
     private var loadJob: Job? = null
     private var connectJob: Job? = null
+    private var prepareJob: Job? = null
     private var lastLoadAt: Long? = null
     private var pendingConnect = false
 
@@ -382,7 +387,10 @@ class VpnController(
     private suspend fun applySubscription(dto: SubscriptionDto) {
         val access = SubscriptionAccess.of(dto)
         _state.update { it.copy(access = access, subscription = dto, subscriptionStored = false) }
-        if (access == SubscriptionAccess.ACTIVE) return
+        if (access == SubscriptionAccess.ACTIVE) {
+            prepareInBackground()
+            return
+        }
         // The plan ended while the tunnel runs (e.g. started by Always-on): stop it and say why.
         val running = connectJob?.takeIf { it.isActive }
         if (running == null && (tunnel.status.value ?: TunnelStatus.DOWN) == TunnelStatus.DOWN) return
@@ -390,6 +398,13 @@ class VpnController(
         running?.join()
         withContext(NonCancellable) { tunnel.down() }
         notice(VpnNotice.SubscriptionEnded)
+    }
+
+    private fun prepareInBackground() {
+        if (prepareJob?.isActive == true || connectJob?.isActive == true || !mayTouchTunnel()) return
+        if (tunnel.status.value != TunnelStatus.DOWN) return
+        // A failure counts as nothing prepared: the connect does it.
+        prepareJob = scope.launch { readLocal(Unit) { account.prepare() } }
     }
 
     private suspend fun checkAppVersion() {
@@ -402,6 +417,7 @@ class VpnController(
     /** [tapAt]: when the user asked ([now]), for [SwitchRecord]. */
     private suspend fun runConnect(tapAt: Long) {
         _state.update { it.copy(working = true) }
+        prepareJob?.cancel()
         timeNextConnect = true
         closePendingRecord()
         try {
@@ -827,6 +843,7 @@ class VpnController(
         if (sessionEnded) return
         sessionEnded = true
         pendingConnect = false
+        prepareJob?.cancel()
         connectJob?.cancel()
         effect(VpnEffect.SessionEnded)
     }

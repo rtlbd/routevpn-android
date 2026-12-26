@@ -10,13 +10,23 @@ package org.amnezia.awg.account
  */
 data class CoreDevice(val id: String, val publicKey: String)
 
-/** Where [CoreDevice] is kept (the account DataStore in the app, memory in tests). */
+/**
+ * Where [CoreDevice] is kept (the account DataStore in the app, memory in tests), with the marker
+ * "this sign-in still has to be prepared" (`AccountRepository.prepare`).
+ */
 interface CoreDeviceStore {
     suspend fun get(): CoreDevice?
 
     suspend fun set(device: CoreDevice)
 
+    /** Forgets the device and the prepare marker, in one write. */
     suspend fun clear()
+
+    /** The account whose sign-in still has to be prepared, or null (never prepare then). */
+    suspend fun prepareAccount(): String?
+
+    /** Sets the marker for the account just signed in; null clears it. */
+    suspend fun setPrepareAccount(accountId: String?)
 }
 
 /** This phone's WireGuard key pair, as the repository needs it (see `DeviceKeyStore`). */
