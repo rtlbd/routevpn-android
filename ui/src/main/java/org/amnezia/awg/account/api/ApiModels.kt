@@ -157,6 +157,8 @@ data class CoreDeviceDto(
     val status: String? = null,
     @SerialName("last_seen_at") val lastSeenAt: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
+    /** The device's current public key (Base64). */
+    @SerialName("public_key") val publicKey: String? = null,
 )
 
 /** `GET /vpn/servers`: one region. [allowed] is false when the plan does not include it. */

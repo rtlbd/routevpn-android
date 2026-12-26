@@ -72,7 +72,10 @@ enum class PrepareOutcome {
     /** The Core has set the phone up (or is about to finish): the next connect finds it ready. */
     DONE,
 
-    /** Nothing to prepare (any more): no marker, the phone was removed, or the session ended. */
+    /**
+     * Nothing to prepare (any more): no marker, the phone was removed, the session ended, or the
+     * registration was refused for a reason another try would only meet again (device limit).
+     */
     DROPPED,
 
     /** Refused or no answer; the marker stays for a later try. */
@@ -89,7 +92,8 @@ enum class PrepareOutcome {
  * made on the phone: the private key never leaves it. The Core's device id is kept in [devices]; a
  * new sign-in forgets it. A registration that was sent is never cancelled (the Core would keep a
  * device nobody knows): it finishes in [registrations] while its caller may leave, and its result
- * is dropped if the session it was made for is over.
+ * is dropped if the session it was made for is over. When its answer is lost, the next try asks the
+ * Core for a device with the same public key before it registers again ([CoreDeviceStore.registeringKey]).
  *
  * Signing out does not touch the tunnel: the caller brings the tunnel down first through
  * `TunnelManager` (vpn-lifecycle rules), then calls [signOut].
@@ -118,15 +122,25 @@ class AccountRepository(
 ) {
     val state: StateFlow<SessionState> = session.state
 
-    /** One device registration at a time (two connects must not register the phone twice). */
-    private val registration = Mutex()
+    /** What belongs to one session. Work that started in an earlier one is dropped ([isCurrent]). */
+    private class SignIn {
+        /**
+         * One device registration at a time (two connects must not register the phone twice). Per
+         * session: a call of the last account that hangs must not hold up the next one.
+         */
+        val registration = Mutex()
+    }
 
-    /** Every write to [devices] with the check whose session it is; never held during a call. */
-    private val deviceWrites = Mutex()
-
-    /** Counts sessions (changed under [deviceWrites]): work started in an earlier one is dropped. */
+    /** Replaced under [deviceWrites] whenever a session starts or ends. */
     @Volatile
-    private var sessionNumber = 0
+    private var current = SignIn()
+
+    /** Identifies the current sign-in (compare with `===`), for [ConnectPreparer]'s pause. */
+    val signIn: Any
+        get() = current
+
+    /** Every write to [devices] and a new key, with the check whose session it is; never held during a call. */
+    private val deviceWrites = Mutex()
 
     /** Sign-out or account deletion is running: no new registration or prepare step starts. */
     @Volatile
@@ -346,7 +360,7 @@ class AccountRepository(
      * the one from [DeviceKeys.current] (see `org.amnezia.awg.vpn.RouteConfig`).
      */
     suspend fun vpnConfig(location: String): ApiResult<VpnConfigDto> = whenSignedIn {
-        val mine = sessionNumber
+        val mine = current
         val region = RegionCode.normalize(location).takeIf { it != RegionCode.AUTO }
         var result = ensureDevice(mine).then { connect(it, region) }
         if (result.isLostDevice()) {
@@ -369,30 +383,33 @@ class AccountRepository(
     /**
      * Has the Core set this phone up before the first connect: registers it if needed and sends
      * `POST /vpn/connect` with `prepare`. Nothing is kept of the answer; the next [vpnConfig] asks
-     * again and gets the ready connection. Only while [prepareWanted]; ends the marker on success
-     * and when the Core says the phone was removed (it is not registered again here). Call it only
+     * again and gets the ready connection. Only while [prepareWanted]; ends the marker on success,
+     * when the Core says the phone was removed (it is not registered again here) and at the device
+     * limit (every try costs one of the account's 10 registrations an hour). Call it only
      * with `features.prepare_connect` on, through [ConnectPreparer].
      */
     suspend fun prepare(): PrepareOutcome {
-        val mine = sessionNumber
+        val mine = current
         if (!isOpen(mine) || !prepareWanted()) return PrepareOutcome.DROPPED
-        val answer = ensureDevice(mine, preparing = true).then { id ->
-            if (!isOpen(mine)) return PrepareOutcome.DROPPED
-            val connection = apiCall(json) { api.connect(ConnectRequest(id, prepare = true)).data }
-            if (connection.isLostDevice()) {
-                log("Prepare: this phone is no longer a device of the account", null)
-                forgetPrepare(mine)
-                return PrepareOutcome.DROPPED
-            }
-            connection
+        val device = ensureDevice(mine, preparing = true)
+        if (device !is ApiResult.Success) return notPrepared(mine, device, giveUp = device.isFinalRefusal())
+        if (!isOpen(mine)) return PrepareOutcome.DROPPED
+        val answer = apiCall(json) { api.connect(ConnectRequest(device.value, prepare = true)).data }
+        if (answer !is ApiResult.Success || answer.value.status !in READY_OR_SOON) {
+            return notPrepared(mine, answer, giveUp = answer.isLostDevice())
         }
         if (!isOpen(mine) || !prepareWanted()) return PrepareOutcome.DROPPED
-        if (answer is ApiResult.Success && answer.value.status in READY_OR_SOON) {
-            forgetPrepare(mine)
-            return PrepareOutcome.DONE
-        }
+        forgetPrepare(mine)
+        return PrepareOutcome.DONE
+    }
+
+    /** [giveUp]: another try would only repeat this answer; the user's own connect deals with it. */
+    private suspend fun notPrepared(mine: SignIn, answer: ApiResult<*>, giveUp: Boolean): PrepareOutcome {
+        if (!isOpen(mine) || !prepareWanted()) return PrepareOutcome.DROPPED
         log("Prepare: failed (${(answer as? ApiResult.Failure)?.status ?: "no usable answer"})", null)
-        return PrepareOutcome.FAILED
+        if (!giveUp) return PrepareOutcome.FAILED
+        forgetPrepare(mine)
+        return PrepareOutcome.DROPPED
     }
 
     /** The account's devices; [DeviceDto.current] marks this phone. */
@@ -426,14 +443,15 @@ class AccountRepository(
      * Ends the session: removes this phone from the account's devices and revokes the session on
      * the server (both best effort), then forgets everything stored on the phone even if the
      * server calls failed. Waits up to [registrationWaitMillis] for a registration that was already
-     * sent, so that its device is removed too.
+     * sent, and looks for the device of one whose answer has not arrived, so that it is removed too.
      */
     suspend fun signOut() {
         withContext(NonCancellable) {
             pendingPassword = null
             ending {
                 if (state.value is SessionState.SignedIn) {
-                    devices.get()?.let { mine -> apiCall(json) { api.removeDevice(mine.id) } }
+                    val phone = devices.get()?.id ?: withTimeoutOrNull(registrationWaitMillis) { unansweredDevice() }
+                    if (phone != null) apiCall(json) { api.removeDevice(phone) }
                     apiCall(json) { api.logout() }
                 }
                 endLocally()
@@ -448,7 +466,7 @@ class AccountRepository(
     private suspend fun <T> ending(block: suspend () -> T): T {
         ending = true
         try {
-            withTimeoutOrNull(registrationWaitMillis) { registration.withLock { } }
+            withTimeoutOrNull(registrationWaitMillis) { current.registration.withLock { } }
             return block()
         } finally {
             ending = false
@@ -458,7 +476,7 @@ class AccountRepository(
     private suspend fun endLocally() {
         try {
             deviceWrites.withLock {
-                sessionNumber++
+                current = SignIn()
                 devices.clear()
             }
             forgetSnapshot()
@@ -502,7 +520,7 @@ class AccountRepository(
         if (profile !is ApiResult.Success) return profile.map { it.toAccountUser() }
         val account = profile.value.toAccountUser()
         deviceWrites.withLock {
-            sessionNumber++
+            current = SignIn()
             devices.clear()
             guarded("Prepare marker: write") { devices.setPrepareAccount(account.id) }
         }
@@ -523,13 +541,13 @@ class AccountRepository(
         return ApiResult.Success(user)
     }
 
-    /** Session number [mine] is still the signed-in one. */
-    private fun isCurrent(mine: Int) = sessionNumber == mine && state.value is SessionState.SignedIn
+    /** [mine] is still the signed-in session. */
+    private fun isCurrent(mine: SignIn) = current === mine && state.value is SessionState.SignedIn
 
     /** [isCurrent], and neither sign-out nor account deletion has begun: a new step may start. */
-    private fun isOpen(mine: Int) = !ending && isCurrent(mine)
+    private fun isOpen(mine: SignIn) = !ending && isCurrent(mine)
 
-    private suspend fun forgetPrepare(mine: Int) {
+    private suspend fun forgetPrepare(mine: SignIn) {
         guarded("Prepare marker: clear") {
             deviceWrites.withLock {
                 if (isCurrent(mine) && devices.prepareAccount() != null) devices.setPrepareAccount(null)
@@ -542,8 +560,8 @@ class AccountRepository(
      * caller leaves at once; a registration that was not sent yet stops, one that was sent
      * finishes in [registrations] and is there for the next caller.
      */
-    private suspend fun ensureDevice(mine: Int, preparing: Boolean = false): ApiResult<String> {
-        val work = registrations.async { registration.withLock { deviceOrRegister(mine, preparing) } }
+    private suspend fun ensureDevice(mine: SignIn, preparing: Boolean = false): ApiResult<String> {
+        val work = registrations.async { mine.registration.withLock { deviceOrRegister(mine, preparing) } }
         try {
             return work.await()
         } catch (e: CancellationException) {
@@ -552,33 +570,70 @@ class AccountRepository(
         }
     }
 
-    /** Holds [registration]. With [preparing], a phone removed in the meantime (no marker) is not registered. */
-    private suspend fun deviceOrRegister(mine: Int, preparing: Boolean): ApiResult<String> {
-        val dropped = ApiResult.Failure(0, ErrorCodes.NOT_SIGNED_IN, null)
+    /**
+     * Holds the session's registration lock. With [preparing], a phone removed in the meantime (no
+     * marker) is not registered.
+     *
+     * A registration whose answer was lost may have left a device on the Core, which nobody would
+     * know and which would use up a slot. Its key pair is therefore kept until a definite answer:
+     * the next call first looks for a device with that public key, and else registers with the same
+     * key, which the Core accepts only once, ever.
+     */
+    private suspend fun deviceOrRegister(mine: SignIn, preparing: Boolean): ApiResult<String> {
         if (!isOpen(mine)) return dropped
         val stored = devices.get()
-        val current = keys.current()?.publicKey?.toBase64()
-        if (stored != null && stored.publicKey == current) return ApiResult.Success(stored.id)
+        val pair = keys.current()?.publicKey?.toBase64()
+        if (stored != null && stored.publicKey == pair) return ApiResult.Success(stored.id)
         if (preparing && !prepareWanted()) return dropped
+        val unanswered = pair?.takeIf { it == devices.registeringKey() }
+        if (unanswered != null) recover(mine, unanswered)?.let { return it }
         val identity = device()
-        val publicKey = keys.replace().publicKey.toBase64()
+        val publicKey = unanswered ?: deviceWrites.withLock {
+            if (isOpen(mine)) keys.replace().publicKey.toBase64() else null
+        } ?: return dropped
         currentCoroutineContext().ensureActive()
-        if (!isOpen(mine)) return dropped
         return withContext(NonCancellable) {
-            apiCall(json) {
-                api.registerDevice(DeviceCreateRequest(identity.name, PLATFORM, identity.appVersion, publicKey)).data
-            }.then { registered ->
-                deviceWrites.withLock {
-                    if (isCurrent(mine)) {
-                        devices.set(CoreDevice(registered.id, publicKey))
-                        ApiResult.Success(registered.id)
-                    } else {
-                        dropped
-                    }
-                }
+            deviceWrites.withLock {
+                if (!isOpen(mine)) return@withContext dropped
+                devices.setRegisteringKey(publicKey)
             }
+            val answer = apiCall(json) {
+                api.registerDevice(DeviceCreateRequest(identity.name, PLATFORM, identity.appVersion, publicKey)).data
+            }
+            if (answer is ApiResult.Success) return@withContext keep(mine, answer.value.id, publicKey)
+            if (answer is ApiResult.Failure && answer.status in 400..499) {
+                // The first request may have finished just after the look above.
+                if (unanswered != null && answer.status == 409) recover(mine, publicKey)?.let { return@withContext it }
+                deviceWrites.withLock { if (isCurrent(mine)) devices.setRegisteringKey(null) }
+            }
+            answer.map { it.id }
         }
     }
+
+    /** Stores this phone's device [id], unless the session it was registered for is over. */
+    private suspend fun keep(mine: SignIn, id: String, publicKey: String): ApiResult<String> = deviceWrites.withLock {
+        if (!isCurrent(mine)) return@withLock dropped
+        devices.set(CoreDevice(id, publicKey))
+        ApiResult.Success(id)
+    }
+
+    /**
+     * The device that a registration without a definite answer left on the Core, now stored; null if
+     * there is none, a failure if the Core cannot say (nothing changes then).
+     */
+    private suspend fun recover(mine: SignIn, publicKey: String): ApiResult<String>? =
+        when (val found = deviceWithKey(publicKey)) {
+            is ApiResult.Success -> found.value?.let { keep(mine, it, publicKey) }
+            else -> found.then { dropped }
+        }
+
+    /** The id of the account's active device with [publicKey]; null if there is none. */
+    private suspend fun deviceWithKey(publicKey: String): ApiResult<String?> =
+        apiCall(json) { api.devices().data }.map { list -> list.firstOrNull { it.publicKey == publicKey }?.id }
+
+    /** The device of a registration without a definite answer, if the Core has one. */
+    private suspend fun unansweredDevice(): String? =
+        devices.registeringKey()?.let { (deviceWithKey(it) as? ApiResult.Success)?.value }
 
     private suspend fun connect(deviceId: String, region: String?): ApiResult<VpnConfigDto> {
         val started = apiCall(json) { api.connect(ConnectRequest(deviceId, region)).data }
@@ -622,6 +677,10 @@ class AccountRepository(
         }
     }
 
+    /** The Core will answer the same registration the same way (invalid, device limit, key used up). */
+    private fun ApiResult<*>.isFinalRefusal(): Boolean =
+        this is ApiResult.Failure && (status == 400 || status == 409 || status == 422)
+
     /** 404 (device gone) or 409 `conflict` (device revoked) from `POST /vpn/connect`. */
     private fun ApiResult<*>.isLostDevice(): Boolean =
         this is ApiResult.Failure && (status == 404 || (status == 409 && code == ErrorCodes.CONFLICT))
@@ -655,6 +714,9 @@ class AccountRepository(
         private const val BEARER = "Bearer "
         private const val STATUS_ACTIVE = "active"
         private const val STATUS_PROVISIONING = "provisioning"
+
+        /** A step that came too late: its session is over, or the phone was removed. */
+        private val dropped = ApiResult.Failure(0, ErrorCodes.NOT_SIGNED_IN, null)
         private val READY_OR_SOON = setOf(STATUS_ACTIVE, STATUS_PROVISIONING)
     }
 }

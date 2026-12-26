@@ -14,8 +14,8 @@ import kotlinx.coroutines.sync.Mutex
  *
  * The VPN screen calls [run] after every live answer with an active plan. One run at a time, only
  * while the sign-in still has to be prepared and [enabled] (`features.prepare_connect`), and not
- * for [pauseMillis] after a failure. One instance per process (`AccountContainer`), so the pause
- * outlives the screen. Plain Kotlin, JVM-tested.
+ * for [pauseMillis] after a failure of the same sign-in. One instance per process
+ * (`AccountContainer`), so the pause outlives the screen. Plain Kotlin, JVM-tested.
  *
  * @param onPrepared starts the refresh of the network profile
  *   (`NetworkProfileRefresher.onPrepared`); must not block.
@@ -31,24 +31,27 @@ class ConnectPreparer(
 ) {
     private val running = Mutex()
 
+    private class Failure(val signIn: Any, val at: Long)
+
     /** Read and written while holding [running]. */
-    private var failedAt: Long? = null
+    private var failure: Failure? = null
 
     /** Never throws, except for cancellation (which is not a failure: the next call tries again). */
     suspend fun run() {
         if (!running.tryLock()) return
+        val signIn = repository.signIn
         try {
-            failedAt?.let { if (elapsedClock() - it < pauseMillis) return }
+            failure?.let { if (it.signIn === signIn && elapsedClock() - it.at < pauseMillis) return }
             if (!repository.prepareWanted() || !enabled()) return
             when (repository.prepare()) {
                 PrepareOutcome.DONE -> onPrepared()
-                PrepareOutcome.FAILED -> failedAt = elapsedClock()
+                PrepareOutcome.FAILED -> failure = Failure(signIn, elapsedClock())
                 PrepareOutcome.DROPPED -> Unit
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            failedAt = elapsedClock()
+            failure = Failure(signIn, elapsedClock())
             log("Prepare: failed", e)
         } finally {
             running.unlock()

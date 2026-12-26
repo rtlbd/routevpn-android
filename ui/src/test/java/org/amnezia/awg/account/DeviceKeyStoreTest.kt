@@ -105,9 +105,15 @@ class DeviceKeyStoreTest {
         assertEquals("the device stays", "dev-1", store.get()?.id)
         store.setPrepareAccount(null)
         assertNull(store.prepareAccount())
+        store.setRegisteringKey("key-2")
+        assertEquals("key-2", store.registeringKey())
+        store.set(CoreDevice("dev-2", "key-2"))
+        assertNull("a stored device ends its registration", store.registeringKey())
         store.setPrepareAccount("u1")
+        store.setRegisteringKey("key-3")
         store.clear()
         assertNull(store.get())
+        assertNull(store.registeringKey())
         assertNull("sign-out and a removed phone leave nothing to prepare", store.prepareAccount())
     }
 

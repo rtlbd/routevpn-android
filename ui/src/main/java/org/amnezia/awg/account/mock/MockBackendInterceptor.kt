@@ -459,7 +459,7 @@ class MockBackendInterceptor(
 
     private fun deviceJson(device: MockDevice): String =
         """{"id":"${device.id}","name":${device.name.quoted()},"platform":"android","status":"active",""" +
-            """"last_seen_at":${device.lastSeenAt?.toString().quoted()},"created_at":"2026-01-01T00:00:00Z"}"""
+            """"last_seen_at":${device.lastSeenAt?.toString().quoted()},"created_at":"2026-01-01T00:00:00Z","public_key":${device.publicKey.quoted()}}"""
 
     private fun emailUser(id: String, email: String, name: String?, verified: Boolean, subscription: MockSubscription): MockUser {
         val user = MockUser(id, "email", email, name, null, TEST_PASSWORD, verified, subscription)

@@ -134,11 +134,12 @@ class SessionManager(
         if (isPublicRequest(request) || request.header(AUTHORIZATION) != null) return chain.proceed(request)
         // Read before the token: a session that starts in between only loses a retry.
         val sender = owner
+        val owned = request.newBuilder().tag(Owner::class.java, sender).build()
         // No access token yet (e.g. after a restart) but a session exists: refresh first instead of
         // sending a request that can only fail with 401.
-        val token = accessToken ?: if (session != null) refreshIfStill(null) else null
-        if (token == null) return chain.proceed(request)
-        return chain.proceed(request.newBuilder().tag(Owner::class.java, sender).build().withToken(token))
+        val token = accessToken ?: if (session != null) refreshIfStill(null, sender) else null
+        // Tagged without a token too (the refresh failed for now): its 401 belongs to this session.
+        return chain.proceed(if (token == null) owned else owned.withToken(token))
     }
 
     override fun authenticate(route: Route?, response: Response): Request? {
@@ -157,7 +158,7 @@ class SessionManager(
      * refreshed, else the result of a refresh. Null when there is no session, the refresh failed,
      * or the request belongs to an earlier session ([sender]).
      */
-    private fun refreshIfStill(stale: String?, sender: Owner? = null): String? = synchronized(lock) {
+    private fun refreshIfStill(stale: String?, sender: Owner?): String? = synchronized(lock) {
         if (sender != null && sender !== owner) return@synchronized null
         val current = accessToken
         if (current != null && current != stale) return@synchronized current

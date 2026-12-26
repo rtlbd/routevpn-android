@@ -17,6 +17,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 - Canceling a connect or logging out while the phone is being added to the account no longer
   leaves an unknown device that uses up a slot.
+- When the connection drops while the phone is being added to the account, the next try finds the
+  phone there instead of adding it a second time.
 
 ## [1.3.6]
 

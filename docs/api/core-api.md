@@ -129,23 +129,36 @@ else at the first connect (`AccountRepository.ensureDevice`):
    even after the device is removed) and calls
    `POST devices {name, platform: "android", app_version, public_key}` → `201 Device`, then
    stores the id with the key.
+3. If the answer of an earlier `POST devices` never arrived (connection lost, `5xx`, app killed),
+   the Core may hold a device nobody knows. The app stores the public key before it sends
+   (`registering_public_key`) and keeps the key pair until a definite answer. The next try first
+   looks for its own `public_key` in `GET devices` and takes that device; if there is none it sends
+   the same key again, which the Core accepts only once, ever. A `4xx` answer clears the stored key;
+   after a `409` on such a repeat the app looks once more, because the first request may have
+   finished in between.
+
+   No `Idempotency-Key` is used for this. It would need the identical body again (the app version
+   changes with an update), the Core repeats a stored `201` for a device that was removed since,
+   and after a crash the key answers `409 conflict` for 24 hours although the device exists.
 
 Errors: `403 subscription_required`, `409 device_limit_reached` (the app opens Devices),
 `409 conflict` (key already registered; a new key pair is made on the next try),
 `429 rate_limited` (10 registrations an hour per account).
 
-One registration runs at a time, and one that was sent is never cancelled: a cancelled `POST` that
+One registration runs at a time per session, and one that was sent is never cancelled: a cancelled `POST` that
 the Core already handled would leave a device nobody knows, using up a slot. A cancelled connect
 or prepare leaves at once, the registration finishes in the repository's own scope and the next
 caller finds the device. Its answer is dropped when the session it was made for is over
-(sign-out, another account), and a late `401` of an ended session is never sent again with the next
-account's token (`SessionManager`).
+(sign-out, another account), the next account does not wait for it, and a late `401` of an ended
+session is never sent again with the next account's token, also when the request had gone out
+without one (`SessionManager`).
 
 Devices screen: `GET devices` (this phone is marked by the stored id), `DELETE devices/{id}` →
 `204`. Removing this phone clears the stored id. Sign-out starts no new registration, waits up to
-5 s for one in flight, removes this phone (`DELETE devices/{id}`) and then calls `auth/logout`. If the
-Core needs longer than that to answer a registration, its device can stay on the account until the
-user removes it.
+5 s for one in flight, removes this phone (`DELETE devices/{id}`) and then calls `auth/logout`. Without
+a stored id but with an unanswered registration it looks for the device by its public key first (up
+to 5 s more). Only a device the Core creates after that look, or while the phone is offline, can stay
+on the account until the user removes it.
 
 ### Prepare at sign-in
 
@@ -164,12 +177,14 @@ shows nothing.
   when a session starts and cleared when prepare or a normal connect succeeded, when this phone
   is removed from the devices, and on sign-out. Without it nothing is prepared: not for a session
   from before the app update, and a removed phone never comes back by itself.
-- **Failures** (`409 device_limit_reached`, `503 no_server_available`, `403`, `429`, no network) are
-  only logged, with the status; no new try for 15 minutes in this process, whatever `Retry-After`
+- **Failures** (`503 no_server_available`, `403`, `429`, no network) are only logged, with the
+  status; no new try for 15 minutes in this process and sign-in, whatever `Retry-After`
   says: prepares count towards the Core's connect limit (60 an hour per device), and a `503` is
   normal for a plan its fleet cannot serve. `404` or
   `409 conflict` from the connect: the phone was removed; the marker is cleared and the next Connect
-  registers it again as below.
+  registers it again as below. A registration refused for good (`409 device_limit_reached` or
+  `conflict`, `400`, `422`) clears the marker too, because every try costs one of the account's 10
+  registrations an hour; the next Connect asks again and shows the message.
 - **Connect during prepare** cancels it and takes over; it waits only for a registration in flight.
 - **Network profile:** a successful prepare refreshes it after 5 s and once more 65 s later
   ("Network profile" below), so choosing a country can be a local switch from the first connect.

@@ -12,14 +12,16 @@ data class CoreDevice(val id: String, val publicKey: String)
 
 /**
  * Where [CoreDevice] is kept (the account DataStore in the app, memory in tests), with the marker
- * "this sign-in still has to be prepared" (`AccountRepository.prepare`).
+ * "this sign-in still has to be prepared" (`AccountRepository.prepare`) and the public key of a
+ * registration whose answer has not arrived.
  */
 interface CoreDeviceStore {
     suspend fun get(): CoreDevice?
 
+    /** Stores the device; its registration is over ([registeringKey] is cleared in the same write). */
     suspend fun set(device: CoreDevice)
 
-    /** Forgets the device and the prepare marker, in one write. */
+    /** Forgets the device, the prepare marker and [registeringKey], in one write. */
     suspend fun clear()
 
     /** The account whose sign-in still has to be prepared, or null (never prepare then). */
@@ -27,6 +29,14 @@ interface CoreDeviceStore {
 
     /** Sets the marker for the account just signed in; null clears it. */
     suspend fun setPrepareAccount(accountId: String?)
+
+    /**
+     * The public key of a `POST /devices` that was sent and has no definite answer yet, or null:
+     * the Core may hold a device with it (answer lost, app killed).
+     */
+    suspend fun registeringKey(): String?
+
+    suspend fun setRegisteringKey(publicKey: String?)
 }
 
 /** This phone's WireGuard key pair, as the repository needs it (see `DeviceKeyStore`). */

@@ -58,15 +58,36 @@ class MemoryCoreDeviceStore(@Volatile var device: CoreDevice? = null) : CoreDevi
         prepare = accountId
     }
 
-    override suspend fun get() = device
+    @Volatile
+    var registering: String? = null
+
+    override suspend fun registeringKey() = registering
+
+    override suspend fun setRegisteringKey(publicKey: String?) {
+        registering = publicKey
+    }
+
+    /** Runs once, just before the next [get] answers (something else happens at that moment). */
+    @Volatile
+    var beforeGet: (suspend () -> Unit)? = null
+
+    override suspend fun get(): CoreDevice? {
+        beforeGet?.let {
+            beforeGet = null
+            it()
+        }
+        return device
+    }
 
     override suspend fun set(device: CoreDevice) {
         this.device = device
+        registering = null
     }
 
     override suspend fun clear() {
         device = null
         prepare = null
+        registering = null
     }
 }
 
