@@ -26,7 +26,8 @@ sealed interface ApiResult<out T> {
 
     /**
      * An answer that does not follow the contract (unparsable body, missing error envelope), or a
-     * token refresh before the call that was answered without a new token ([status] null).
+     * token refresh before the call that was answered without a new token ([status] null). Also when
+     * the stored session or device key cannot be read now ([status] null, nothing was sent).
      */
     data class UnexpectedResponse(val status: Int?, val cause: Throwable?) : ApiResult<Nothing>
 }

@@ -19,7 +19,9 @@ import org.amnezia.awg.account.session.StoredSession
 import org.amnezia.awg.account.session.TokenStore
 import org.amnezia.awg.account.store.AccountSnapshot
 import org.amnezia.awg.account.store.AccountSnapshotCache
+import org.amnezia.awg.account.store.SecretBox
 import org.amnezia.awg.crypto.KeyPair
+import java.security.ProviderException
 
 /** Stored session kept in memory; counts writes so tests can check rotation. */
 class MemoryTokenStore(var stored: StoredSession? = null) : TokenStore {
@@ -83,12 +85,44 @@ class MemoryCoreDeviceStore(@Volatile var device: CoreDevice? = null) : CoreDevi
     override suspend fun set(device: CoreDevice) {
         this.device = device
         registering = null
+        earlier = null
     }
 
-    override suspend fun clear() {
+    @Volatile
+    var earlier: String? = null
+
+    override suspend fun earlierKey() = earlier
+
+    override suspend fun clear(earlierKey: String?) {
         device = null
         prepare = null
         registering = null
+        earlier = earlierKey
+    }
+}
+
+/** A box whose key store has trouble: the next [failures] calls of [open] throw [error]. */
+class TroubledBox(var error: Exception = ProviderException("Keystore busy")) : SecretBox {
+    @Volatile
+    var failures = 0
+
+    /** [seal] throws [error] too. */
+    @Volatile
+    var sealFails = false
+    var opens = 0
+
+    override fun seal(plain: ByteArray): ByteArray {
+        if (sealFails) throw error
+        return byteArrayOf(7) + plain.map { (it.toInt() xor 0x5a).toByte() }
+    }
+
+    override fun open(sealed: ByteArray): ByteArray {
+        opens++
+        if (failures > 0) {
+            failures--
+            throw error
+        }
+        return sealed.copyOfRange(1, sealed.size).map { (it.toInt() xor 0x5a).toByte() }.toByteArray()
     }
 }
 

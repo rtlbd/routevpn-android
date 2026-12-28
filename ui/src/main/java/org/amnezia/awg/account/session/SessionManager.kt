@@ -136,6 +136,10 @@ class SessionManager(
     /**
      * Reads the stored session. Call at start-up, before any request that needs one. A second call,
      * or one that is overtaken by a sign-in, changes nothing: what it read may be out of date.
+     *
+     * If the stored session cannot be read now ([TokenStore.load] throws), [state] stays
+     * [SessionState.Unknown] and nothing is written: the user is not signed out, and the next call
+     * tries again.
      */
     suspend fun restore() = withContext(Dispatchers.IO) {
         val stored = try {
@@ -143,8 +147,8 @@ class SessionManager(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            log("Could not read the stored session", e)
-            null
+            log("Could not read the stored session, still kept", e)
+            return@withContext
         }
         synchronized(lock) {
             if (!known) {

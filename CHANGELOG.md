@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   "Your session has ended". Now only the service itself can end your login.
 - After such a problem the Devices and Menu screens no longer say that your session has ended while
   you are still logged in.
+- When the phone's secure storage does not answer for a moment, the app no longer logs you out or
+  adds the phone to your account a second time. It tries again, and offers Retry if that fails.
+- Logging in again to the same account after your session has ended uses the phone's existing place
+  in your account instead of taking another device slot. This also works with a prepaid card.
 
 ## [1.3.7]
 

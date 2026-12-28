@@ -220,15 +220,19 @@ data class CardDeviceRequest(
     @SerialName("public_key") val publicKey: String,
 )
 
-/** `POST /cards/activate`: sign in (or create the account) with a prepaid card on this device. */
+/**
+ * `POST /cards/activate`: sign in (or create the account) with a prepaid card. With [device] the Core
+ * registers this phone in the same call; without it the card only signs in.
+ */
 @Serializable
-data class CardActivateRequest(val code: String, val device: CardDeviceRequest) {
+data class CardActivateRequest(val code: String, val device: CardDeviceRequest? = null) {
     override fun toString() = "CardActivateRequest"
 }
 
 /**
  * [device] and [subscription] are null when a card account whose term has ended signs in again:
- * it renews with `POST /cards/redeem`, then registers the device.
+ * it renews with `POST /cards/redeem`, then registers the device. [device] is also null when none was
+ * sent or the plan's device limit is reached.
  */
 @Serializable
 data class CardActivationDto(

@@ -40,17 +40,21 @@ class DataStoreCoreDeviceStore(private val dataStore: DataStore<Preferences>) : 
             it[ID] = device.id
             it[PUBLIC_KEY] = device.publicKey
             it.remove(REGISTERING_KEY)
+            it.remove(EARLIER_KEY)
         }
     }
 
-    override suspend fun clear() {
+    override suspend fun clear(earlierKey: String?) {
         dataStore.edit {
             it.remove(ID)
             it.remove(PUBLIC_KEY)
             it.remove(PREPARE_ACCOUNT)
             it.remove(REGISTERING_KEY)
+            if (earlierKey == null) it.remove(EARLIER_KEY) else it[EARLIER_KEY] = earlierKey
         }
     }
+
+    override suspend fun earlierKey(): String? = dataStore.data.first()[EARLIER_KEY]
 
     override suspend fun registeringKey(): String? = dataStore.data.first()[REGISTERING_KEY]
 
@@ -69,5 +73,6 @@ class DataStoreCoreDeviceStore(private val dataStore: DataStore<Preferences>) : 
         val PUBLIC_KEY = stringPreferencesKey("core_device_public_key")
         val PREPARE_ACCOUNT = stringPreferencesKey("prepare_account")
         val REGISTERING_KEY = stringPreferencesKey("registering_public_key")
+        val EARLIER_KEY = stringPreferencesKey("earlier_public_key")
     }
 }

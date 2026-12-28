@@ -40,9 +40,9 @@ class LaunchActivity : AppCompatActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // SessionManager.restore already treats an unreadable session as signed out.
+                // Says nothing about the account: the VPN screen tries again.
                 Log.e(TAG, "Could not restore the session: ${e.javaClass.simpleName}")
-                SessionState.SignedOut
+                SessionState.Unknown
             }
             open(LaunchRouter.destination(account.isAvailable, state))
         }

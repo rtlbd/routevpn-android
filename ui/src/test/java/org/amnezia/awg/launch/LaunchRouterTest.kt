@@ -27,6 +27,11 @@ class LaunchRouterTest {
     @Test
     fun otherwiseLogin() {
         assertEquals(LaunchDestination.AUTH, LaunchRouter.destination(true, SessionState.SignedOut))
-        assertEquals(LaunchDestination.AUTH, LaunchRouter.destination(true, SessionState.Unknown))
+    }
+
+    @Test
+    fun aSessionThatCannotBeReadNowIsNotSignedOut() {
+        // The VPN screen shows the error with Retry; the login screen would mean there is no account.
+        assertEquals(LaunchDestination.VPN, LaunchRouter.destination(true, SessionState.Unknown))
     }
 }

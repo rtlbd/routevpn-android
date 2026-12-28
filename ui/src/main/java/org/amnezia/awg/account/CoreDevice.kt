@@ -21,8 +21,18 @@ interface CoreDeviceStore {
     /** Stores the device; its registration is over ([registeringKey] is cleared in the same write). */
     suspend fun set(device: CoreDevice)
 
-    /** Forgets the device, the prepare marker and [registeringKey], in one write. */
-    suspend fun clear()
+    /**
+     * Forgets the device, the prepare marker and [registeringKey], and sets [earlierKey] (null clears
+     * it), in one write.
+     */
+    suspend fun clear(earlierKey: String? = null)
+
+    /**
+     * The public key this phone was registered with in a session that ended without sign-out, until
+     * the next one has looked for that device ([set] clears it). The account it belongs to may be
+     * another one now, so it is only compared with the devices the Core lists, never sent.
+     */
+    suspend fun earlierKey(): String?
 
     /** The account whose sign-in still has to be prepared, or null (never prepare then). */
     suspend fun prepareAccount(): String?
@@ -39,7 +49,10 @@ interface CoreDeviceStore {
     suspend fun setRegisteringKey(publicKey: String?)
 }
 
-/** This phone's WireGuard key pair, as the repository needs it (see `DeviceKeyStore`). */
+/**
+ * This phone's WireGuard key pair, as the repository needs it (see `DeviceKeyStore`). Both calls throw
+ * `SecretUnavailableException`, with nothing changed, while the key store does not work.
+ */
 interface DeviceKeys {
     /** The stored pair, or null if there is none. Never creates one. */
     suspend fun current(): org.amnezia.awg.crypto.KeyPair?

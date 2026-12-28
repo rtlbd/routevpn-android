@@ -273,21 +273,22 @@ class MockBackendInterceptor(
         return when {
             digits == null || digits.startsWith("0000") || digits.startsWith("9") ->
                 error(request, 422, "invalid_card", "the card number is not valid")
-            !validKey(publicKey) || device.string("name").isNullOrBlank() -> validation(request, "device is not valid")
+            device != null && (!validKey(publicKey) || device.string("name").isNullOrBlank()) -> validation(request, "device is not valid")
             cardOwners[digits]?.kind == "email" ->
                 error(request, 409, "card_in_use", "this card belongs to an e-mail account; sign in to that account")
             else -> {
                 val existing = cardOwners[digits]
                 val user = existing ?: cardUser(digits)
-                // A card account keeps one device: signing in again replaces it.
-                user.devices.clear()
-                val created = MockDevice(newDeviceId(), device.string("name") ?: "Android", publicKey, null, ip = nextIp(user))
-                user.devices += created
-                usedKeys += publicKey!!
+                // Like the Core: the account keeps its devices; a new one only if one was sent and fits the plan.
+                val created = if (publicKey == null || user.devices.size >= user.subscription.deviceLimit) null
+                else MockDevice(newDeviceId(), device.string("name") ?: "Android", publicKey, null, ip = nextIp(user)).also {
+                    user.devices += it
+                    usedKeys += publicKey
+                }
                 respond(
                     request,
                     if (existing == null) 201 else 200,
-                    """{"data":{"tokens":${tokenPair(user)},"device":${deviceJson(created)},""" +
+                    """{"data":{"tokens":${tokenPair(user)},"device":${created?.let { deviceJson(it) }},""" +
                         """"subscription":${subscriptionJson(user, withDevices = false)},"rebound":${existing != null}}}""",
                 )
             }

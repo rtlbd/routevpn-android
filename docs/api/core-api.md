@@ -81,6 +81,27 @@ The user stays signed in unless the Core itself refuses the refresh token:
   always ends with the current refresh token, and nothing brings back a session that has ended. A
   write that failed is made up for before the next refresh, or with the next change of the session.
 
+### When the stored session cannot be read
+
+The Android Keystore can fail for a moment (busy, service restarting). `SealedValues`, which reads
+the stored session and the device key, tells two cases apart:
+
+| What happened | App |
+|---|---|
+| Lost for good: damaged value, other scheme, `AEADBadTagException`, `KeyPermanentlyInvalidatedException`, `UnrecoverableKeyException` without a cause, no such key at all three tries | The value is deleted: signed out, or a new device key. |
+| Anything else (`ProviderException`, `KeyStoreException`, other Keystore errors, `UnrecoverableKeyException` with a cause, `IOException`) | Three tries within about a second, then `SecretUnavailableException`. Nothing is deleted, replaced or registered. |
+
+`UnrecoverableKeyException` is split because `AndroidKeyStoreProvider` wraps every other Keystore
+error in it, with the `KeyStoreException` as cause. "No such key" needs three tries because Android 6
+to 11 also say it while the Keystore service is not running. Only sealing makes a Keystore key.
+
+While the session cannot be read, the state stays `SessionState.Unknown`. The app opens the VPN
+screen, not the login, with the general error and Retry; Retry, coming back to the screen, Connect,
+the menu and Devices all read the session again before their request (`whenSignedIn`). If it never
+becomes readable, "Log out" in the menu forgets it on this phone and opens the login (the Core is not
+told, there is no token). A sign-in in that state replaces the stored session. A device key that
+cannot be read fails the connect with the same error and Retry.
+
 ## Login (two steps)
 
 Step 1 takes an e-mail address or a 12-digit card number.
@@ -112,9 +133,16 @@ also refuses a password equal to the e-mail address or one repeated character
 - `POST cards/activate {code, device: {name, platform: "android", app_version, public_key}}`
   signs in with a card (no account needed) and registers this phone in the same call:
   `{tokens, device, subscription, rebound}`. `201` for a new card account, `200` when the card
-  signs its account in again (`rebound`, for example on a new phone); a card account keeps one
-  device, so the new one replaces the old. A card whose time has run out still signs in, with
+  signs its account in again (`rebound`, for example on a new phone). The account keeps its other
+  devices, as many as the plan allows (Core ADR-0031, amendment of 2026-12-18); at the limit the card
+  signs in with `device: null`. A card whose time has run out still signs in, with
   `device: null` and `subscription: null`: the app shows the account as expired.
+- `device` is optional. The app leaves it out when the phone still has a device from a session that
+  ended without sign-out, because that device may be this account's: a new key would register the
+  phone a second time, and the old key would fail the whole call (`409 conflict`). The phone is then
+  found or registered as after an e-mail sign-in, see "Signing in again" below. It is also left out
+  when no key can be stored at that moment. The public key is stored before the call, so after a lost
+  answer the next sign-in finds the device the same way.
 - Errors: `422 invalid_card`; `409 card_in_use` (the card was redeemed by an e-mail account: sign
   in to that account instead); `429 rate_limited`.
 - `POST cards/redeem {code}` adds a card's time to the signed-in account. The repository method
@@ -172,6 +200,22 @@ else at the first connect (`AccountRepository.ensureDevice`):
    No `Idempotency-Key` is used for this. It would need the identical body again (the app version
    changes with an update), the Core repeats a stored `201` for a device that was removed since,
    and after a crash the key answers `409 conflict` for 24 hours although the device exists.
+
+### Signing in again
+
+A session that ended without sign-out (refused refresh token) leaves the phone's device on the Core.
+A new sign-in forgets the device but keeps its public key (`earlier_public_key`). The first step that
+needs a device then looks for that key in `GET devices`:
+
+- **found, and the phone still has the key pair:** the device is used again, nothing is registered;
+- **found, but the key pair is lost:** `DELETE devices/{id}` first (nobody can use it any more), then
+  a new registration. The same happens when the pair is lost in a running session;
+- **not found** (removed, or another account signed in): a new key pair is registered. Nothing of the
+  earlier account is sent. Its device stays there, because this session may not remove it: the
+  customer removes it in the dashboard or on another phone;
+- **the list cannot be read:** the call fails and nothing changes.
+
+Signing out before that looks the device up too and removes it.
 
 Errors: `403 subscription_required`, `409 device_limit_reached` (the app opens Devices),
 `409 conflict` (key already registered; a new key pair is made on the next try),
