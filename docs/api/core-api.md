@@ -137,10 +137,10 @@ also refuses a password equal to the e-mail address or one repeated character
   devices, as many as the plan allows (Core ADR-0031, amendment of 2026-12-18); at the limit the card
   signs in with `device: null`. A card whose time has run out still signs in, with
   `device: null` and `subscription: null`: the app shows the account as expired.
-- `device` is optional. The app leaves it out when the phone still has a device from a session that
-  ended without sign-out, because that device may be this account's: a new key would register the
+- `device` is optional. The app leaves it out when the phone may still have a device from an
+  earlier session ("Signing in again" below), because that device may be this account's: a new key would register the
   phone a second time, and the old key would fail the whole call (`409 conflict`). The phone is then
-  found or registered as after an e-mail sign-in, see "Signing in again" below. It is also left out
+  found or registered as after an e-mail sign-in. It is also left out
   when no key can be stored at that moment. The public key is stored before the call, so after a lost
   answer the next sign-in finds the device the same way.
 - Errors: `422 invalid_card`; `409 card_in_use` (the card was redeemed by an e-mail account: sign
@@ -203,17 +203,23 @@ else at the first connect (`AccountRepository.ensureDevice`):
 
 ### Signing in again
 
-A session that ended without sign-out (refused refresh token) leaves the phone's device on the Core.
-A new sign-in forgets the device but keeps its public key (`earlier_public_key`). The first step that
-needs a device then looks for that key in `GET devices`:
+The phone's device can stay on the Core after a session: when it ended without sign-out (refused
+refresh token), or when sign-out could not remove the device (no answer, `429`, `5xx`, the stored
+session cannot be read). The app then keeps only the device's public key (`earlier_public_key`).
+Sign-out keeps nothing once the device is removed or gone (`404`, not in `GET devices`), and neither
+does account deletion. After the next sign-in, the first step that needs a device looks for that key
+in `GET devices`:
 
 - **found, and the phone still has the key pair:** the device is used again, nothing is registered;
 - **found, but the key pair is lost:** `DELETE devices/{id}` first (nobody can use it any more), then
-  a new registration. The same happens when the pair is lost in a running session;
+  a new registration. This is the usual case after sign-out, which deletes the key pair, and also
+  when the pair is lost in a running session. If the removal is refused for good (a `4xx` other than
+  `401`, `404`, `408`, `429`) the phone is registered anyway;
 - **not found** (removed, or another account signed in): a new key pair is registered. Nothing of the
   earlier account is sent. Its device stays there, because this session may not remove it: the
   customer removes it in the dashboard or on another phone;
-- **the list cannot be read:** the call fails and nothing changes.
+- **the Core cannot answer the look or the removal:** the call fails like any other, nothing changes,
+  and the next try looks again.
 
 Signing out before that looks the device up too and removes it.
 
@@ -232,8 +238,9 @@ Devices screen: `GET devices` (this phone is marked by the stored id), `DELETE d
 `204`. Removing this phone clears the stored id. Sign-out starts no new registration, waits up to
 5 s for one in flight, removes this phone (`DELETE devices/{id}`) and then calls `auth/logout`. Without
 a stored id but with an unanswered registration it looks for the device by its public key first (up
-to 5 s more). Only a device the Core creates after that look, or while the phone is offline, can stay
-on the account until the user removes it.
+to 5 s more). If the device could not be removed, the app keeps its public key and the next sign-in to
+the account replaces it ("Signing in again" above). Only a device the Core creates after that look
+stays on the account until the user removes it.
 
 ### Prepare at sign-in
 

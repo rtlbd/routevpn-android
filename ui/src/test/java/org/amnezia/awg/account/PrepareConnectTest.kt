@@ -29,7 +29,9 @@ import org.amnezia.awg.account.session.AccountKind
 import org.amnezia.awg.account.session.AccountUser
 import org.amnezia.awg.account.session.SessionState
 import org.amnezia.awg.account.session.StoredSession
+import org.amnezia.awg.account.session.TokenStore
 import org.amnezia.awg.account.store.DeviceKeyStore
+import org.amnezia.awg.account.store.SecretUnavailableException
 import org.amnezia.awg.accountui.SignOutSteps
 import org.amnezia.awg.accountui.SignOutUseCase
 import org.amnezia.awg.crypto.KeyPair
@@ -91,6 +93,9 @@ class PrepareConnectTest {
 
     @Volatile
     private var listError: MockResponse? = null
+
+    @Volatile
+    private var deleteError: MockResponse? = null
 
     @Volatile
     private var activateError: MockResponse? = null
@@ -192,7 +197,7 @@ class PrepareConnectTest {
                 }),
             )
             call.startsWith("DELETE devices/") ->
-                if (devices.remove(call.substringAfterLast('/')) != null) noContent() else error(404, ErrorCodes.NOT_FOUND)
+                deleteError ?: if (devices.remove(call.substringAfterLast('/')) != null) noContent() else error(404, ErrorCodes.NOT_FOUND)
             call == "POST vpn/connect" -> {
                 connectBodies += body
                 val id = Json.parseToJsonElement(body).jsonObject["device_id"]!!.jsonPrimitive.content
@@ -242,7 +247,7 @@ class PrepareConnectTest {
 
     private fun noContent() = MockResponse().setResponseCode(204)
 
-    private fun account(store: MemoryTokenStore = MemoryTokenStore(), registrationWaitMillis: Long = 5_000) = TestAccount(
+    private fun account(store: TokenStore = MemoryTokenStore(), registrationWaitMillis: Long = 5_000) = TestAccount(
         server.url("/").toString(), store, keys = keys, devices = memoryDevices,
         registrationWaitMillis = registrationWaitMillis, log = { message, _ -> logs += message },
     )
@@ -1192,6 +1197,191 @@ class PrepareConnectTest {
         signedIn(account)
         assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
         assertEquals(1, devices.size)
+    }
+
+    // Signing in again after a log-out that could not remove the phone
+
+    /** Log out as the menu does it: the key pair goes too. */
+    private suspend fun logOut(repository: AccountRepository) {
+        repository.signOut()
+        keys.pair = null
+    }
+
+    @Test
+    fun aPhoneThatLogOutCouldNotRemoveIsReplacedAtTheNextSignIn() = runBlocking {
+        deviceLimit = 1
+        val account = account()
+        for (failure in listOf(
+            error(503, "internal_error"),
+            error(429, ErrorCodes.RATE_LIMITED),
+            MockResponse().setResponseCode(502).setBody("<html>"),
+            MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST),
+        )) {
+            memoryDevices.clear()
+            devices.clear()
+            val repository = signedIn(account)
+            assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+            val old = memoryDevices.device!!
+            deleteError = failure
+            logOut(repository)
+            assertEquals(SessionState.SignedOut, repository.state.value)
+            assertNull(memoryDevices.device)
+            assertEquals("still on the account", old.publicKey, memoryDevices.earlier)
+            deleteError = null
+            signedIn(account)
+            calls.clear()
+            assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+            assertEquals(listOf("GET devices", "DELETE devices/${old.id}", "POST devices", "POST vpn/connect"), calls)
+            assertEquals(setOf(memoryDevices.device!!.id), devices.keys)
+            assertNull(memoryDevices.earlier)
+        }
+    }
+
+    @Test
+    fun aPhoneThatLogOutCouldNotRemoveIsReplacedWithACardToo() = runBlocking {
+        deviceLimit = 1
+        val repository = account().repository
+        assertTrue(repository.signInWithCard("4000 0000 0003") is ApiResult.Success)
+        deleteError = error(503, "internal_error")
+        logOut(repository)
+        deleteError = null
+        assertTrue(repository.signInWithCard("4000 0000 0003") is ApiResult.Success)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(setOf("d2"), devices.keys)
+        assertEquals("d2", memoryDevices.device?.id)
+    }
+
+    @Test
+    fun aPhoneThatIsGoneAtLogOutIsForgotten() = runBlocking {
+        val repository = signedIn()
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        devices.clear() // removed in the dashboard: 404
+        logOut(repository)
+        assertNothingLeft(repository)
+    }
+
+    @Test
+    fun logOutKeepsTheKeyWhenTheCoreCannotSayWhetherThePhoneIsThere() = runBlocking {
+        deviceLimit = 1
+        val account = account()
+        val repository = signedIn(account)
+        lost = Lost.AFTER_HANDLING
+        assertTrue(repository.vpnConfig("auto") is ApiResult.NetworkError)
+        val key = memoryDevices.registering
+        listError = error(503, "internal_error")
+        logOut(repository)
+        assertEquals(key, memoryDevices.earlier)
+        assertNull(memoryDevices.registering)
+        listError = null
+        signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(setOf("d2"), devices.keys)
+    }
+
+    @Test
+    fun logOutKeepsTheKeyWhenTheListTakesTooLong() = runBlocking {
+        val account = account(registrationWaitMillis = 100)
+        val repository = signedIn(account)
+        lost = Lost.AFTER_HANDLING
+        repository.vpnConfig("auto")
+        val key = memoryDevices.registering
+        val held = holding("GET devices")
+        withTimeout(3_000) { logOut(repository) }
+        held.release.countDown()
+        assertEquals(key, memoryDevices.earlier)
+    }
+
+    @Test
+    fun logOutKeepsTheKeyWhenTheSessionCannotBeRead() = runBlocking {
+        deviceLimit = 1
+        assertTrue(signedIn().vpnConfig("auto") is ApiResult.Success)
+        val key = memoryDevices.device!!.publicKey
+        val unreadable = object : TokenStore {
+            val memory = MemoryTokenStore()
+            var broken = true
+            override suspend fun load(): StoredSession? =
+                if (broken) throw SecretUnavailableException(null) else memory.load()
+            override suspend fun save(session: StoredSession) = memory.save(session)
+            override suspend fun clear() = memory.clear()
+        }
+        val account = account(unreadable)
+        account.repository.restoreIfNeeded()
+        logOut(account.repository)
+        assertEquals(SessionState.SignedOut, account.repository.state.value)
+        assertEquals(key, memoryDevices.earlier)
+        signedIn(account)
+        assertTrue(account.repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(setOf("d2"), devices.keys)
+    }
+
+    @Test
+    fun logOutOfASessionThatHasEndedKeepsTheKey() = runBlocking {
+        val repository = signedIn()
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        val key = memoryDevices.device!!.publicKey
+        expire(repository)
+        logOut(repository)
+        assertEquals("nobody removed it", key, memoryDevices.earlier)
+        logOut(repository)
+        assertEquals(key, memoryDevices.earlier)
+    }
+
+    @Test
+    fun anotherAccountAfterSuchALogOutGetsNothingOfTheFirstOne() = runBlocking {
+        val account = account()
+        val repository = signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        val old = memoryDevices.device!!
+        deleteError = error(503, "internal_error")
+        logOut(repository)
+        deleteError = null
+        calls.clear()
+        signedIn(account, "second@example.com")
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals("only the look at its own list more", listOf("GET devices", "POST devices", "POST vpn/connect"), calls)
+        assertNotEquals(old.publicKey, memoryDevices.device!!.publicKey)
+        assertEquals(mapOf(old.id to "u1", memoryDevices.device!!.id to "u2"), devices.toMap())
+        assertNull(memoryDevices.earlier)
+    }
+
+    @Test
+    fun deletingTheAccountKeepsNothing() = runBlocking {
+        val account = account()
+        val repository = signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        deleteError = error(503, "internal_error")
+        logOut(repository)
+        signedIn(account)
+        assertTrue(memoryDevices.earlier != null)
+        assertTrue(repository.deleteAccount("password123") is ApiResult.Success)
+        assertNothingLeft(repository)
+    }
+
+    @Test
+    fun theKeptKeyIsNoDeadEnd() = runBlocking {
+        val account = account()
+        val repository = signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        deleteError = error(503, "internal_error")
+        logOut(repository)
+        signedIn(account)
+        // The Core cannot answer the look or the removal: a passing error, and the next try goes on.
+        for (passing in listOf(error(503, "internal_error"), error(429, ErrorCodes.RATE_LIMITED))) {
+            listError = passing
+            assertEquals(ConnectRoute.RETRY, ConnectErrorRouting.route(repository.vpnConfig("auto"), true, false))
+            listError = null
+            deleteError = passing
+            assertEquals(ConnectRoute.RETRY, ConnectErrorRouting.route(repository.vpnConfig("auto"), true, false))
+            assertTrue(memoryDevices.earlier != null)
+        }
+        // The removal is refused for good (a firewall that lets no DELETE through): as without the key.
+        for (refusal in listOf(error(403, ErrorCodes.FORBIDDEN), MockResponse().setResponseCode(405).setBody("<html>"))) {
+            deleteError = refusal
+            assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+            assertNull(memoryDevices.earlier)
+            logOut(repository)
+            signedIn(account)
+        }
     }
 
     // The Keystore does not answer now

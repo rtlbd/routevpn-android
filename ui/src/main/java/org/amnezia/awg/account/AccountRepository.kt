@@ -200,8 +200,8 @@ class AccountRepository(
      * account on first use, or signs the account in again on this phone. A number that is not
      * 12 digits or fails its check digit is refused here, without calling the server.
      *
-     * The phone is registered with a new key pair in the same request, unless it still has a device
-     * from a session that ended without sign-out: that may be this account's, so the card only signs
+     * The phone is registered with a new key pair in the same request, unless it may still have a
+     * device from an earlier session ([CoreDeviceStore.earlierKey]): that may be this account's, so the card only signs
      * in and [deviceOrRegister] finds the device, as after an e-mail sign-in (otherwise it would stay
      * as an extra one, and at the device limit the card would get none). A card account whose term has
      * ended is signed in without a device; it renews with [redeemCard] and registers the phone at the
@@ -465,20 +465,34 @@ class AccountRepository(
      * sent, and looks for the device of one whose answer has not arrived, or of the session before
      * this one, so that it is removed too. A session that cannot be read now is forgotten on the phone
      * only.
+     *
+     * If the phone could not be removed, only its public key is kept ([CoreDeviceStore.earlierKey]):
+     * the next sign-in to the same account finds the device by it.
      */
     suspend fun signOut() {
         withContext(NonCancellable) {
             pendingPassword = null
             restoreIfNeeded()
             ending {
-                if (state.value is SessionState.SignedIn) {
-                    val phone = devices.get()?.id ?: withTimeoutOrNull(registrationWaitMillis) { unknownDevice() }
-                    if (phone != null) apiCall(json) { api.removeDevice(phone) }
-                    apiCall(json) { api.logout() }
-                }
-                endLocally()
+                val left = guarded("Removing this phone") { removePhone() }
+                if (state.value is SessionState.SignedIn) apiCall(json) { api.logout() }
+                endLocally(left)
             }
         }
+    }
+
+    /**
+     * Removes this phone from the account. Returns the public key of a device that may still be there
+     * (the Core did not answer or could not do it, or there is no session to ask with), or null.
+     */
+    private suspend fun removePhone(): String? {
+        val key = phoneKey() ?: return null
+        if (state.value !is SessionState.SignedIn) return key
+        val id = devices.get()?.id ?: when (val found = withTimeoutOrNull(registrationWaitMillis) { deviceWithKey(key) }) {
+            is ApiResult.Success -> found.value ?: return null
+            else -> return key
+        }
+        return if (apiCall(json) { api.removeDevice(id) }.isRemoved()) null else key
     }
 
     /**
@@ -495,11 +509,12 @@ class AccountRepository(
         }
     }
 
-    private suspend fun endLocally() {
+    /** [phoneLeft]: the public key of this phone's device if it may still be in the account. */
+    private suspend fun endLocally(phoneLeft: String? = null) {
         try {
             deviceWrites.withLock {
                 current = SignIn()
-                devices.clear()
+                devices.clear(earlierKey = phoneLeft)
             }
             forgetSnapshot()
         } finally {
@@ -543,7 +558,7 @@ class AccountRepository(
         val account = profile.value.toAccountUser()
         deviceWrites.withLock {
             current = SignIn()
-            // The session before may have ended without sign-out: its device is found by this key.
+            // The session before may have left its device on the Core: it is found by this key.
             devices.clear(earlierKey = phoneKey())
             guarded("Prepare marker: write") { devices.setPrepareAccount(account.id) }
         }
@@ -681,8 +696,8 @@ class AccountRepository(
             if (pair == earlier) return keep(mine, id, earlier)
             if (!isOpen(mine)) return dropped
             val removed = apiCall(json) { api.removeDevice(id) }
-            val gone = removed is ApiResult.Success || (removed is ApiResult.Failure && removed.status == 404)
-            if (!gone) return removed.then { dropped }
+            // Refused for good: better an extra device than a phone that can never connect again.
+            if (!removed.isRemoved() && !removed.isRefusedForGood()) return removed.then { dropped }
         }
         return deviceWrites.withLock {
             if (!isCurrent(mine)) return@withLock dropped
@@ -700,13 +715,6 @@ class AccountRepository(
     /** The id of the account's active device with [publicKey]; null if there is none. */
     private suspend fun deviceWithKey(publicKey: String): ApiResult<String?> =
         apiCall(json) { api.devices().data }.map { list -> list.firstOrNull { it.publicKey == publicKey }?.id }
-
-    /**
-     * The device of a registration without a definite answer, or of the session before this one, if
-     * the Core has one in this account.
-     */
-    private suspend fun unknownDevice(): String? =
-        (devices.registeringKey() ?: devices.earlierKey())?.let { (deviceWithKey(it) as? ApiResult.Success)?.value }
 
     private suspend fun connect(deviceId: String, region: String?): ApiResult<VpnConfigDto> {
         val started = apiCall(json) { api.connect(ConnectRequest(deviceId, region)).data }
@@ -754,6 +762,20 @@ class AccountRepository(
     private fun ApiResult<*>.isFinalRefusal(): Boolean =
         this is ApiResult.Failure && (status == 400 || status == 409 || status == 422)
 
+    /** Answer to `DELETE /devices/{id}`: the device is no longer there. */
+    private fun ApiResult<*>.isRemoved(): Boolean =
+        this is ApiResult.Success || (this is ApiResult.Failure && status == 404)
+
+    /** A `4xx`, from the Core or something before it, that says neither "sign in again" nor "later". */
+    private fun ApiResult<*>.isRefusedForGood(): Boolean {
+        val status = when (this) {
+            is ApiResult.Failure -> status
+            is ApiResult.UnexpectedResponse -> status
+            else -> null
+        }
+        return status != null && status in 400..499 && status !in PASSING_4XX
+    }
+
     /** 404 (device gone) or 409 `conflict` (device revoked) from `POST /vpn/connect`. */
     private fun ApiResult<*>.isLostDevice(): Boolean =
         this is ApiResult.Failure && (status == 404 || (status == 409 && code == ErrorCodes.CONFLICT))
@@ -796,6 +818,9 @@ class AccountRepository(
 
         /** A step that came too late: its session is over, or the phone was removed. */
         private val dropped = ApiResult.Failure(0, ErrorCodes.NOT_SIGNED_IN, null)
+
+        /** Unauthenticated (the token refresh failed for now), timeout, rate limit. */
+        private val PASSING_4XX = setOf(401, 408, 429)
         private val READY_OR_SOON = setOf(STATUS_ACTIVE, STATUS_PROVISIONING)
     }
 }

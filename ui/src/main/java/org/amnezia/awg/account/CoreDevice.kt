@@ -6,7 +6,7 @@ package org.amnezia.awg.account
 /**
  * This phone as a device of the signed-in account: the Core's device id and the public key it was
  * registered with. Not secret (no private key), but account data: sign-out and a new sign-in
- * forget it.
+ * forget it (see [CoreDeviceStore.earlierKey] for what may stay).
  */
 data class CoreDevice(val id: String, val publicKey: String)
 
@@ -28,8 +28,9 @@ interface CoreDeviceStore {
     suspend fun clear(earlierKey: String? = null)
 
     /**
-     * The public key this phone was registered with in a session that ended without sign-out, until
-     * the next one has looked for that device ([set] clears it). The account it belongs to may be
+     * The public key this phone was registered with in an earlier session, if its device may still be
+     * on the Core (the session ended without sign-out, or sign-out could not remove it), until the
+     * next one has looked for that device ([set] clears it). The account it belongs to may be
      * another one now, so it is only compared with the devices the Core lists, never sent.
      */
     suspend fun earlierKey(): String?
