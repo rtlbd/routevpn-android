@@ -17,7 +17,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - When the phone's secure storage does not answer for a moment, the app no longer logs you out or
   adds the phone to your account a second time. It tries again, and offers Retry if that fails.
 - Logging in again to the same account after your session has ended uses the phone's existing place
-  in your account instead of taking another device slot. This also works with a prepaid card.
+  in your account instead of taking another device slot. This also works with a prepaid card, and
+  when another account was used on the phone in between.
 - When logging out cannot remove the phone from your account (for example without a connection), the
   next login to that account on this phone replaces the old entry instead of adding another one.
 - If the phone's secure storage is damaged, logging out and in again now repairs it.

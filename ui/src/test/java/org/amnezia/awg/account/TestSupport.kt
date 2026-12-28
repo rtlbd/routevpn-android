@@ -85,19 +85,31 @@ class MemoryCoreDeviceStore(@Volatile var device: CoreDevice? = null) : CoreDevi
     override suspend fun set(device: CoreDevice) {
         this.device = device
         registering = null
-        earlier = null
+        earlier = earlier - device.publicKey
     }
 
     @Volatile
-    var earlier: String? = null
+    var earlier: List<String> = emptyList()
 
-    override suspend fun earlierKey() = earlier
+    override suspend fun earlierKeys() = earlier
 
-    override suspend fun clear(earlierKey: String?) {
+    override suspend fun forgetEarlierKey(publicKey: String) {
+        earlier = earlier - publicKey
+    }
+
+    /** Nothing stored, as after an installation. */
+    fun newPhone() {
         device = null
         prepare = null
         registering = null
-        earlier = earlierKey
+        earlier = emptyList()
+    }
+
+    override suspend fun clear(leftKey: String?) {
+        device = null
+        prepare = null
+        registering = null
+        if (leftKey != null) earlier = CoreDeviceStore.withNewest(leftKey, earlier)
     }
 }
 
