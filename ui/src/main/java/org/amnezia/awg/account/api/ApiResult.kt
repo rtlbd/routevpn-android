@@ -6,6 +6,7 @@ package org.amnezia.awg.account.api
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import org.amnezia.awg.account.session.SessionRefreshException
 import retrofit2.HttpException
 import retrofit2.Response
 import java.io.IOException
@@ -20,10 +21,13 @@ sealed interface ApiResult<out T> {
      */
     data class Failure(val status: Int, val code: String, val message: String?) : ApiResult<Nothing>
 
-    /** No answer: no connection, DNS failure, timeout, TLS failure. */
+    /** No answer: no connection, DNS failure, timeout, TLS failure (also of a token refresh before the call). */
     data class NetworkError(val cause: IOException) : ApiResult<Nothing>
 
-    /** An answer that does not follow the contract (unparsable body, missing error envelope). */
+    /**
+     * An answer that does not follow the contract (unparsable body, missing error envelope), or a
+     * token refresh before the call that was answered without a new token ([status] null).
+     */
     data class UnexpectedResponse(val status: Int?, val cause: Throwable?) : ApiResult<Nothing>
 }
 
@@ -94,6 +98,9 @@ suspend fun <T> apiCall(json: Json, block: suspend () -> T): ApiResult<T> = try 
     throw e
 } catch (e: HttpException) {
     failure(json, e.code(), e.response(), e)
+} catch (e: SessionRefreshException) {
+    // Not sent: the access token could not be renewed for now, and the user is still signed in.
+    if (e.answered) ApiResult.UnexpectedResponse(null, e) else ApiResult.NetworkError(e)
 } catch (e: IOException) {
     ApiResult.NetworkError(e)
 } catch (e: SerializationException) {
@@ -116,12 +123,21 @@ suspend fun <T> apiResponse(json: Json, block: suspend () -> Response<T>): ApiRe
     }
 
 private fun failure(json: Json, status: Int, response: Response<*>?, cause: Throwable?): ApiResult<Nothing> {
+    val error = errorBody(json, response)
+    return if (error != null) ApiResult.Failure(status, error.code, error.message)
+    else ApiResult.UnexpectedResponse(status, cause)
+}
+
+/** The Core's error code of a refused [response]; null when the body is not the Core's error envelope. */
+internal fun errorCode(json: Json, response: Response<*>): String? = errorBody(json, response)?.code
+
+private fun errorBody(json: Json, response: Response<*>?): ErrorBody? {
     val body = try {
         response?.errorBody()?.string()
     } catch (ignored: IOException) {
         null
     }
-    val error = body?.let {
+    return body?.let {
         try {
             json.decodeFromString(ErrorEnvelope.serializer(), it).error
         } catch (ignored: SerializationException) {
@@ -130,6 +146,4 @@ private fun failure(json: Json, status: Int, response: Response<*>?, cause: Thro
             null
         }
     }
-    return if (error != null) ApiResult.Failure(status, error.code, error.message)
-    else ApiResult.UnexpectedResponse(status, cause)
 }

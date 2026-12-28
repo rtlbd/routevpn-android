@@ -840,7 +840,7 @@ class PrepareConnectTest {
     }
 
     @Test
-    fun aRequestSentWithoutATokenIsNotSentAgainAsTheNextAccountEither() = runBlocking {
+    fun aRequestWaitingForAFailedRefreshIsNeverSentAlsoNotAsTheNextAccount() = runBlocking {
         val store = MemoryTokenStore()
         signedIn(account(store))
         // A new process: no access token yet, and the refresh cannot answer now.
@@ -848,15 +848,17 @@ class PrepareConnectTest {
         val repository = account.repository
         repository.restore()
         refreshDown = true
-        val held = holding("POST devices", afterHandling = false)
+        val held = holding("POST auth/refresh", afterHandling = false)
         val preparing = launch(Dispatchers.IO) { preparer(repository).run() }
         held.awaitArrival()
-        repository.signOut()
-        signedIn(account, "second@example.com")
+        val signOut = launch(Dispatchers.IO) { repository.signOut() }
+        delay(100)
         held.release.countDown()
+        signOut.join()
+        signedIn(account, "second@example.com")
         preparing.join()
         delay(100)
-        assertEquals("only the 401 of the first account", listOf("POST devices 401"), calls.filter { it.startsWith("POST devices") })
+        assertEquals("nothing of the first account without a token", emptyList<String>(), calls.filter { it.startsWith("POST devices") })
         assertTrue(devices.isEmpty())
         assertTrue(repository.state.value is SessionState.SignedIn)
     }

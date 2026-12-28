@@ -6,6 +6,9 @@ package org.amnezia.awg.account
 import org.amnezia.awg.account.api.ApiClientFactory
 import org.amnezia.awg.account.api.ApiConfig
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -31,5 +34,26 @@ class ApiClientFactoryTest {
             "ua",
         )
         ApiClientFactory.baseClient(twoPins)
+    }
+
+    @Test
+    fun theRefreshClientDiffersOnlyInItsConnections() {
+        val config = ApiConfig(
+            "https://api.example.com/",
+            listOf("sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "sha256/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="),
+            "ua",
+            testInterceptor = { it.proceed(it.request()) },
+        )
+        val base = ApiClientFactory.baseClient(config)
+        val refresh = ApiClientFactory.refreshClient(config, base)
+        assertNotSame(base.connectionPool, refresh.connectionPool)
+        assertEquals(2, refresh.certificatePinner.pins.size)
+        assertEquals(base.certificatePinner, refresh.certificatePinner)
+        assertEquals(
+            listOf(base.connectTimeoutMillis, base.readTimeoutMillis, base.writeTimeoutMillis, base.callTimeoutMillis),
+            listOf(refresh.connectTimeoutMillis, refresh.readTimeoutMillis, refresh.writeTimeoutMillis, refresh.callTimeoutMillis),
+        )
+        assertFalse(refresh.retryOnConnectionFailure)
+        assertSame(config.testInterceptor, refresh.interceptors.last())
     }
 }

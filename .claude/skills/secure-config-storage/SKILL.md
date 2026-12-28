@@ -43,8 +43,10 @@ and to this codebase.
    keep it. If you ever enable backup, add `dataExtractionRules`/`fullBackupContent` that exclude
    `files/*.conf`, DataStore, and token storage.
 4. **Tokens:** store refresh tokens encrypted with a Keystore-backed AES-GCM key (see below); keep
-   access tokens in memory only. Rotate refresh tokens on every use; on 401 refresh once, then
-   force re-login. Clear tokens, cached configs and `UserKnobs.runningTunnels` on logout and bring
+   access tokens in memory only. Rotate refresh tokens on every use; on 401 refresh once.
+   Force re-login only when the Core itself refuses the refresh token (`400` with its error envelope
+   and `invalid_token`); any other answer or none keeps the session (`docs/api/core-api.md`, "When the
+   refresh fails"). Clear tokens, cached configs and `UserKnobs.runningTunnels` on logout and bring
    the tunnel down first. Do not parse JWTs for authorisation decisions on the client; the server
    decides. Reading `exp` to schedule a refresh is fine.
    `androidx.security:security-crypto` (EncryptedSharedPreferences) is deprecated; do not add it.

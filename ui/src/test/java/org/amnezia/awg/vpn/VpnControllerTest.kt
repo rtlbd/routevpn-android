@@ -285,7 +285,7 @@ class VpnControllerTest {
 
     @Test
     fun failedRefreshWhileStillSignedInOffersRetryNotLogin() = vpnTest {
-        // POST /auth/refresh answered 503: the session is kept, the call went out without a token.
+        // 401, then POST /auth/refresh answered 503: the session is kept, the call ends with its 401.
         account.subscription = failure(ErrorCodes.INVALID_TOKEN, 401)
         start()
         assertTrue(effects.none { it is VpnEffect.SessionEnded })

@@ -8,6 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- You stay logged in when the connection drops, the network or VPN changes, or something between
+  the phone and the service answers with an error page. Before, the app could log you out with
+  "Your session has ended". Now only the service itself can end your login.
+- After such a problem the Devices and Menu screens no longer say that your session has ended while
+  you are still logged in.
+
 ## [1.3.7]
 
 ### Changed

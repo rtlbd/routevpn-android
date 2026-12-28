@@ -5,6 +5,7 @@ package org.amnezia.awg.account.api
 
 import kotlinx.serialization.json.Json
 import okhttp3.CertificatePinner
+import okhttp3.ConnectionPool
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
@@ -47,10 +48,20 @@ object ApiClientFactory {
         return url
     }
 
-    /** Client without session handling, used for token refresh. */
+    /** Client without session handling, used for token refresh (see [refreshClient]). */
     fun refreshApi(config: ApiConfig, base: OkHttpClient = baseClient(config)): RefreshApi =
-        retrofit(config, base.newBuilder().withUserAgent(config).withTestInterceptor(config).build())
-            .create(RefreshApi::class.java)
+        retrofit(config, refreshClient(config, base)).create(RefreshApi::class.java)
+
+    /**
+     * [base] with its own connection pool that keeps nothing: every refresh opens a new connection.
+     * A refresh sent on a pooled connection that a network or VPN change has cut may reach the Core
+     * while its answer is lost, and the refresh token works only once.
+     */
+    internal fun refreshClient(config: ApiConfig, base: OkHttpClient): OkHttpClient = base.newBuilder()
+        .connectionPool(ConnectionPool(0, 1, TimeUnit.MILLISECONDS))
+        .withUserAgent(config)
+        .withTestInterceptor(config)
+        .build()
 
     /**
      * The API, with [session] adding the access token and refreshing it on 401. A `GET` that fails
@@ -68,8 +79,9 @@ object ApiClientFactory {
     }
 
     /**
-     * Timeouts and pinning shared by every client (one connection pool). OkHttp's own retry stays
-     * off so that no `POST` is ever sent twice; `GET`s get one retry from [GetRetryInterceptor].
+     * Timeouts and pinning shared by every client, and the connection pool of all but the token
+     * refresh ([refreshClient]). OkHttp's own retry stays off so that no `POST` is ever sent twice;
+     * `GET`s get one retry from [GetRetryInterceptor].
      */
     fun baseClient(config: ApiConfig): OkHttpClient {
         val builder = OkHttpClient.Builder()
@@ -103,20 +115,24 @@ object ApiClientFactory {
         apply { config.testInterceptor?.let { addInterceptor(it) } }
 }
 
-/** [TokenRefresher] backed by `POST /auth/refresh` (the Core answers 400 `invalid_token` for a dead token). */
-class ApiTokenRefresher(private val api: RefreshApi) : TokenRefresher {
+/**
+ * [TokenRefresher] backed by `POST /auth/refresh`. The Core answers a dead token in one way only,
+ * `400` with its error envelope and `invalid_token`; nothing else ends the session, because a proxy,
+ * a firewall or a hotspot's login page in between answers `4xx` too.
+ */
+class ApiTokenRefresher(private val api: RefreshApi, private val json: Json = ApiClientFactory.json) : TokenRefresher {
     override fun refresh(refreshToken: String): RefreshResult = try {
         val response = api.refresh(RefreshRequest(refreshToken)).execute()
         val body = response.body()?.data
         when {
             response.isSuccessful && body != null -> RefreshResult.Refreshed(body)
-            response.code() == 400 || response.code() == 401 || response.code() == 403 -> RefreshResult.Rejected
-            else -> RefreshResult.Failed
+            response.code() == 400 && errorCode(json, response) == ErrorCodes.INVALID_TOKEN -> RefreshResult.Rejected
+            else -> RefreshResult.Failed(status = response.code())
         }
     } catch (e: IOException) {
-        RefreshResult.Failed
+        RefreshResult.Failed(cause = e)
     } catch (e: RuntimeException) {
         // Malformed body (kotlinx.serialization exceptions are RuntimeExceptions).
-        RefreshResult.Failed
+        RefreshResult.Failed()
     }
 }

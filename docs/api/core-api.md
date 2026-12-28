@@ -28,9 +28,9 @@ the app never uses.
 - Unknown JSON fields are ignored (`ignoreUnknownKeys`): the Core adds fields within v1.
   The Core itself rejects unknown fields in requests, so the app sends only fields of the spec.
 - Retries: OkHttp's own retry is off (`retryOnConnectionFailure(false)`), so no `POST` is ever
-  sent twice. A `GET` that fails on the connection (reset, closed, timed out; not TLS) is sent
-  once more after the pooled connections are dropped (`GetRetryInterceptor`), within the same
-  40 s call timeout. The pool is also dropped when the network changes and when the RouteVPN
+  sent twice. A `GET` that fails on the connection (reset, closed, timed out; not TLS, not a
+  failed token refresh) is sent once more after the pooled connections are dropped
+  (`GetRetryInterceptor`), within the same 40 s call timeout. The pool is also dropped when the network changes and when the RouteVPN
   tunnel goes up or down (`AccountContainer.dropApiConnections`, from `Application`): a
   connection opened on the previous network would otherwise fail the next request, which the
   screens showed as "No internet connection" although the phone was online.
@@ -40,7 +40,7 @@ the app never uses.
 | Call | Answer | App |
 |---|---|---|
 | `POST auth/login {email, password}` | `200 {mfa_required, tokens?}` | `mfa_required: true` (staff accounts with two-factor authentication) is refused on the phone: `app_two_factor_account`. |
-| `POST auth/refresh {refresh_token}` | `200 {data: TokenPair}` | `SessionManager` refreshes once on a `401` and repeats the request; `400 invalid_token` ends the session. |
+| `POST auth/refresh {refresh_token}` | `200 {data: TokenPair}` | `SessionManager` refreshes once on a `401` and repeats the request. Only `400 invalid_token` in the Core's error envelope ends the session; see below. |
 | `POST auth/logout` (no body, access token) | `204` | Revokes this session only. |
 | `GET profile` | `{id, kind, email, email_verified, card_last4, display_name, …}` | `kind` is `email` or `card`; a card account's `email` is a placeholder and is not shown. |
 | `PATCH profile {display_name}` | `200` profile | Sets the name typed at registration once the account is confirmed. |
@@ -48,6 +48,31 @@ the app never uses.
 The access token lives in memory only; the refresh token is stored encrypted
 (`DataStoreTokenStore`, Android Keystore key). The `TokenPair` carries no user, so after every
 sign-in the app reads `GET profile` with the new access token before it saves the session.
+
+### When the refresh fails
+
+The user stays signed in unless the Core itself refuses the refresh token:
+
+| Answer to `POST auth/refresh` | App |
+|---|---|
+| `400` with the Core's error envelope and `invalid_token` | The session is over: tokens and stored session are removed, login opens, a running VPN is left alone. The Core answers every dead token this way (expired, revoked, reused, account suspended). |
+| Any other answer (other `4xx`, `429`, `5xx`, an HTML page of a proxy, firewall or hotspot, `200` without a usable body) | The session and the stored refresh token are kept. |
+| No answer (offline, timeout, connection lost) | The same. |
+
+- A request that has no access token yet (after an app restart) is not sent when the refresh fails:
+  it ends with `SessionRefreshException`, which `apiCall` turns into `NetworkError` (no answer) or
+  `UnexpectedResponse` without a status (any answer), both with "Retry". `GetRetryInterceptor` does
+  not repeat it. A request that was sent and got a `401` ends with that `401`; the screens show it
+  as a passing problem while the session exists (`ConnectErrorRouting.shown`).
+- A refresh that failed counts for every request sent before it failed: they do not refresh again
+  one after the other. The next new request tries the same refresh token again. This matters when
+  only the answer was lost: the Core has then used up the token and accepts it again only while the
+  token that replaced it was never used (an older Core refuses it, and the session ends).
+- The refresh uses the same client settings (pins, timeouts) but always a new connection
+  (`ApiClientFactory.refreshClient`): a network or VPN change leaves dead pooled connections, on
+  which the answer would be lost.
+- Every write of the stored session takes the state at that moment, one write at a time, so the disk
+  always ends with the current refresh token, and nothing brings back a session that has ended.
 
 ## Login (two steps)
 
@@ -150,8 +175,7 @@ the Core already handled would leave a device nobody knows, using up a slot. A c
 or prepare leaves at once, the registration finishes in the repository's own scope and the next
 caller finds the device. Its answer is dropped when the session it was made for is over
 (sign-out, another account), the next account does not wait for it, and a late `401` of an ended
-session is never sent again with the next account's token, also when the request had gone out
-without one (`SessionManager`).
+session is never sent again with the next account's token (`SessionManager`).
 
 Devices screen: `GET devices` (this phone is marked by the stored id), `DELETE devices/{id}` →
 `204`. Removing this phone clears the stored id. Sign-out starts no new registration, waits up to

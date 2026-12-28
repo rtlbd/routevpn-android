@@ -7,6 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.Interceptor
+import okhttp3.OkHttpClient
 import org.amnezia.awg.account.api.ApiClientFactory
 import org.amnezia.awg.account.api.ApiConfig
 import org.amnezia.awg.account.api.ApiTokenRefresher
@@ -129,7 +130,7 @@ class MemoryNetworkProfileCache(initial: CachedNetworkProfile? = null) : Network
 
 class TestAccount(
     baseUrl: String,
-    val store: MemoryTokenStore = MemoryTokenStore(),
+    val store: TokenStore = MemoryTokenStore(),
     testInterceptor: Interceptor? = null,
     device: DeviceIdentity = DeviceIdentity("Pixel 8", "1.0.0"),
     val keys: MemoryDeviceKeys = MemoryDeviceKeys(),
@@ -141,9 +142,10 @@ class TestAccount(
     registrationWaitMillis: Long = AccountRepository.REGISTRATION_WAIT_MILLIS,
     sleep: suspend (Long) -> Unit = { delay(it) },
     log: (String, Throwable?) -> Unit = { _, _ -> },
+    client: OkHttpClient.Builder.() -> Unit = {},
 ) {
     private val config = ApiConfig(baseUrl = baseUrl, userAgent = "RouteVPN/test", testInterceptor = testInterceptor)
-    private val base = ApiClientFactory.baseClient(config)
+    private val base = ApiClientFactory.baseClient(config).newBuilder().apply(client).build()
     val session = SessionManager(store, ApiTokenRefresher(ApiClientFactory.refreshApi(config, base)))
     val api = ApiClientFactory.routeApi(config, session, base)
     val repository = AccountRepository(
