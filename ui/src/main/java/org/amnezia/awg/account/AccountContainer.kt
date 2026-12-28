@@ -175,7 +175,7 @@ class AccountContainer private constructor(context: Context) {
         )
         val base = ApiClientFactory.baseClient(config)
         val store = DataStoreTokenStore(dataStore, box, ApiClientFactory.json, log = ::warn)
-        val session = SessionManager(store, ApiTokenRefresher(ApiClientFactory.refreshApi(config, base)), ::warn)
+        val session = SessionManager(store, ApiTokenRefresher(ApiClientFactory.refreshApi(config, base)), SystemClock::elapsedRealtime, ::warn)
         Client(ApiClientFactory.routeApi(config, session, base), session, base)
     }
 

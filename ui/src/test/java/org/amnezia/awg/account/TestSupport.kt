@@ -143,10 +143,11 @@ class TestAccount(
     sleep: suspend (Long) -> Unit = { delay(it) },
     log: (String, Throwable?) -> Unit = { _, _ -> },
     client: OkHttpClient.Builder.() -> Unit = {},
+    elapsedClock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val config = ApiConfig(baseUrl = baseUrl, userAgent = "RouteVPN/test", testInterceptor = testInterceptor)
     private val base = ApiClientFactory.baseClient(config).newBuilder().apply(client).build()
-    val session = SessionManager(store, ApiTokenRefresher(ApiClientFactory.refreshApi(config, base)))
+    val session = SessionManager(store, ApiTokenRefresher(ApiClientFactory.refreshApi(config, base)), elapsedClock)
     val api = ApiClientFactory.routeApi(config, session, base)
     val repository = AccountRepository(
         api,

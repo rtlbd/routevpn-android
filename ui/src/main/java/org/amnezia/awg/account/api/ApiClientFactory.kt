@@ -11,6 +11,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import org.amnezia.awg.account.network.NetworkProfileApi
 import org.amnezia.awg.account.session.RefreshResult
 import org.amnezia.awg.account.session.SessionManager
 import org.amnezia.awg.account.session.TokenRefresher
@@ -127,7 +128,10 @@ class ApiTokenRefresher(private val api: RefreshApi, private val json: Json = Ap
         when {
             response.isSuccessful && body != null -> RefreshResult.Refreshed(body)
             response.code() == 400 && errorCode(json, response) == ErrorCodes.INVALID_TOKEN -> RefreshResult.Rejected
-            else -> RefreshResult.Failed(status = response.code())
+            else -> RefreshResult.Failed(
+                status = response.code(),
+                retryAfterMillis = NetworkProfileApi.retryAfterMillis(response.headers()["Retry-After"]),
+            )
         }
     } catch (e: IOException) {
         RefreshResult.Failed(cause = e)

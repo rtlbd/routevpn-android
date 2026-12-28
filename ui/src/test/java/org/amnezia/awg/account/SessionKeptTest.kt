@@ -61,6 +61,10 @@ class SessionKeptTest {
     @Volatile
     private var goodToken = "a2"
 
+    /** The monotonic clock of the accounts. */
+    @Volatile
+    private var elapsed = 1_000_000L
+
     @Before
     fun start() {
         server.dispatcher = object : Dispatcher() {
@@ -70,6 +74,7 @@ class SessionKeptTest {
                     refreshBodies += request.body.readUtf8()
                     return refresh()
                 }
+                if (request.path == "/api/v1/auth/login") return json(200, loginJson("b1", "s1"))
                 sentSequence += request.sequenceNumber
                 val token = request.getHeader("Authorization").also { sentTokens += it }
                 return when {
@@ -98,7 +103,7 @@ class SessionKeptTest {
     private fun lost() = MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
 
     private fun account(store: TokenStore, client: OkHttpClient.Builder.() -> Unit = {}) =
-        TestAccount(server.url("/").newBuilder().host("127.0.0.1").build().toString(), store, client = client)
+        TestAccount(server.url("/").newBuilder().host("127.0.0.1").build().toString(), store, client = client, elapsedClock = { elapsed })
 
     /** After an app restart: a stored session, no access token. */
     private suspend fun restored(store: TokenStore, client: OkHttpClient.Builder.() -> Unit = {}) =
@@ -154,6 +159,7 @@ class SessionKeptTest {
             assertEquals("$what: a passing problem, not the network", null, (result as ApiResult.UnexpectedResponse).status)
             assertEquals(what, ConnectRoute.RETRY, ConnectErrorRouting.route(result, selectedIsAuto = true, signedOut = false))
 
+            if (what == "429") elapsed += 60_000 // see "Not before the server allows it"
             refresh = { json(200, tokenPairJson("a2", "r2")) }
             assertTrue(what, account.repository.subscription() is ApiResult.Success)
             assertEquals(what, """{"refresh_token":"r1"}""", refreshBodies.last())
@@ -292,6 +298,90 @@ class SessionKeptTest {
         assertKept("shared failure", account, store)
         account.repository.subscription()
         assertEquals(2, refreshBodies.size)
+    }
+
+    // Not before the server allows it
+
+    private fun busy(code: Int, retryAfter: String?) = MockResponse().setResponseCode(code)
+        .apply { if (retryAfter != null) setHeader("Retry-After", retryAfter) }
+
+    /** No refresh for [millis] after [answer], then one again. */
+    private suspend fun assertHeldBack(what: String, millis: Long, answer: () -> MockResponse) {
+        val store = MemoryTokenStore(StoredSession("r1", USER))
+        val account = restored(store)
+        refreshBodies.clear()
+        sentTokens.clear()
+        refresh = answer
+        account.repository.subscription()
+        assertEquals(what, 1, refreshBodies.size)
+        refresh = { json(200, tokenPairJson("a2", "r2")) }
+        if (millis > 0) {
+            for (wait in listOf(0L, millis - 1)) {
+                elapsed += wait
+                val result = account.repository.subscription()
+                assertTrue(what, result is ApiResult.UnexpectedResponse && result.status == null)
+            }
+            assertEquals("$what: no refresh yet", 1, refreshBodies.size)
+            assertEquals("$what: nothing sent without a token", emptyList<String?>(), sentTokens.toList())
+            assertKept(what, account, store)
+            elapsed += 1
+        }
+        assertTrue(what, account.repository.subscription() is ApiResult.Success)
+        assertEquals(what, List(2) { "{\"refresh_token\":\"r1\"}" }, refreshBodies.toList())
+    }
+
+    @Test
+    fun aRefreshWaitsAsLongAsTheServerAsks() = runBlocking {
+        assertHeldBack("429 with Retry-After", 7_000) { busy(429, "7") }
+        assertHeldBack("503 with Retry-After", 3_000) { busy(503, "3") }
+        assertHeldBack("at most a minute", 60_000) { busy(429, "3600") }
+        assertHeldBack("429 without Retry-After", 5_000) { busy(429, null) }
+        assertHeldBack("429 with a date", 5_000) { busy(429, "Wed, 21 Oct 2026 07:28:00 GMT") }
+    }
+
+    @Test
+    fun otherFailuresDoNotHoldBackTheNextTry() = runBlocking {
+        assertHeldBack("503 without Retry-After", 0) { busy(503, null) }
+        assertHeldBack("500", 0) { busy(500, "30") }
+        assertHeldBack("no answer", 0) { lost() }
+    }
+
+    @Test
+    fun a401WhileTheRefreshIsHeldBackStaysA401() = runBlocking {
+        val store = MemoryTokenStore()
+        val account = expired(store)
+        refresh = { busy(429, "10") }
+        repeat(3) { assertEquals(401, (account.repository.subscription() as ApiResult.Failure).status) }
+        assertEquals(1, refreshBodies.size)
+        assertKept("held back", account, store)
+    }
+
+    @Test
+    fun aNewSignInIsNotHeldBack() = runBlocking {
+        val account = expired(MemoryTokenStore())
+        refresh = { busy(429, "60") }
+        account.repository.subscription()
+        account.session.start(pair("b1", "s1"), USER)
+        refresh = { json(200, tokenPairJson("a2", "r2")) }
+        assertTrue(account.repository.subscription() is ApiResult.Success)
+        assertEquals("{\"refresh_token\":\"s1\"}", refreshBodies.last())
+    }
+
+    // Requests that bring their own token
+
+    @Test
+    fun theFirstCallOfASignInIsNeverRepeatedWithAnotherSessionsToken() = runBlocking {
+        for (what in listOf("access token", "after a restart")) {
+            val store = MemoryTokenStore(StoredSession("r1", USER))
+            val account = if (what == "access token") expired(store) else restored(store)
+            sentTokens.clear()
+            goodToken = "a1"
+            val result = account.repository.signIn("second@example.com", "password123")
+            assertEquals(what, 401, (result as ApiResult.Failure).status)
+            assertEquals(what, listOf<String?>("Bearer b1"), sentTokens.toList())
+            assertEquals("$what: no refresh", 0, refreshBodies.size)
+            assertKept(what, account, store)
+        }
     }
 
     // Connections
@@ -448,6 +538,77 @@ class SessionKeptTest {
         assertNull(store.stored)
         assertEquals(ErrorCodes.NOT_SIGNED_IN, (account.repository.subscription() as ApiResult.Failure).code)
         assertEquals("no request, no refresh", 0, server.requestCount)
+    }
+
+    /** Refuses to save while [full] (no space left, Keystore trouble). */
+    private class FullStore : TokenStore {
+        @Volatile
+        var full = false
+
+        @Volatile
+        var stored: StoredSession? = null
+        var saves = 0
+
+        override suspend fun load() = stored
+
+        override suspend fun save(session: StoredSession) {
+            if (full) throw java.io.IOException("no space left")
+            saves++
+            stored = session
+        }
+
+        override suspend fun clear() {
+            stored = null
+        }
+    }
+
+    /** The token r2 is in use, but the disk still has r1, which the Core has used up. */
+    private suspend fun withAnUnsavedToken(store: FullStore): TestAccount {
+        val account = expired(store)
+        store.full = true
+        assertTrue(account.repository.subscription() is ApiResult.Success)
+        assertEquals("r2", account.session.refreshToken())
+        assertEquals("r1", store.stored?.refreshToken)
+        return account
+    }
+
+    @Test
+    fun aTokenThatCouldNotBeSavedIsSavedBeforeTheNextRefresh() = runBlocking {
+        val store = FullStore()
+        val account = withAnUnsavedToken(store)
+        store.full = false
+        goodToken = "a3"
+        var onDisk: String? = null
+        refresh = {
+            onDisk = store.stored?.refreshToken
+            lost()
+        }
+        account.repository.subscription()
+        assertEquals("{\"refresh_token\":\"r2\"}", refreshBodies.last())
+        assertEquals("saved before the refresh", "r2", onDisk)
+        assertEquals(2, store.saves)
+        account.repository.subscription()
+        assertEquals("only once", 2, store.saves)
+    }
+
+    @Test
+    fun aTokenThatCouldNotBeSavedIsSavedWithTheNextChange() = runBlocking {
+        val store = FullStore()
+        val account = withAnUnsavedToken(store)
+        store.full = false
+        account.session.updateUser(RENAMED)
+        assertEquals(StoredSession("r2", RENAMED), store.stored)
+    }
+
+    @Test
+    fun aStoreThatStaysFullDoesNotStopTheRefresh() = runBlocking {
+        val store = FullStore()
+        val account = withAnUnsavedToken(store)
+        goodToken = "a3"
+        refresh = { json(200, tokenPairJson("a3", "r3")) }
+        assertTrue(account.repository.subscription() is ApiResult.Success)
+        assertEquals("r3", account.session.refreshToken())
+        assertTrue(account.session.state.value is SessionState.SignedIn)
     }
 
     private companion object {

@@ -68,11 +68,18 @@ The user stays signed in unless the Core itself refuses the refresh token:
   one after the other. The next new request tries the same refresh token again. This matters when
   only the answer was lost: the Core has then used up the token and accepts it again only while the
   token that replaced it was never used (an older Core refuses it, and the session ends).
+- After a `429`, or a `503` with `Retry-After`, there is no other refresh before that time (at most
+  60 s; 5 s after a `429` without it): requests in between fail at once in the same way. The Core
+  allows 60 refreshes a minute per address, and many phones share one behind a mobile network. A
+  new sign-in is not held back, and other failures hold back nothing.
+- A request with its own `Authorization` (`GET profile` right after a sign-in answer) is never
+  repeated with the token of a session that is still on the phone; its `401` fails the sign-in.
 - The refresh uses the same client settings (pins, timeouts) but always a new connection
   (`ApiClientFactory.refreshClient`): a network or VPN change leaves dead pooled connections, on
   which the answer would be lost.
 - Every write of the stored session takes the state at that moment, one write at a time, so the disk
-  always ends with the current refresh token, and nothing brings back a session that has ended.
+  always ends with the current refresh token, and nothing brings back a session that has ended. A
+  write that failed is made up for before the next refresh, or with the next change of the session.
 
 ## Login (two steps)
 

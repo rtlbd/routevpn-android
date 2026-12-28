@@ -30,9 +30,14 @@ sealed interface RefreshResult {
 
     /**
      * Anything else says nothing about the session: keep it and let the caller fail this request.
-     * Either no answer arrived ([cause]), or one that is not the Core's refusal ([status]).
+     * Either no answer arrived ([cause]), or one that is not the Core's refusal ([status], with its
+     * `Retry-After` in [retryAfterMillis]).
      */
-    data class Failed(val status: Int? = null, val cause: IOException? = null) : RefreshResult
+    data class Failed(
+        val status: Int? = null,
+        val cause: IOException? = null,
+        val retryAfterMillis: Long? = null,
+    ) : RefreshResult
 }
 
 /**
@@ -60,7 +65,8 @@ fun interface TokenRefresher {
  * Only [RefreshResult.Rejected] (the Core refused the refresh token) ends the session. After a
  * refresh that failed in any other way the user stays signed in and the next request tries the
  * same refresh token again; a request without an access token is then not sent at all
- * ([SessionRefreshException]).
+ * ([SessionRefreshException]). Only a server that asks for time (`429`, or `503` with `Retry-After`)
+ * holds back the next refresh, for at most [MAX_HOLD_MILLIS]; a new sign-in is not held back.
  *
  * Every write to [store] takes what the session is at that moment ([storeCurrent]), so a slow
  * write can never leave an older refresh token, or an ended session, on the disk.
@@ -69,10 +75,15 @@ fun interface TokenRefresher {
  * requests under `/auth/` (a 401 there means wrong credentials, not an expired token), except
  * `/auth/logout`, which revokes the session of the access token it carries; and `/app/config`
  * (version check, links) and `/app/pages/` (FAQ, privacy, terms), which must work the same signed in, signed out or with a dead session.
+ * A request that brings its own `Authorization` (the first call of a sign-in) is not this session's
+ * either: its 401 is the caller's answer.
+ *
+ * [elapsedClock] is monotonic, in milliseconds.
  */
 class SessionManager(
     private val store: TokenStore,
     private val refresher: TokenRefresher,
+    private val elapsedClock: () -> Long,
     private val log: (String, Throwable?) -> Unit = { _, _ -> },
 ) : Interceptor, Authenticator {
     /** Guards the session and [mutableState]. Held during a refresh: never wait for it on the main thread. */
@@ -83,6 +94,10 @@ class SessionManager(
 
     /** The stored session was read, or a session started or ended before that: too late for [restore]. */
     private var known = false
+
+    /** The last write failed: [store] may still have a refresh token that is used up. */
+    @Volatile
+    private var unsaved = false
 
     @Volatile
     private var accessToken: String? = null
@@ -99,8 +114,15 @@ class SessionManager(
     @Volatile
     private var owner = Owner()
 
-    /** A refresh for the session [owner] that ended with [result]; compared with `===`. */
-    private class FailedRefresh(val owner: Owner, val result: RefreshResult.Failed)
+    /** A refresh for the session [owner] that ended with [result] at [at] ([elapsedClock]); compared with `===`. */
+    private class FailedRefresh(val owner: Owner, val result: RefreshResult.Failed, val at: Long) {
+        /** How long the server wants no other refresh. The Core counts them per address, which many phones can share. */
+        val holdMillis: Long = when (result.status) {
+            429 -> result.retryAfterMillis ?: DEFAULT_HOLD_MILLIS
+            503 -> result.retryAfterMillis ?: 0
+            else -> 0
+        }.coerceAtMost(MAX_HOLD_MILLIS)
+    }
 
     @Volatile
     private var lastFailure: FailedRefresh? = null
@@ -192,9 +214,11 @@ class SessionManager(
         // A 401 that refuses a confirmation (wrong password on POST /profile/delete) is not
         // about the token: refreshing would not help.
         if (isConfirmationError(response)) return null
+        // Not sent by [intercept]: it brought its own token, and must not go out again as this session's.
+        val sender = request.tag(Sender::class.java) ?: return null
         val sent = request.header(AUTHORIZATION)?.removePrefix(BEARER)
         val token = try {
-            refreshIfStill(sent, request.tag(Sender::class.java))
+            refreshIfStill(sent, sender)
         } catch (e: SessionRefreshException) {
             null // The caller gets this 401; the session goes on.
         }
@@ -207,19 +231,24 @@ class SessionManager(
      * request belongs to an earlier one ([sender]).
      *
      * A refresh that failed since the request was sent counts for it too: many requests at once
-     * must not each wait for their own, or repeat a refresh whose answer was lost right away.
+     * must not each wait for their own, or repeat a refresh whose answer was lost right away. It
+     * counts for later requests too while the server wants no other refresh ([FailedRefresh.holdMillis]).
      *
      * @throws SessionRefreshException when the refresh failed but the session goes on.
      */
-    private fun refreshIfStill(stale: String?, sender: Sender?): String? = synchronized(lock) {
-        if (sender != null && sender.owner !== owner) return@synchronized null
+    private fun refreshIfStill(stale: String?, sender: Sender): String? = synchronized(lock) {
+        if (sender.owner !== owner) return@synchronized null
         val current = accessToken
         if (current != null && current != stale) return@synchronized current
         val active = session ?: return@synchronized null
         val failed = lastFailure
-        if (sender != null && failed != null && failed !== sender.lastFailure && failed.owner === owner) {
+        if (failed != null && failed.owner === owner &&
+            (failed !== sender.lastFailure || elapsedClock() - failed.at < failed.holdMillis)
+        ) {
             throw failed.result.toException()
         }
+        // This refresh may use up the only token that a later app start could still use.
+        if (unsaved) runBlocking { storeCurrent() }
         when (val result = refresher.refresh(active.refreshToken)) {
             is RefreshResult.Refreshed -> {
                 // The Core's token pair names no user: the account stays the one signed in.
@@ -237,7 +266,7 @@ class SessionManager(
                 null
             }
             is RefreshResult.Failed -> {
-                lastFailure = FailedRefresh(owner, result)
+                lastFailure = FailedRefresh(owner, result, elapsedClock())
                 val answer = if (result.cause != null) "no answer" else "unusable answer (${result.status ?: "no status"})"
                 log("Token refresh: $answer, still signed in", result.cause)
                 throw result.toException()
@@ -262,13 +291,16 @@ class SessionManager(
 
     /**
      * Writes what the session is now, not what the caller changed it to: after the last change, the
-     * last write always leaves the current refresh token (or nothing).
+     * last write always leaves the current refresh token (or nothing). A write that fails is made up
+     * for before the next refresh or with the next change ([unsaved]).
      */
     private suspend fun storeCurrent() = storeLock.withLock {
         val current = session
         try {
             if (current == null) store.clear() else store.save(current)
+            unsaved = false
         } catch (e: Exception) {
+            unsaved = true
             // A session still works until the app stops; the user may have to sign in again after that.
             log(if (current == null) "Could not clear the stored session" else "Could not store the session", e)
         }
@@ -306,6 +338,10 @@ class SessionManager(
         const val APP_PAGES_PATH = "/app/pages/"
         const val MAX_ATTEMPTS = 2
         const val ERROR_PEEK_BYTES = 4096L
+
+        /** After a `429` without a usable `Retry-After`. */
+        const val DEFAULT_HOLD_MILLIS = 5_000L
+        const val MAX_HOLD_MILLIS = 60_000L
         val CONFIRMATION_ERROR = Regex("\"code\"\\s*:\\s*\"(invalid_credentials|invalid_mfa_code)\"")
     }
 }
