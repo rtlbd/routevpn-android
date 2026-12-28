@@ -40,8 +40,11 @@ and to this codebase.
    shows and exports the app's `AmneziaWG/` tags as `RouteVPN/` (`util/LogTags`); that is
    presentation only and redacts nothing.
 3. **Backups stay off.** `android:allowBackup="false"` is set in `ui/src/main/AndroidManifest.xml`;
-   keep it. If you ever enable backup, add `dataExtractionRules`/`fullBackupContent` that exclude
-   `files/*.conf`, DataStore, and token storage.
+   keep it. Some manufacturers' phone-to-phone transfer ignores it on Android 12+, so
+   `res/xml/data_extraction_rules.xml` also excludes the DataStores `account`, `account_snapshot` and
+   `network_profile` and `RouteVPN.conf`. A new file with account data or sealed values goes in there
+   and in `DataExtractionRulesTest`. If you ever enable backup, replace `fullBackupContent="false"`
+   with rules too and exclude every `files/*.conf`.
 4. **Tokens:** store refresh tokens encrypted with a Keystore-backed AES-GCM key (see below); keep
    access tokens in memory only. Rotate refresh tokens on every use; on 401 refresh once.
    Force re-login only when the Core itself refuses the refresh token (`400` with its error envelope
@@ -109,7 +112,8 @@ KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").app
 - Handle `KeyPermanentlyInvalidatedException` / Keystore loss: wipe and re-fetch from the server,
   never crash in `Application.onCreate`. Any other Keystore error may pass: delete, replace and
   register nothing. `account/store/SealedValues` decides which it is; read sealed values through it,
-  and never create a Keystore key while opening.
+  and never create a Keystore key while opening. A new sealed value belongs in `SealedValues.KEYS`:
+  sign-out deletes the Keystore key when none of them is stored.
 - Prefer DataStore (already a dependency) holding encrypted blobs over new crypto libraries.
 
 ## API client (RouteVPN backend)

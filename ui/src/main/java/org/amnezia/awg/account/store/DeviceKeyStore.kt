@@ -6,7 +6,6 @@ package org.amnezia.awg.account.store
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -51,13 +50,16 @@ class DeviceKeyStore(
         withContext(crypto) { KeyPair() }.also { save(it) }
     }
 
-    /** Forgets the key pair (sign-out, account deletion). */
+    /**
+     * Forgets the key pair (sign-out, account deletion: after the session was cleared), then the
+     * Keystore key if nothing else is sealed with it ([SealedValues.forgetKeyIfUnused]).
+     */
     suspend fun clear() = mutex.withLock {
-        dataStore.edit { it.remove(KEY) }
-        Unit
+        dataStore.edit { it.remove(SealedValues.DEVICE_KEY) }
+        values.forgetKeyIfUnused(log)
     }
 
-    private suspend fun load(): KeyPair? = when (val stored = values.read(KEY) { KeyPair(Key.fromBytes(it)) }) {
+    private suspend fun load(): KeyPair? = when (val stored = values.read(SealedValues.DEVICE_KEY) { KeyPair(Key.fromBytes(it)) }) {
         SealedValues.Stored.None -> null
         is SealedValues.Stored.Value -> stored.value
         is SealedValues.Stored.Gone -> {
@@ -66,9 +68,5 @@ class DeviceKeyStore(
         }
     }
 
-    private suspend fun save(pair: KeyPair) = values.write(KEY, pair.privateKey.bytes)
-
-    private companion object {
-        val KEY = stringPreferencesKey("device_private_key")
-    }
+    private suspend fun save(pair: KeyPair) = values.write(SealedValues.DEVICE_KEY, pair.privateKey.bytes)
 }

@@ -6,7 +6,6 @@ package org.amnezia.awg.account.store
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -31,7 +30,7 @@ class DataStoreTokenStore(
     private val values = SealedValues(dataStore, box, crypto, sleep)
 
     override suspend fun load(): StoredSession? {
-        val stored = values.read(KEY) { json.decodeFromString(StoredSession.serializer(), it.decodeToString()) }
+        val stored = values.read(SealedValues.SESSION) { json.decodeFromString(StoredSession.serializer(), it.decodeToString()) }
         return when (stored) {
             SealedValues.Stored.None -> null
             is SealedValues.Stored.Value -> stored.value
@@ -44,13 +43,9 @@ class DataStoreTokenStore(
     }
 
     override suspend fun save(session: StoredSession) =
-        values.write(KEY, json.encodeToString(StoredSession.serializer(), session).encodeToByteArray())
+        values.write(SealedValues.SESSION, json.encodeToString(StoredSession.serializer(), session).encodeToByteArray())
 
     override suspend fun clear() {
-        dataStore.edit { it.remove(KEY) }
-    }
-
-    private companion object {
-        val KEY = stringPreferencesKey("session")
+        dataStore.edit { it.remove(SealedValues.SESSION) }
     }
 }

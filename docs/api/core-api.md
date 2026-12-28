@@ -95,6 +95,10 @@ the stored session and the device key, tells two cases apart:
 error in it, with the `KeyStoreException` as cause. "No such key" needs three tries because Android 6
 to 11 also say it while the Keystore service is not running. Only sealing makes a Keystore key.
 
+A key that is damaged for good can still be reported like a passing error. Log-out and account
+deletion therefore delete the Keystore key once nothing sealed with it is stored
+(`SealedValues.forgetKeyIfUnused`), and the next sign-in makes a new one.
+
 While the session cannot be read, the state stays `SessionState.Unknown`. The app opens the VPN
 screen, not the login, with the general error and Retry; Retry, coming back to the screen, Connect,
 the menu and Devices all read the session again before their request (`whenSignedIn`). If it never

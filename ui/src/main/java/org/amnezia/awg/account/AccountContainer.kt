@@ -284,7 +284,7 @@ class AccountContainer private constructor(context: Context) {
 
     companion object {
         private const val TAG = "AmneziaWG/Account"
-        private const val DATASTORE_NAME = "account"
+        internal const val DATASTORE_NAME = "account"
         private const val MOCK_BASE_URL = "https://mock.routevpn.invalid/"
 
         @Volatile

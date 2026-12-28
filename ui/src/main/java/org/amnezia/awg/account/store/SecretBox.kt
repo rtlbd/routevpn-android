@@ -18,6 +18,12 @@ interface SecretBox {
      * good; anything else says only that it did not work now ([SealedValues] tells them apart).
      */
     fun open(sealed: ByteArray): ByteArray
+
+    /**
+     * Deletes the key: everything this box has sealed is lost, and the next [seal] makes a new one.
+     * Only [SealedValues.forgetKeyIfUnused] calls it.
+     */
+    fun forgetKey() = Unit
 }
 
 /** The key that sealed a value is lost for good: the value can never be opened again. */

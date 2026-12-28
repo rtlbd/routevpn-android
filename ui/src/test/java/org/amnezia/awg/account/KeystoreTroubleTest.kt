@@ -8,12 +8,14 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -29,6 +31,7 @@ import org.amnezia.awg.account.store.DataStoreTokenStore
 import org.amnezia.awg.account.store.DeviceKeyStore
 import org.amnezia.awg.account.store.KeystoreSecretBox
 import org.amnezia.awg.account.store.SealingKeys
+import org.amnezia.awg.account.store.SecretBox
 import org.amnezia.awg.account.store.SecretGoneException
 import org.amnezia.awg.account.store.SecretKeyMissingException
 import org.amnezia.awg.account.store.SecretUnavailableException
@@ -318,6 +321,16 @@ class KeystoreTroubleTest {
             created++
             return SecretKeySpec(ByteArray(32) { (it + created).toByte() }, "AES").also { key = it }
         }
+
+        var deleted = 0
+        var deleteError: Exception? = null
+
+        override fun delete() {
+            deleteError?.let { throw it }
+            deleted++
+            key = null
+            findError = null // it belonged to that key
+        }
     }
 
     private val fakeKeys = FakeKeys()
@@ -378,5 +391,92 @@ class KeystoreTroubleTest {
         assertThrows(IllegalArgumentException::class.java) { keystoreBox.open(byteArrayOf(1, 2)) }
         assertThrows(IllegalArgumentException::class.java) { keystoreBox.open(ByteArray(40)) }
         assertEquals(0, fakeKeys.created)
+    }
+
+    // A key that is damaged for good, although the Keystore reports it like a passing error
+
+    private fun realTokens(store: DataStore<Preferences> = dataStore) =
+        DataStoreTokenStore(store, keystoreBox, ApiClientFactory.json, sleep = { })
+
+    private fun realKeys(store: DataStore<Preferences> = dataStore) = DeviceKeyStore(store, keystoreBox, sleep = { })
+
+    @Test
+    fun loggingOutRepairsADamagedKey() = runBlocking {
+        realTokens().save(session)
+        realKeys().getOrCreate()
+        fakeKeys.findError = notNow[4]
+        // A sign-in alone cannot help: nothing can be sealed, and the key is not touched.
+        assertUnavailable { realTokens().save(session) }
+        assertUnavailable { realKeys().replace() }
+        assertEquals(0, fakeKeys.deleted)
+
+        // Log out, in the menu's order.
+        realTokens().clear()
+        assertEquals("the device key is still there", 0, fakeKeys.deleted)
+        realKeys().clear()
+        assertEquals(1, fakeKeys.deleted)
+
+        realTokens().save(session)
+        val pair = realKeys().getOrCreate()
+        assertEquals("kept across an app start", session, realTokens().load())
+        assertEquals(pair.privateKey, realKeys().current()?.privateKey)
+    }
+
+    @Test
+    fun theKeyStaysWhileAnotherValueIsSealedWithIt() = runBlocking {
+        realTokens().save(session)
+        realKeys().getOrCreate()
+        realKeys().clear()
+        assertEquals("a session that could not be cleared, or a new one", 0, fakeKeys.deleted)
+        assertEquals(session, realTokens().load())
+    }
+
+    @Test
+    fun aKeyThatCannotBeDeletedDoesNotStopTheLogOut() = runBlocking {
+        realKeys().getOrCreate()
+        fakeKeys.deleteError = KeyStoreException("Failed to delete entry")
+        realKeys().clear()
+        assertNull(raw("device_private_key"))
+        assertNull(realKeys().current())
+    }
+
+    @Test
+    fun aSignInDuringTheLogOutKeepsItsSession() = runBlocking {
+        repeat(30) { round ->
+            realTokens().clear()
+            realKeys().getOrCreate()
+            val start = CompletableDeferred<Unit>()
+            val signIn = launch(Dispatchers.IO) {
+                start.await()
+                realTokens().save(session)
+            }
+            val logOut = launch(Dispatchers.IO) {
+                start.await()
+                realKeys().clear()
+            }
+            start.complete(Unit)
+            signIn.join()
+            logOut.join()
+            assertEquals("round $round", session, realTokens().load())
+        }
+    }
+
+    @Test
+    fun aKeyIsNeverDeletedBetweenSealingAndStoring() = runBlocking {
+        realKeys().getOrCreate()
+        // The log-out arrives when the session is sealed, but not stored yet.
+        val sealing = CompletableDeferred<Unit>()
+        val box = object : SecretBox by keystoreBox {
+            override fun seal(plain: ByteArray): ByteArray = keystoreBox.seal(plain).also {
+                sealing.complete(Unit)
+                Thread.sleep(200)
+            }
+        }
+        val signIn = launch(Dispatchers.IO) { DataStoreTokenStore(dataStore, box, ApiClientFactory.json).save(session) }
+        sealing.await()
+        realKeys().clear()
+        signIn.join()
+        assertEquals(session, realTokens().load())
+        assertEquals(0, fakeKeys.deleted)
     }
 }

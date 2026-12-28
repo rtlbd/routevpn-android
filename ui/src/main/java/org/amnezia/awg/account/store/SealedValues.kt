@@ -6,6 +6,7 @@ package org.amnezia.awg.account.store
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
@@ -79,27 +80,54 @@ internal class SealedValues(
         )
     }
 
-    /** Stores [plain] under [key]. If it cannot be sealed, the old value stays. */
+    /**
+     * Stores [plain] under [key]. If it cannot be sealed, the old value stays. Sealed inside the
+     * DataStore's own transaction, so [forgetKeyIfUnused] never deletes the key in between.
+     */
     suspend fun write(key: Preferences.Key<String>, plain: ByteArray) {
-        val encoded = seal(plain)
-        dataStore.edit { it[key] = encoded }
-    }
-
-    private suspend fun seal(plain: ByteArray): String {
+        check(key in KEYS) { "not one of the sealed values" }
         var tries = 0
         while (true) {
-            try {
-                return withContext(crypto) { box.seal(plain).toByteString().base64() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (++tries == TRIES) throw SecretUnavailableException(e)
+            var failure: Exception? = null
+            dataStore.edit { prefs ->
+                try {
+                    prefs[key] = withContext(crypto) { box.seal(plain).toByteString().base64() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failure = e
+                }
             }
+            val cause = failure ?: return
+            if (++tries == TRIES) throw SecretUnavailableException(cause)
             sleep(WAITS_MILLIS[tries - 1])
         }
     }
 
+    /**
+     * After sign-out or account deletion: deletes the box's key if nothing sealed with it is stored
+     * any more. A key that is damaged for good can look like a passing error ([isGoneForGood]) and
+     * would otherwise fail every later sign-in too; the next one gets a new key. A sign-in at the same
+     * time either has stored its value before this (the key stays) or seals with the new key. Best
+     * effort: a failure is only logged.
+     */
+    suspend fun forgetKeyIfUnused(log: (String, Throwable?) -> Unit) {
+        try {
+            dataStore.edit { prefs -> if (KEYS.none { it in prefs }) withContext(crypto) { box.forgetKey() } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Could not delete the Keystore key", e)
+        }
+    }
+
     companion object {
+        val SESSION = stringPreferencesKey("session")
+        val DEVICE_KEY = stringPreferencesKey("device_private_key")
+
+        /** Every value sealed with the box's key. A new one belongs here ([forgetKeyIfUnused]). */
+        private val KEYS = setOf(SESSION, DEVICE_KEY)
+
         private const val TRIES = 3
         private val WAITS_MILLIS = longArrayOf(200, 600)
 

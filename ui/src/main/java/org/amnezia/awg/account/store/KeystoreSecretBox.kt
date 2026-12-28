@@ -23,7 +23,7 @@ import javax.crypto.spec.GCMParameterSpec
  * Sealed layout: scheme byte (1), 12-byte IV, ciphertext with the 16-byte GCM tag.
  *
  * Only [seal] makes a key, and only when there is none or the old one is lost for good: a new key
- * makes everything sealed before unreadable for ever. A Keystore that does not answer now fails the
+ * makes everything sealed before unreadable for ever. [forgetKey] is for after sign-out. A Keystore that does not answer now fails the
  * call and changes nothing.
  */
 @RequiresApi(Build.VERSION_CODES.M)
@@ -54,6 +54,9 @@ class KeystoreSecretBox internal constructor(
             throw ProviderException(e)
         }
     }
+
+    @Synchronized
+    override fun forgetKey() = keys.delete()
 
     /** One at a time: two callers must not make two keys. */
     @Synchronized
@@ -99,6 +102,9 @@ internal interface SealingKeys {
 
     /** Makes a new key in place of the old one, if any. */
     fun create(): SecretKey
+
+    /** Deletes the key, also one that [find] cannot read; nothing if there is none. */
+    fun delete()
 }
 
 /** [SealingKeys] in the Android Keystore under [alias]. */
@@ -118,6 +124,8 @@ private class KeystoreSealingKeys(private val alias: String) : SealingKeys {
             generateKey()
         }
     }
+
+    override fun delete() = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }.deleteEntry(alias)
 
     private companion object {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
