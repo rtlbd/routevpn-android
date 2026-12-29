@@ -51,8 +51,8 @@ enum class TunnelLink {
  * - **Auto order:** a request through the VPN does not show the Core where the phone is, so the
  *   order of the servers is asked for while the tunnel is down, when there is none or it is older
  *   than 15 minutes ([NetworkProfileRepository.refreshAutoOrder]): on [onVisible] (the VPN screen),
- *   and [downSettleMillis] after the tunnel went down, once more [downFollowUpMillis] later when the
- *   interval did not allow the call. The latter is cancelled when the tunnel comes up again. Neither
+ *   and [downSettleMillis] after the tunnel went down, once more [downFollowUpMillis] later when that
+ *   brought nothing (the interval did not allow the call, it failed, or it went through the VPN). The latter is cancelled when the tunnel comes up again. Neither
  *   holds up a connect, which reads the stored profile.
  * - **Feature turned off:** [localSwitching] (`features.local_switching`) going from true to false,
  *   also from the value stored by an earlier process to this one's first live answer, refreshes
@@ -128,7 +128,7 @@ class NetworkProfileRefresher(
         if (visibleJob?.isActive == true) return
         visibleJob = own.launch {
             guarded("visible trigger") {
-                if (tunnel.first() == TunnelLink.DOWN) repository.refreshAutoOrder(RefreshReason.VISIBLE)
+                if (isDown()) repository.refreshAutoOrder(RefreshReason.VISIBLE, ::isDown)
             }
         }
     }
@@ -186,10 +186,14 @@ class NetworkProfileRefresher(
     /** Cancelled when the tunnel comes up again (also by its short stop while a config is replaced). */
     private suspend fun afterTunnelDown() {
         delay(downSettleMillis)
-        if (repository.refreshAutoOrder(RefreshReason.TUNNEL_DOWN) != ProfileRefreshResult.THROTTLED) return
+        repository.refreshAutoOrder(RefreshReason.TUNNEL_DOWN, ::isDown)
+        // Not allowed yet, failed, or shared with a call that went through the VPN.
+        if (!repository.needsAutoOrder()) return
         delay(downFollowUpMillis)
-        repository.refreshAutoOrder(RefreshReason.TUNNEL_DOWN)
+        repository.refreshAutoOrder(RefreshReason.TUNNEL_DOWN, ::isDown)
     }
+
+    private suspend fun isDown(): Boolean = tunnel.first() == TunnelLink.DOWN
 
     private suspend fun guarded(name: String, block: suspend () -> Unit) {
         try {

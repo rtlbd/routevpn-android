@@ -213,6 +213,13 @@ class NetworkProfileParserTest {
     }
 
     @Test
+    fun aRankOfTheWrongTypeMeansNoOrderNotAFailedAnswer() {
+        for (rank in listOf("\"1\"", "1.5", "true", "{}", "[1]", "99999999999")) {
+            assertEquals(rank, listOf(null, null), ranksOf(ranked(rank, "2")))
+        }
+    }
+
+    @Test
     fun ranksOfAnEarlierProfileAreMatchedByKey() {
         val servers = ranked("3", "1", "2")
         val earlier = requireNotNull(parse(profileJson(servers = servers)))

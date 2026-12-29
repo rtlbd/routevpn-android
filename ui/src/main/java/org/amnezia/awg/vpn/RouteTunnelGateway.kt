@@ -71,14 +71,17 @@ class RouteTunnelGateway(private val manager: TunnelManager) : TunnelGateway, Ha
 
     override suspend fun savedConfig(): Config? {
         val tunnel = RouteTunnel.find(manager) ?: return null
-        return try {
-            tunnel.getConfigAsync()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "No usable saved config: ${e.javaClass.simpleName}")
-            null
-        }
+        return tunnel.getConfigAsync()
+    }
+
+    override val switchedOff: StateFlow<Int>
+        get() = RouteTunnel.switchedOff
+
+    override suspend fun putBack(config: Config?): Boolean = try {
+        RouteTunnel.putBack(config, manager)
+    } finally {
+        attach(RouteTunnel.find(manager))
+        publish()
     }
 
     override suspend fun latestHandshakeMillis(peer: Key): Long = try {

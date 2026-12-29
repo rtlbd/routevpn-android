@@ -54,6 +54,9 @@ enum class RefreshReason(val force: Boolean = false) {
     /** A live `/app/config` answer turned `features.local_switching` from true to false. Not forced. */
     FEATURE_OFF,
 
+    /** The fleet's servers stayed silent and the Core refused the connect after them. Not forced. */
+    CONNECT_REFUSED,
+
     /**
      * The VPN screen became visible with the tunnel down and an old Auto order or none
      * ([NetworkProfileRepository.refreshAutoOrder]). Not forced.
@@ -277,18 +280,33 @@ class NetworkProfileRepository(
      * leaves the order out, so how old the profile is does not tell how old its order is.
      *
      * An answer without an order (an older Core, an unknown place) counts as checked for the same
-     * time, so that it is not asked for on every occasion.
+     * time, so that it is not asked for on every occasion, but only if [tunnelDown] was true before
+     * and after the call: otherwise it may have gone through the VPN.
      */
-    suspend fun refreshAutoOrder(reason: RefreshReason): ProfileRefreshResult? {
-        val entry = readOwnEntry() ?: return null
-        if (isRecent(entry.ranksAtElapsedMillis, policy.autoOrderMaxAgeMillis)) return null
-        if (isRecent(orderCheckedAt, policy.autoOrderMaxAgeMillis)) return null
-        return refresh(reason, checksOrder = true)
+    suspend fun refreshAutoOrder(reason: RefreshReason, tunnelDown: suspend () -> Boolean): ProfileRefreshResult? =
+        if (needsAutoOrder()) refresh(reason, tunnelDown) else null
+
+    /** Whether [refreshAutoOrder] would ask now. */
+    suspend fun needsAutoOrder(): Boolean {
+        val entry = readOwnEntry() ?: return false
+        return !(isSameBoot(entry) && isRecent(entry.ranksAtElapsedMillis, policy.autoOrderMaxAgeMillis)) &&
+            !isRecent(orderCheckedAt, policy.autoOrderMaxAgeMillis)
     }
 
     /** A `200`/`304` confirmed [entry] within [RefreshPolicy.confirmMaxAgeMillis], in this boot. */
     private fun confirmedRecently(entry: CachedNetworkProfile): Boolean =
-        isRecent(entry.fetchedAtElapsedMillis, policy.confirmMaxAgeMillis)
+        isSameBoot(entry) && isRecent(entry.fetchedAtElapsedMillis, policy.confirmMaxAgeMillis)
+
+    /** Whether [entry]'s monotonic times count now: they start again at every boot. */
+    private fun isSameBoot(entry: CachedNetworkProfile): Boolean =
+        isSameBoot(entry.fetchedAtMillis, entry.fetchedAtElapsedMillis)
+
+    /** Both clocks read at one moment ([wall], [elapsed]) give the boot time they give now. */
+    private fun isSameBoot(wall: Long, elapsed: Long?): Boolean {
+        val now = elapsedClock()
+        return elapsed != null && elapsed in 1..now &&
+            kotlin.math.abs((wallClock() - now) - (wall - elapsed)) < policy.sameBootToleranceMillis
+    }
 
     private fun isRecent(at: Long?, maxAgeMillis: Long): Boolean {
         val now = elapsedClock()
@@ -302,10 +320,10 @@ class NetworkProfileRepository(
      * Asks the Core for the profile if the policy allows a call now (see the class comment) and
      * stores the outcome. Never throws (except cancellation); every trigger goes through here.
      */
-    suspend fun refresh(reason: RefreshReason): ProfileRefreshResult = refresh(reason, checksOrder = false)
+    suspend fun refresh(reason: RefreshReason): ProfileRefreshResult = refresh(reason, null)
 
-    /** @param checksOrder the call goes over the phone's own network, for [refreshAutoOrder]. */
-    private suspend fun refresh(reason: RefreshReason, checksOrder: Boolean): ProfileRefreshResult {
+    /** @param tunnelDown for [refreshAutoOrder]: whether the call goes over the phone's own network. */
+    private suspend fun refresh(reason: RefreshReason, tunnelDown: (suspend () -> Boolean)?): ProfileRefreshResult {
         val seen = sequence
         return lock.withLock {
             // A call finished while this caller waited: its answer is as fresh as a new one.
@@ -326,6 +344,7 @@ class NetworkProfileRepository(
             // Stored before the call: a crash or kill during it still counts.
             persistLimits()
             val writes = generation
+            val downBefore = tunnelDown?.invoke() ?: false
             val answer = try {
                 fetch(id, entry?.etag)
             } catch (e: CancellationException) {
@@ -335,9 +354,8 @@ class NetworkProfileRepository(
                 NetworkProfileAnswer.Failed(null)
             }
             val result = apply(answer, id, entry, writes)
-            if (checksOrder && (result == ProfileRefreshResult.UPDATED || result == ProfileRefreshResult.UNCHANGED)) {
-                orderCheckedAt = elapsedClock()
-            }
+            val answered = result == ProfileRefreshResult.UPDATED || result == ProfileRefreshResult.UNCHANGED
+            if (answered && downBefore && tunnelDown?.invoke() == true) orderCheckedAt = elapsedClock()
             persistLimits()
             sequence += 1
             lastCompleted = Completed(sequence, result)
@@ -369,7 +387,7 @@ class NetworkProfileRepository(
                 val own = answer.profile.hasAutoRanks
                 val stored = store(writes, id) {
                     val now = elapsedClock()
-                    val ranksAt = if (own) now else entry?.ranksAtElapsedMillis?.takeIf { profile.hasAutoRanks }
+                    val ranksAt = if (own) now else entry?.takeIf { profile.hasAutoRanks && isSameBoot(it) }?.ranksAtElapsedMillis
                     CachedNetworkProfile(profile, answer.etag, wallClock(), now, own, ranksAt)
                 }
                 if (stored) ProfileRefreshResult.UPDATED else ProfileRefreshResult.FAILED
@@ -385,7 +403,7 @@ class NetworkProfileRepository(
                             fetchedAtMillis = wallClock(),
                             fetchedAtElapsedMillis = now,
                             // Only the answer the ETag belongs to is confirmed, not a carried-over order.
-                            ranksAtElapsedMillis = if (entry.ownRanks) now else entry.ranksAtElapsedMillis,
+                            ranksAtElapsedMillis = if (entry.ownRanks) now else entry.ranksAtElapsedMillis.takeIf { isSameBoot(entry) },
                         )
                     }
                     if (stored) ProfileRefreshResult.UNCHANGED else ProfileRefreshResult.FAILED
@@ -449,7 +467,7 @@ class NetworkProfileRepository(
     private suspend fun restoreLimits(entry: CachedNetworkProfile?, now: Long) {
         if (restoredLimits) return
         restoredLimits = true
-        entry?.fetchedAtElapsedMillis?.let { at -> if (lastCallAt == null && at in 1..now) lastCallAt = at }
+        if (entry != null && lastCallAt == null && isSameBoot(entry)) lastCallAt = entry.fetchedAtElapsedMillis
         val limits = try {
             cache.limits()
         } catch (e: CancellationException) {
@@ -464,9 +482,7 @@ class NetworkProfileRepository(
         val lastWall = limits.lastCallWallMillis
         if (lastWall != null) {
             val lastElapsed = limits.lastCallElapsedMillis
-            val sameBoot = lastElapsed != null && lastElapsed in 1..now &&
-                kotlin.math.abs((wallNow - now) - (lastWall - lastElapsed)) < policy.sameBootToleranceMillis
-            val restored = if (sameBoot) lastElapsed!! else fromWall(lastWall)
+            val restored = if (lastElapsed != null && isSameBoot(lastWall, lastElapsed)) lastElapsed else fromWall(lastWall)
             lastCallAt = maxOf(lastCallAt ?: Long.MIN_VALUE, restored)
         }
         limits.retryNotBeforeWallMillis?.let { wall ->

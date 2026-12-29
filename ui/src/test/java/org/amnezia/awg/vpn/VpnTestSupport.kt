@@ -73,8 +73,12 @@ class FakeAccount : VpnAccountSource {
     /** Runs before [subscription] answers (e.g. the session manager signing out on a rejected refresh). */
     var onSubscription: () -> Unit = {}
 
+    /** While set, [restoreSession] waits for it. */
+    var restoreGate: CompletableDeferred<Unit>? = null
+
     override suspend fun restoreSession() {
         restores++
+        restoreGate?.await()
     }
 
     /** While set, [subscription] waits for it (the Core has not answered yet). */
@@ -143,9 +147,31 @@ class FakeTunnel(initial: TunnelStatus = TunnelStatus.DOWN) : TunnelGateway {
         status.value = real
     }
 
-    override suspend fun hasSavedConfig() = saved != null
+    override suspend fun hasSavedConfig() = saved != null && savedError == null
 
-    override suspend fun savedConfig() = saved
+    /** The stored config exists but cannot be read. */
+    var savedError: Exception? = null
+
+    override suspend fun savedConfig(): Config? {
+        savedError?.let { throw it }
+        return saved
+    }
+
+    override val switchedOff = MutableStateFlow(0)
+
+    /** The Quick Settings tile ([RouteTunnel.toggle]). */
+    fun tileOff() {
+        switchedOff.value++
+        set(TunnelStatus.DOWN)
+    }
+
+    override suspend fun putBack(config: Config?): Boolean {
+        if (!down()) return false
+        storeGate?.await()
+        if (saved == null) return true
+        if (config != null) save(config) else saved = null
+        return true
+    }
 
     override suspend fun save(config: Config) {
         saves++
@@ -153,17 +179,28 @@ class FakeTunnel(initial: TunnelStatus = TunnelStatus.DOWN) : TunnelGateway {
         savedConfigs += config
     }
 
+    /** Runs before [up] starts the saved config; may throw. */
+    var beforeUp: () -> Unit = {}
+
     override suspend fun up() {
+        beforeUp()
         upError?.let { throw it }
         ups++
         set(afterUp)
     }
+
+    /** While set, [down] waits for it. */
+    var downGate: CompletableDeferred<Unit>? = null
+
+    /** While set, [putBack] waits for it with the tunnel down and nothing stored yet. */
+    var storeGate: CompletableDeferred<Unit>? = null
 
     /** [down] fails (returns false, the tunnel stays as it is). */
     var downFails = false
 
     override suspend fun down(): Boolean {
         downs++
+        downGate?.await()
         if (downFails) return false
         set(TunnelStatus.DOWN)
         return true
@@ -215,7 +252,7 @@ class FakeLocationPreference(var value: String = LocationOption.AUTO_CODE) : Loc
     override suspend fun recent() = recentValue
 }
 
-class Harness(scope: CoroutineScope) {
+class Harness(val scope: CoroutineScope) {
     val account = FakeAccount()
     val tunnel = FakeTunnel()
     val keyPair = KeyPair()
@@ -247,6 +284,10 @@ class Harness(scope: CoroutineScope) {
     var dns: DnsSource = DnsSource.DEFAULT
 
     val controller by lazy {
+        newController(scope).also { controller -> scope.launch { controller.effects.collect { effects += it } } }
+    }
+
+    fun newController(scope: CoroutineScope) =
         VpnController(
             account = account,
             keys = keys,
@@ -280,8 +321,7 @@ class Harness(scope: CoroutineScope) {
                 yield()
             },
             log = { logs += it },
-        ).also { controller -> scope.launch { controller.effects.collect { effects += it } } }
-    }
+        )
 
     val state: VpnUiState
         get() = controller.state.value

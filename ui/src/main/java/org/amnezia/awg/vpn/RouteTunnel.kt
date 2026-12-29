@@ -7,6 +7,10 @@ import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -33,7 +37,7 @@ import org.amnezia.awg.splittunnel.TunnelAppsUpdate
  * ([TunnelOwnershipStore]). A tunnel the user imported under that name is never adopted: like every
  * other old tunnel it is deleted ([LegacyTunnelCleanup] at start, or [save] if it is still there).
  *
- * [save], [setApps], [setDns], [dropMissingApps], [up], [down], [toggle], [reconnect] and [delete] hold
+ * [save], [putBack], [setApps], [setDns], [dropMissingApps], [up], [down], [toggle], [reconnect] and [delete] hold
  * [lock], which [LegacyTunnelCleanup] also holds while it deletes, so none of them runs the engine
  * while another one is halfway (`GoBackend.setState` is not synchronised: two transitions at once
  * could leave the tunnel in the wrong state or leak an engine handle). The VPN screen, the Quick
@@ -55,6 +59,14 @@ object RouteTunnel {
 
     /** Serialises every engine call of the RouteVPN screens, tile and network reconnect (see above). Not reentrant. */
     internal val lock = Mutex()
+
+    private val _switchedOff = MutableStateFlow(0)
+
+    /**
+     * How often [toggle] switched the tunnel off in this process: the user's own "off" outside the
+     * VPN screen. [down], the rebuilds of [save] and the gap of [reconnect] do not count.
+     */
+    val switchedOff: StateFlow<Int> = _switchedOff.asStateFlow()
 
     private val defaultManager: TunnelManager
         get() = Application.getTunnelManager()
@@ -195,7 +207,11 @@ object RouteTunnel {
      */
     suspend fun toggle(tunnel: ObservableTunnel): Tunnel.State {
         val target = if (tunnel.state == Tunnel.State.UP) Tunnel.State.DOWN else Tunnel.State.UP
-        return lock.withLock { tunnel.setStateAsync(target) }
+        return lock.withLock {
+            // Before the engine call: a connect in progress must not start the tunnel again.
+            if (target == Tunnel.State.DOWN) _switchedOff.update { it + 1 }
+            tunnel.setStateAsync(target)
+        }
     }
 
     /**
@@ -215,6 +231,24 @@ object RouteTunnel {
         manager: TunnelManager = defaultManager,
         ownership: TunnelOwnershipStore = defaultOwnership,
     ): Boolean = lock.withLock { downLocked(manager, ownership) }
+
+    /**
+     * Ends a connect whose server never answered: brings the tunnel down, then puts [config] (what
+     * was saved before) in place of that server's config, or deletes the tunnel when there was none
+     * (null), so that the tile, Always-on and the offline fallback cannot start it. In one step under
+     * [lock], and never creates a tunnel: sign-out may have deleted it meanwhile. Returns false,
+     * with nothing changed, if it could not be brought down; throws if the config cannot be stored.
+     */
+    suspend fun putBack(
+        config: Config?,
+        manager: TunnelManager = defaultManager,
+        ownership: TunnelOwnershipStore = defaultOwnership,
+    ): Boolean = lock.withLock {
+        if (!downLocked(manager, ownership)) return@withLock false
+        val tunnel = find(manager, ownership) ?: return@withLock true
+        if (config != null) manager.setTunnelConfig(tunnel, finish(config)) else manager.delete(tunnel)
+        true
+    }
 
     /** [down] for callers that already hold [lock]. */
     private suspend fun downLocked(manager: TunnelManager, ownership: TunnelOwnershipStore): Boolean {

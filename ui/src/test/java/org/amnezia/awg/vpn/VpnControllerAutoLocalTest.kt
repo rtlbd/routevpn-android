@@ -301,6 +301,9 @@ class VpnControllerAutoLocalTest {
         start()
         tapConnect()
         assertEquals(1, account.configCalls.size)
+        assertEquals("no server that never answered is running", TunnelStatus.DOWN, tunnel.status.value)
+        assertNull("nor saved", tunnel.saved)
+        assertFalse(notices.contains(VpnNotice.UsedSavedConfig))
         val from = tunnel.saves
         answers(*ranked.toTypedArray())
         tapDisconnect()
@@ -584,6 +587,9 @@ class VpnControllerAutoLocalTest {
         account.session.value = SessionState.SignedOut
         settle()
         assertFalse(memory.silentServers.isSilent(first.serverPublicKey, clock))
+        assertEquals("a VPN that works is left alone", TunnelStatus.CONNECTING, tunnel.status.value)
+        assertEquals(keys(second).single(), tunnel.saved!!.peers.single().publicKey.toBase64())
+        assertEquals(0, tunnel.downs)
     }
 
     @Test

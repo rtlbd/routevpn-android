@@ -372,13 +372,49 @@ or connecting):
    `config.text` is used as it is, also for a session connection: never mixed with the fleet
    address. No network → the saved config (`useSavedConfig`), as before.
 
-Nothing about the choice is sent to the Core. Cancel, or another location, cancels a switch
-while it waits for a handshake or the refresh. Another location keeps the config applied last
-until it applies its own; a later failure or Core connect first puts back the config from before
-the first tap. Cancel/Disconnect brings the tunnel down and then saves the config from before the
-first tap again, so an unverified server never stays the saved config (tile, Always-on, offline
-fallback). From the moment sign-out starts (`SignOutSteps.beginSignOut`, before the tunnel is
-stopped) until it ends, no connect or switch applies a config (`VpnSessionMemory.signingOut`).
+Nothing about the choice is sent to the Core. Another location picked during a switch cancels it and
+keeps the config applied last until it applies its own; a later failure or Core connect first puts
+back the config from before the first tap. A location picked while a disconnect runs is only
+remembered.
+
+**An attempt that is stopped** (a server is applied and has not answered yet). An unverified server
+never stays: `VpnController.stopTunnel` → `RouteTunnel.putBack` brings the tunnel down and, in the
+same step, saves the config from before the first tap again, with the DNS servers and split-tunnelling
+apps chosen now, or deletes the tunnel if there was none. The tile, Always-on and the offline fallback
+therefore never start a server that did not answer. A saved config that cannot be read is not "none":
+then no server is tried and the Core is asked (`reason=saved_config_unreadable`).
+
+| During an attempt | Tunnel | Saved config |
+|---|---|---|
+| Cancel/Disconnect | down | the one from before |
+| Switched off with the Quick Settings tile (`RouteTunnel.switchedOff`) | down; no further server, no Core call | the one from before |
+| The plan ends | down | the one from before |
+| The session ends (login opens) | down, so that login does not go into it. A VPN whose server had answered keeps running | the one from before: what would be saved without the attempt. Nothing starts it by itself; log out deletes it |
+| Log out, account deleted | down | deleted (`SignOutUseCase`); from `SignOutSteps.beginSignOut` until the end no connect applies a config (`VpnSessionMemory.signingOut`) |
+| The screen is closed | the attempt goes on to its normal end | as for that end |
+| The process is killed | gone | the server applied last, answered or not (see below) |
+
+- **Screen closed:** `VpnControllerHost` keeps the controller in the application's scope until the
+  attempt has ended. A screen opened meanwhile gets the same controller, so it shows the attempt, can
+  cancel it and cannot start a second one. A notice at the end is shown only if a screen is open.
+- **Process killed:** the config from before is only in memory. A second copy on disk would hold the
+  private key once more, so there is none: the next connect replaces the config, but the tile or
+  Always-on could start it before that.
+- **Off by the system:** only the tile counts as Cancel. If another VPN app takes over during an
+  attempt, the engine reports the tunnel as down, which looks like a rebuild: the next server is still
+  tried and may take the VPN back, or fail if Android asks for consent again.
+- **Interface:** changing servers tears the VPN interface down and builds it again (no in-place peer
+  change yet). Without Android's "Block connections without VPN", other apps' traffic can leave
+  outside the VPN for that moment, at every server tried and when the old config is put back; with
+  it, traffic is blocked instead.
+- **A server's name that cannot be looked up** (`DNS_RESOLUTION_FAILURE`): the engine tries for about
+  10 s, which Cancel cannot interrupt (it takes effect right after). The next server is tried once; a
+  second such failure ends the local attempt (`engine_error`). It is no silence. The engine's retries
+  are left as they are: every start uses them, Always-on after a restart too.
+- **Refused after silence:** when no server answered and the Core refuses the connect too, one ordinary
+  profile refresh runs in the background (`RefreshReason.CONNECT_REFUSED`). If the account has no
+  profile any more, the next tap gets the Core's reason at once.
+
 Each connect saves a config on a running tunnel, which passes through DOWN, so the connected
 time restarts at the new server's first handshake (as with the Core path).
 
@@ -395,7 +431,8 @@ Connect: path=core reason=local_failed from=up servers_tried=4 timeouts=4 refres
 
 - `path`: `local` (a region or AUTO), `local_after_refresh` or `core`; `reason` (Core only): `auto`
   (AUTO without an order in the profile), `disabled`, `no_network`, `no_profile`,
-  `no_server_in_region`, `no_device_key`, `no_usable_server`, `engine_error`, `local_failed`.
+  `no_server_in_region`, `no_device_key`, `no_usable_server`, `saved_config_unreadable`,
+  `engine_error`, `local_failed`.
 - `tap_to_up_ms`: tap → config saved and the tunnel up. `tap_to_handshake_ms`: tap → first
   handshake with the new server (local: the 100 ms handshake check; Core: the tunnel's CONNECTED
   status, which the engine checks once a second, so up to about 1 s late); `none` if another tap
@@ -488,9 +525,11 @@ servers, so the app switches servers by reconfiguring the tunnel without asking 
   time). When the order is missing or older than 15 minutes, `refreshAutoOrder` makes one request while
   the tunnel is down: when the VPN screen becomes visible (`RefreshReason.VISIBLE`) and 5 s after the
   tunnel went down (`RefreshReason.TUNNEL_DOWN`, cancelled when it comes up again; tried once more
-  after 65 s if the interval did not allow it). Neither is forced and no connect waits for them. An
-  answer without an order (an older Core) counts as checked for 15 minutes (in memory), and
-  without a stored profile nothing is asked.
+  after 65 s if there is still no current order). Neither is forced and no connect waits for them. An
+  answer without an order (an older Core) counts as checked for 15 minutes (in memory), if the tunnel
+  was down before and after the call, and without a stored profile nothing is asked. Monotonic times
+  count only in the boot they come from (both clocks are stored). An `auto_rank` that is not a whole
+  number means "no order", never a failed answer.
 - **Enabled:** `NetworkProfileRepository.enabled` is `features.local_switching` (`GET
   app/config`, below) or a stored profile for this device: the Core can give staff accounts a
   profile while the flag is false.

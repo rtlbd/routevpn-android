@@ -193,8 +193,14 @@ interface TunnelGateway {
     suspend fun hasSavedConfig(): Boolean
 
     /**
-     * The stored config of the RouteVPN tunnel, or null if there is none or it cannot be read.
-     * Never throws (except cancellation). Holds the private key: never log it.
+     * The user switched the tunnel off outside the VPN screen (Quick Settings tile): counts up each
+     * time. Not for this app's own [down], a config being replaced or a reconnect.
+     */
+    val switchedOff: StateFlow<Int>
+
+    /**
+     * The stored config of the RouteVPN tunnel, or null if there is no tunnel. Throws if there is one
+     * whose config cannot be read. Holds the private key: never log it.
      */
     suspend fun savedConfig(): Config?
 
@@ -206,6 +212,13 @@ interface TunnelGateway {
 
     /** Brings the tunnel down if it is up. Returns false if that failed. Never throws. */
     suspend fun down(): Boolean
+
+    /**
+     * Ends a connect whose server never answered: [down], then [config] is the stored config again,
+     * or there is no tunnel at all if it is null. Never creates a tunnel. Returns false, with nothing
+     * changed, if the tunnel could not be brought down; throws if the config cannot be stored.
+     */
+    suspend fun putBack(config: Config?): Boolean
 }
 
 /**
@@ -226,6 +239,12 @@ interface LocalSwitchSource {
     /** The forced refresh after every server of a region failed (`RefreshReason.SWITCH_FAILED`). */
     suspend fun refreshAfterFailedSwitch(): ProfileRefreshResult
 
+    /**
+     * The servers stayed silent and the Core refused the connect too: one ordinary refresh, so that
+     * the next connect does not try the same servers again if the account has no profile any more.
+     */
+    suspend fun refreshAfterRefusal()
+
     /** The key pair this device is registered with, or null. Never creates one. */
     suspend fun deviceKey(): KeyPair?
 
@@ -239,6 +258,8 @@ interface LocalSwitchSource {
             override suspend fun profileForAuto(): NetworkProfile? = null
 
             override suspend fun refreshAfterFailedSwitch() = ProfileRefreshResult.NO_DEVICE
+
+            override suspend fun refreshAfterRefusal() = Unit
 
             override suspend fun deviceKey(): KeyPair? = null
         }

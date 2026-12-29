@@ -40,7 +40,13 @@ enum class CoreReason {
     /** No candidate server could be turned into a config. */
     NO_USABLE_SERVER,
 
-    /** The engine refused a local config (the Core path will show its own error if it fails too). */
+    /** The config saved before cannot be read, so it could not be put back: no server was tried. */
+    SAVED_CONFIG_UNREADABLE,
+
+    /**
+     * The engine refused a local config, or could not look up the names of two servers (the Core path
+     * will show its own error if it fails too).
+     */
     ENGINE_ERROR,
 
     /**

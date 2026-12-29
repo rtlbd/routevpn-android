@@ -4,6 +4,7 @@
 package org.amnezia.awg.account.network
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -367,5 +368,37 @@ class NetworkProfileRefresherTest {
         awaitCalls(1)
         delay(300)
         assertEquals(1, calls.size)
+    }
+
+    @Test
+    fun aSharedAnswerFromBeforeTheTunnelWentDownIsAskedAgain() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        cache.entry = NetworkProfileTestData.entry(elapsed = 1)
+        val hanging = NetworkProfileRepository(
+            fetch = { id, _ ->
+                calls += id
+                if (calls.size == 1) gate.await()
+                NetworkProfileAnswer.NotModified
+            },
+            cache = cache,
+            deviceId = account,
+            signedIn = { true },
+            localSwitching = MutableStateFlow(true),
+            elapsedClock = { 10_000_000L },
+            wallClock = { NetworkProfileTestData.NOW },
+            policy = RefreshPolicy(minIntervalMillis = 0),
+        )
+        account.value = DEVICE
+        tunnel.value = TunnelLink.CONNECTED
+        NetworkProfileRefresher(
+            hanging, MutableStateFlow(null), tunnel, settleMillis = 60_000, downSettleMillis = 20, downFollowUpMillis = 100,
+        ).start(scope)
+        awaitCalls(1) // through the VPN
+        tunnel.value = TunnelLink.DOWN
+        delay(80)
+        gate.complete(Unit)
+        awaitCalls(2)
+        delay(200)
+        assertEquals(2, calls.size)
     }
 }
