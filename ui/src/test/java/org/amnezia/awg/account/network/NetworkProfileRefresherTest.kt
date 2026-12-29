@@ -48,6 +48,11 @@ class NetworkProfileRefresherTest {
     @After
     fun stop() = scope.cancel()
 
+    private val startedAt = System.nanoTime()
+
+    /** A phone that was on for an hour. The real clock starts with the machine, and a CI runner is minutes old. */
+    private fun elapsed(): Long = UPTIME_MILLIS + (System.nanoTime() - startedAt) / 1_000_000
+
     /** No interval or budget in the way: these tests count the triggers. */
     private val repository = NetworkProfileRepository(
         fetch = { id, _ ->
@@ -58,7 +63,7 @@ class NetworkProfileRefresherTest {
         deviceId = account,
         signedIn = { true },
         localSwitching = MutableStateFlow(true),
-        elapsedClock = { System.nanoTime() / 1_000_000 },
+        elapsedClock = { elapsed() },
         wallClock = { NetworkProfileTestData.NOW },
         policy = RefreshPolicy(minIntervalMillis = 0, forceMinIntervalMillis = 0, budget = 1_000),
     )
@@ -210,7 +215,7 @@ class NetworkProfileRefresherTest {
             deviceId = account,
             signedIn = { true },
             localSwitching = MutableStateFlow(true),
-            elapsedClock = { System.nanoTime() / 1_000_000 },
+            elapsedClock = { elapsed() },
         )
         account.value = DEVICE
         NetworkProfileRefresher(failingRepository, account, tunnel).start(scope)
@@ -287,7 +292,7 @@ class NetworkProfileRefresherTest {
 
     /** Every stored profile has an order this many minutes old. */
     private fun ordered(minutesAgo: Int): CachedNetworkProfile {
-        val now = System.nanoTime() / 1_000_000
+        val now = elapsed()
         val entry = NetworkProfileTestData.entry(elapsed = now)
         val servers = entry.profile.servers.mapIndexed { i, server -> server.copy(autoRank = i + 1) }
         return entry.copy(profile = entry.profile.copy(servers = servers), ranksAtElapsedMillis = now - minutesAgo * 60_000L)
@@ -415,5 +420,9 @@ class NetworkProfileRefresherTest {
         awaitCalls(2)
         delay(200)
         assertEquals(2, calls.size)
+    }
+
+    private companion object {
+        const val UPTIME_MILLIS = 60 * 60_000L
     }
 }
