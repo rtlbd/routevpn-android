@@ -340,6 +340,7 @@ class MockBackendInterceptorTest {
         assertTrue(profile.address.startsWith("10.200.0."))
         assertEquals(listOf("sg", "in", "de", "us-west"), profile.regions)
         assertEquals("two Singapore servers", 2, profile.serversIn("sg").size)
+        assertEquals("an Auto order that is not the list's", listOf(2, 1, 3, 5, 4), profile.servers.map { it.autoRank })
         assertTrue(profile.servers.all { it.obfuscation.map { p -> p.key }.containsAll(listOf("Jc", "S1", "H1")) })
         assertTrue("servers differ in their parameters", profile.serversIn("sg").map { it.obfuscation }.distinct().size == 2)
         assertTrue(profile.isUsableAt(System.currentTimeMillis()))

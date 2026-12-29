@@ -34,6 +34,11 @@ import java.util.Locale
  * at either end. A partial parameter set would not complete a handshake, so the server goes. A bad
  * city name becomes empty (it is only shown).
  *
+ * The **Auto order** (`auto_rank`) counts only as a whole: a rank below 1, a rank used twice or a
+ * server without one means that this answer has no order, and every server is kept without a rank.
+ * The check runs before servers are dropped, so a dropped one leaves a gap and nothing more. A
+ * stored profile may have servers without a rank ([NetworkProfile.withAutoRanksOf]).
+ *
  * Plain Kotlin, JVM-tested.
  */
 object NetworkProfileParser {
@@ -56,8 +61,12 @@ object NetworkProfileParser {
     private val COUNTRY = Regex("^[A-Za-z]{2}$")
     private val HOST_LABEL = Regex("^[A-Za-z0-9_]([A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?$")
 
-    /** The profile, or null when it cannot be used at all (see the class comment). */
-    fun parse(dto: NetworkProfileDto): NetworkProfile? {
+    /**
+     * The profile, or null when it cannot be used at all (see the class comment).
+     *
+     * @param stored [dto] was written by [toDto], where only some servers may have a rank.
+     */
+    fun parse(dto: NetworkProfileDto, stored: Boolean = false): NetworkProfile? {
         val deviceId = dto.deviceId?.trim()
             ?.takeIf { it.length in 1..MAX_DEVICE_ID_LENGTH && DEVICE_ID.matches(it) } ?: return null
         val address = dto.address?.trim()?.takeIf { isIpv4Cidr(it) } ?: return null
@@ -66,6 +75,7 @@ object NetworkProfileParser {
         val allowedIps = dto.allowedIps.orEmpty().map { it.trim() }.filter { isIpv4Cidr(it) || isIpv6Cidr(it) }.distinct()
         if (allowedIps.isEmpty()) return null
         val expiresAt = dto.expiresAt?.let(::parseTime) ?: return null
+        val ranked = hasAutoOrder(dto.servers.orEmpty(), someMayBeMissing = stored)
         return NetworkProfile(
             deviceId = deviceId,
             address = address,
@@ -75,8 +85,15 @@ object NetworkProfileParser {
             persistentKeepalive = dto.persistentKeepalive?.takeIf { it in 0..65535 } ?: 0,
             allowedIps = allowedIps,
             expiresAtMillis = expiresAt,
-            servers = dto.servers.orEmpty().mapNotNull(::server),
+            servers = dto.servers.orEmpty().mapNotNull(::server).map { if (ranked) it else it.copy(autoRank = null) },
         )
+    }
+
+    /** Whether the ranks of [servers] are an order: from 1, each once, and none missing unless allowed. */
+    private fun hasAutoOrder(servers: List<NetworkServerDto>, someMayBeMissing: Boolean): Boolean {
+        val ranks = servers.mapNotNull { it.autoRank }
+        if (!someMayBeMissing && ranks.size != servers.size) return false
+        return ranks.all { it >= 1 } && ranks.distinct().size == ranks.size
     }
 
     /** [profile] in the wire shape (for storage; [parse] reads it back). */
@@ -97,11 +114,12 @@ object NetworkProfileParser {
                 endpoint = server.endpoint,
                 serverPublicKey = server.serverPublicKey,
                 obfuscation = server.obfuscation.map { EngineParamDto(it.key, it.value) },
+                autoRank = server.autoRank,
             )
         },
     )
 
-    /** The server, or null when it must be dropped. */
+    /** The server, or null when it must be dropped. [parse] checks its rank together with the others'. */
     fun server(dto: NetworkServerDto): NetworkServer? {
         val region = RegionCode.normalize(dto.regionCode).takeIf { it != RegionCode.AUTO } ?: return null
         val country = dto.countryCode?.trim()?.takeIf { COUNTRY.matches(it) }?.uppercase(Locale.ROOT) ?: return null
@@ -117,6 +135,7 @@ object NetworkProfileParser {
             port = endpoint.port,
             serverPublicKey = key,
             obfuscation = obfuscation,
+            autoRank = dto.autoRank,
         )
     }
 

@@ -14,6 +14,7 @@ import org.amnezia.awg.account.network.NetworkProfileTestData.dto
 import org.amnezia.awg.account.network.NetworkProfileTestData.obfuscationJson
 import org.amnezia.awg.account.network.NetworkProfileTestData.profileJson
 import org.amnezia.awg.account.network.NetworkProfileTestData.serverJson
+import org.amnezia.awg.crypto.KeyPair
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -179,5 +180,54 @@ class NetworkProfileParserTest {
             }
         }
         assertTrue(obfuscationJson().contains(H1_VALUE))
+    }
+
+    private fun ranked(vararg ranks: String?): List<String> = ranks.mapIndexed { i, rank ->
+        serverJson(endpoint = "203.0.113.${i + 1}:51820", key = KeyPair().publicKey.toBase64(), rank = rank)
+    }
+
+    private fun ranksOf(servers: List<String>) = requireNotNull(parse(profileJson(servers = servers))).servers.map { it.autoRank }
+
+    @Test
+    fun theAutoOrderIsRead() {
+        assertEquals(listOf(3, 1, 2), ranksOf(ranked("3", "1", "2")))
+        assertEquals("an older Core", listOf(null, null), ranksOf(ranked(null, null)))
+        assertEquals(listOf(null, null), ranksOf(ranked("null", "null")))
+        assertFalse(requireNotNull(parse(profileJson())).hasAutoRanks)
+    }
+
+    @Test
+    fun anInconsistentAutoOrderIsNoOrderAndDropsNoServer() {
+        for (ranks in listOf(listOf("0", "1"), listOf("-1", "2"), listOf("1", "1"), listOf("1", null))) {
+            assertEquals("$ranks", listOf(null, null), ranksOf(ranked(*ranks.toTypedArray())))
+        }
+    }
+
+    @Test
+    fun aDroppedServerLeavesAGapInTheAutoOrder() {
+        val servers = ranked("2", "1", "3").toMutableList()
+        servers[1] = servers[1].replace(":51820", ":0")
+        assertEquals(listOf(2, 3), ranksOf(servers))
+        // The check sees the dropped server too: the same rank twice is no order.
+        assertEquals(listOf(null, null), ranksOf(ranked("2", "2", "3").toMutableList().also { it[1] = it[1].replace(":51820", ":0") }))
+    }
+
+    @Test
+    fun ranksOfAnEarlierProfileAreMatchedByKey() {
+        val servers = ranked("3", "1", "2")
+        val earlier = requireNotNull(parse(profileJson(servers = servers)))
+        fun plain(json: String) = json.replace(Regex(",\"auto_rank\":\\d+"), "")
+        // The first server moved to another address, the second is gone, one is new.
+        val new = serverJson(endpoint = "203.0.113.9:51820", key = KeyPair().publicKey.toBase64())
+        val answer = requireNotNull(parse(profileJson(servers = listOf(new, plain(servers[0]).replace("203.0.113.1:", "203.0.113.8:"), plain(servers[2])))))
+        val kept = answer.withAutoRanksOf(earlier)
+        assertEquals("numbered again from 1, the new one without", listOf(null, 2, 1), kept.servers.map { it.autoRank })
+        assertEquals(answer.servers, kept.servers.map { it.copy(autoRank = null) })
+        // It survives storage, although not every server has a rank.
+        assertEquals(kept, NetworkProfileParser.parse(NetworkProfileParser.toDto(kept), stored = true))
+
+        assertEquals("another device's order is not used", answer, answer.withAutoRanksOf(earlier.copy(deviceId = "other")))
+        assertEquals("its own order wins", earlier, earlier.withAutoRanksOf(kept))
+        assertEquals("nothing in common", null, requireNotNull(parse(profileJson(servers = listOf(new)))).withAutoRanksOf(earlier).servers.single().autoRank)
     }
 }

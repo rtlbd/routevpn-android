@@ -29,12 +29,18 @@ import java.io.IOException
  * @property fetchedAtMillis wall clock of the last `200` or `304` (for display).
  * @property fetchedAtElapsedMillis monotonic clock (`SystemClock.elapsedRealtime`) of the same
  *   answer, for the refresh interval; it only means something until the phone restarts.
+ * @property ownRanks the answer [etag] belongs to had an Auto order itself, so a `304` confirms the
+ *   order too. False when the order was carried over ([NetworkProfile.withAutoRanksOf]) or is missing.
+ * @property ranksAtElapsedMillis monotonic clock of the last answer that brought or confirmed the
+ *   Auto order; carried-over ranks keep their time. Null without an order.
  */
 data class CachedNetworkProfile(
     val profile: NetworkProfile,
     val etag: String?,
     val fetchedAtMillis: Long,
     val fetchedAtElapsedMillis: Long,
+    val ownRanks: Boolean = false,
+    val ranksAtElapsedMillis: Long? = null,
 ) {
     val deviceId: String
         get() = profile.deviceId
@@ -89,7 +95,10 @@ interface NetworkProfileCache {
  * The value is one versioned JSON string: `{"v":1,"etag":…,"fetched_at":…,"fetched_elapsed":…,
  * "profile":{…}}` with the profile in its wire shape. Every read checks it again with
  * [NetworkProfileParser], so a value from an older build or damaged on disk never reaches the
- * tunnel; an unknown version or an unreadable value reads as none.
+ * tunnel; an unknown version or an unreadable value reads as none. `"own_ranks"` and
+ * `"ranks_elapsed"` are [CachedNetworkProfile.ownRanks] and its time. Without `"own_ranks"` the value
+ * is from an app version that did not read `auto_rank`: the profile is used, but its `ETag` is not
+ * sent again, because a `304` would keep a profile whose order that version left out.
  */
 class NetworkProfileStore(
     private val dataStore: DataStore<Preferences>,
@@ -101,6 +110,8 @@ class NetworkProfileStore(
         val etag: String? = null,
         @SerialName("fetched_at") val fetchedAt: Long = 0,
         @SerialName("fetched_elapsed") val fetchedElapsed: Long = 0,
+        @SerialName("own_ranks") val ownRanks: Boolean? = null,
+        @SerialName("ranks_elapsed") val ranksElapsed: Long? = null,
         val profile: NetworkProfileDto,
     )
 
@@ -123,6 +134,8 @@ class NetworkProfileStore(
                 etag = entry.etag?.takeIf(::isEtag),
                 fetchedAt = entry.fetchedAtMillis,
                 fetchedElapsed = entry.fetchedAtElapsedMillis,
+                ownRanks = entry.ownRanks,
+                ranksElapsed = entry.ranksAtElapsedMillis,
                 profile = NetworkProfileParser.toDto(entry.profile),
             ),
         )
@@ -184,12 +197,19 @@ class NetworkProfileStore(
         } catch (e: IllegalArgumentException) {
             null
         }
-        val profile = stored?.takeIf { it.v == VERSION }?.let { NetworkProfileParser.parse(it.profile) }
+        val profile = stored?.takeIf { it.v == VERSION }?.let { NetworkProfileParser.parse(it.profile, stored = true) }
         if (stored == null || profile == null) {
             log("Stored network profile is unreadable; ignoring it", null)
             return null
         }
-        return CachedNetworkProfile(profile, stored.etag?.takeIf(::isEtag), stored.fetchedAt, stored.fetchedElapsed)
+        return CachedNetworkProfile(
+            profile = profile,
+            etag = stored.etag?.takeIf { stored.ownRanks != null && isEtag(it) },
+            fetchedAtMillis = stored.fetchedAt,
+            fetchedAtElapsedMillis = stored.fetchedElapsed,
+            ownRanks = stored.ownRanks == true,
+            ranksAtElapsedMillis = stored.ranksElapsed?.takeIf { profile.hasAutoRanks },
+        )
     }
 
     companion object {

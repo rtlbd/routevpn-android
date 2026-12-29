@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** The RouteVPN tunnel as the refresh triggers see it. */
@@ -47,6 +48,12 @@ enum class TunnelLink {
  *   that were not ready yet. So choosing a country is local even for the first connect.
  * - **Network change:** [onNetworkChange], [networkSettleMillis] after the last change (the
  *   tunnel reconnects first; a burst of changes makes one call).
+ * - **Auto order:** a request through the VPN does not show the Core where the phone is, so the
+ *   order of the servers is asked for while the tunnel is down, when there is none or it is older
+ *   than 15 minutes ([NetworkProfileRepository.refreshAutoOrder]): on [onVisible] (the VPN screen),
+ *   and [downSettleMillis] after the tunnel went down, once more [downFollowUpMillis] later when the
+ *   interval did not allow the call. The latter is cancelled when the tunnel comes up again. Neither
+ *   holds up a connect, which reads the stored profile.
  * - **Feature turned off:** [localSwitching] (`features.local_switching` of the live
  *   `/app/config` answers) going from true to false refreshes once ([RefreshReason.FEATURE_OFF]):
  *   a `404` then removes the profile at once instead of at the next periodic refresh.
@@ -65,12 +72,15 @@ class NetworkProfileRefresher(
     private val accountSettleMillis: Long = ACCOUNT_SETTLE_MILLIS,
     private val preparedSettleMillis: Long = PREPARED_SETTLE_MILLIS,
     private val preparedFollowUpMillis: Long = PREPARED_FOLLOW_UP_MILLIS,
+    private val downSettleMillis: Long = DOWN_SETTLE_MILLIS,
+    private val downFollowUpMillis: Long = DOWN_FOLLOW_UP_MILLIS,
     private val log: (String, Throwable?) -> Unit = { _, _ -> },
 ) {
     private var scope: CoroutineScope? = null
     private var job: Job? = null
     private var networkJob: Job? = null
     private var preparedJob: Job? = null
+    private var visibleJob: Job? = null
 
     /** Starts the triggers in a child of [parent]'s scope; a second call returns the same job. */
     @Synchronized
@@ -110,6 +120,18 @@ class NetworkProfileRefresher(
         }
     }
 
+    /** The VPN screen became visible. Ignored before [start] (the app start refresh follows then). */
+    @Synchronized
+    fun onVisible() {
+        val own = scope ?: return
+        if (visibleJob?.isActive == true) return
+        visibleJob = own.launch {
+            guarded("visible trigger") {
+                if (tunnel.first() == TunnelLink.DOWN) repository.refreshAutoOrder(RefreshReason.VISIBLE)
+            }
+        }
+    }
+
     private suspend fun watchAccount() {
         restore()
         var previous: String? = null
@@ -141,8 +163,13 @@ class NetworkProfileRefresher(
     }
 
     private suspend fun watchTunnel(own: CoroutineScope) {
+        var wasUp = false
         tunnel.distinctUntilChanged().collectLatest { link ->
-            if (link == TunnelLink.DOWN) return@collectLatest
+            if (link == TunnelLink.DOWN) {
+                if (wasUp) guarded("tunnel down trigger") { afterTunnelDown() }
+                return@collectLatest
+            }
+            wasUp = true
             if (link == TunnelLink.CONNECTED) {
                 // Not cancelled when the link changes again right away.
                 own.launch { guarded("tunnel trigger") { repository.refresh(RefreshReason.TUNNEL_CONNECTED) } }
@@ -153,6 +180,14 @@ class NetworkProfileRefresher(
                 delay(periodMillis)
             }
         }
+    }
+
+    /** Cancelled when the tunnel comes up again (also by its short stop while a config is replaced). */
+    private suspend fun afterTunnelDown() {
+        delay(downSettleMillis)
+        if (repository.refreshAutoOrder(RefreshReason.TUNNEL_DOWN) != ProfileRefreshResult.THROTTLED) return
+        delay(downFollowUpMillis)
+        repository.refreshAutoOrder(RefreshReason.TUNNEL_DOWN)
     }
 
     private suspend fun guarded(name: String, block: suspend () -> Unit) {
@@ -172,5 +207,7 @@ class NetworkProfileRefresher(
         const val ACCOUNT_SETTLE_MILLIS = 30_000L
         const val PREPARED_SETTLE_MILLIS = 5_000L
         const val PREPARED_FOLLOW_UP_MILLIS = 65_000L
+        const val DOWN_SETTLE_MILLIS = 5_000L
+        const val DOWN_FOLLOW_UP_MILLIS = 65_000L
     }
 }

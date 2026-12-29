@@ -241,4 +241,104 @@ class NetworkProfileRefresherTest {
         assertEquals(ProfileRefreshResult.THROTTLED, limited.refresh(RefreshReason.PREPARED))
         assertEquals(1, calls.size)
     }
+
+    /** Every stored profile has an order this many minutes old. */
+    private fun ordered(minutesAgo: Int): CachedNetworkProfile {
+        val now = System.nanoTime() / 1_000_000
+        val entry = NetworkProfileTestData.entry(elapsed = now)
+        val servers = entry.profile.servers.mapIndexed { i, server -> server.copy(autoRank = i + 1) }
+        return entry.copy(profile = entry.profile.copy(servers = servers), ranksAtElapsedMillis = now - minutesAgo * 60_000L)
+    }
+
+    @Test
+    fun becomingVisibleAsksForAnOldOrderOnlyWhileTheTunnelIsDown() = runBlocking {
+        val refresher = NetworkProfileRefresher(repository, account, tunnel, settleMillis = 60_000)
+        refresher.onVisible() // before start: ignored
+        account.value = DEVICE
+        refresher.start(scope)
+        awaitCalls(1)
+        delay(50)
+        cache.entry = ordered(14)
+        refresher.onVisible()
+        delay(100)
+        assertEquals("a current order", 1, calls.size)
+
+        tunnel.value = TunnelLink.CONNECTING
+        delay(50)
+        cache.entry = ordered(16)
+        refresher.onVisible()
+        delay(100)
+        assertEquals("the tunnel is up", 1, calls.size)
+
+        tunnel.value = TunnelLink.DOWN
+        delay(50)
+        refresher.onVisible()
+        awaitCalls(2)
+    }
+
+    @Test
+    fun theTunnelGoingDownAsksForAnOldOrderSoonAfter() = runBlocking {
+        account.value = DEVICE
+        NetworkProfileRefresher(repository, account, tunnel, settleMillis = 60_000, downSettleMillis = 200).start(scope)
+        awaitCalls(1)
+        delay(300)
+        assertEquals("down since the start: no reason to call", 1, calls.size)
+        tunnel.value = TunnelLink.CONNECTING
+        delay(50)
+        cache.entry = ordered(16)
+
+        // Connected again before the wait is over.
+        tunnel.value = TunnelLink.DOWN
+        delay(80)
+        tunnel.value = TunnelLink.CONNECTING
+        delay(400)
+        assertEquals(1, calls.size)
+
+        tunnel.value = TunnelLink.DOWN
+        delay(80)
+        assertEquals("not through a tunnel that is just closing", 1, calls.size)
+        awaitCalls(2)
+        delay(300)
+        assertEquals(2, calls.size)
+
+        // A current order: nothing to ask.
+        tunnel.value = TunnelLink.CONNECTING
+        delay(50)
+        cache.entry = ordered(1)
+        tunnel.value = TunnelLink.DOWN
+        delay(400)
+        assertEquals(2, calls.size)
+    }
+
+    @Test
+    fun aShortConnectionIsAskedOnceMoreWhenTheIntervalAllowsIt() = runBlocking {
+        var now = 10_000_000L
+        cache.entry = NetworkProfileTestData.entry(elapsed = now)
+        val limited = NetworkProfileRepository(
+            fetch = { id, _ ->
+                calls += id
+                NetworkProfileAnswer.NotModified
+            },
+            cache = cache,
+            deviceId = account,
+            signedIn = { true },
+            localSwitching = MutableStateFlow(true),
+            elapsedClock = { now },
+            wallClock = { NetworkProfileTestData.NOW },
+        )
+        // No account trigger here; the stored profile counts as a call just made.
+        tunnel.value = TunnelLink.CONNECTING
+        account.value = DEVICE
+        NetworkProfileRefresher(
+            limited, MutableStateFlow(null), tunnel, settleMillis = 60_000, downSettleMillis = 50, downFollowUpMillis = 200,
+        ).start(scope)
+        delay(50)
+        tunnel.value = TunnelLink.DOWN
+        delay(150)
+        assertEquals("throttled", 0, calls.size)
+        now += 60_000
+        awaitCalls(1)
+        delay(300)
+        assertEquals(1, calls.size)
+    }
 }

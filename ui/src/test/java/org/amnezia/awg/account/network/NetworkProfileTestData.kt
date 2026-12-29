@@ -35,8 +35,9 @@ object NetworkProfileTestData {
         endpoint: String = "sg-1.vpn.example.net:51820",
         key: String = TEST_PUBLIC_KEY,
         obfuscation: String = obfuscationJson(),
+        rank: String? = null,
     ) = """{"region_code":"$region","country_code":"$country","city":"$city","endpoint":"$endpoint",""" +
-        """"server_public_key":"$key","obfuscation":$obfuscation}"""
+        """"server_public_key":"$key","obfuscation":$obfuscation${rank?.let { ",\"auto_rank\":$it" }.orEmpty()}}"""
 
     fun profileJson(
         deviceId: String = DEVICE,

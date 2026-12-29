@@ -315,6 +315,7 @@ data class NetworkServerDto(
     val endpoint: String? = null,
     @SerialName("server_public_key") val serverPublicKey: String? = null,
     val obfuscation: List<EngineParamDto>? = null,
+    @SerialName("auto_rank") val autoRank: Int? = null,
 ) {
     override fun toString() = "NetworkServerDto(region=$regionCode)"
 }

@@ -64,8 +64,10 @@ import java.util.UUID
  * first connect, and while the subscription is not current; then a fixed profile: address
  * `10.200.0.<n>/32`, the plan's regions except `us` (no server) and `nl` (not in the plan), two
  * Singapore servers ([NETWORK_SERVERS]), sample obfuscation values, endpoints on TEST-NET-3 and
- * server keys derived from fixed text (no real server). It sends an `ETag` (quoted SHA-256 of the
- * body) and answers `304` to a matching `If-None-Match`.
+ * server keys derived from fixed text (no real server), each with its `auto_rank` (a Singapore server
+ * first): as none of them completes a handshake, Auto tries three of them for 3 s each before it
+ * asks `POST /vpn/connect`. It sends an `ETag` (quoted SHA-256 of the body) and answers `304` to a
+ * matching `If-None-Match`.
  *
  * @param keyFactory makes a random Base64 key (server public key, preshared key).
  * @param minVersionCode the `min_version_code` that `/app/config` reports.
@@ -394,7 +396,7 @@ class MockBackendInterceptor(
             val region = REGIONS.first { it.code == server.region }
             val obfuscation = server.obfuscation.joinToString(",", "[", "]") { (key, value) -> """{"key":"$key","value":"$value"}""" }
             """{"region_code":"${region.code}","country_code":"${region.country}","city":"${region.city}",""" +
-                """"endpoint":"${server.endpoint}","server_public_key":"${mockServerKey(server.endpoint)}","obfuscation":$obfuscation}"""
+                """"endpoint":"${server.endpoint}","server_public_key":"${mockServerKey(server.endpoint)}","obfuscation":$obfuscation,"auto_rank":${server.autoRank}}"""
         }
         val data = """{"device_id":"${device.id}","address":"10.200.0.${device.ip}/32","address_v6":null,""" +
             """"dns":["1.1.1.1","1.0.0.1"],"mtu":1280,"persistent_keepalive":25,"allowed_ips":["0.0.0.0/0","::/0"],""" +
@@ -653,7 +655,12 @@ class MockBackendInterceptor(
             Region("us", "US", "New York", load = "high"),
             Region("us-west", "US", "Los Angeles", load = "medium"),
         )
-        private class NetworkServer(val region: String, val endpoint: String, val obfuscation: List<Pair<String, String>>)
+        private class NetworkServer(
+            val region: String,
+            val endpoint: String,
+            val autoRank: Int,
+            val obfuscation: List<Pair<String, String>>,
+        )
 
         private fun obfuscation(jc: Int, s1: Int, h: Long) = listOf(
             "Jc" to "$jc", "Jmin" to "40", "Jmax" to "70", "S1" to "$s1", "S2" to "88",
@@ -662,11 +669,11 @@ class MockBackendInterceptor(
 
         /** The mock's fleet: two Singapore servers, then one in each other region the plan includes (not `us`). */
         private val NETWORK_SERVERS = listOf(
-            NetworkServer("sg", "203.0.113.1:51820", obfuscation(4, 52, 1_418_453_080L)),
-            NetworkServer("sg", "203.0.113.2:51820", obfuscation(5, 60, 1_518_453_080L)),
-            NetworkServer("in", "203.0.113.3:51820", obfuscation(4, 52, 1_618_453_080L)),
-            NetworkServer("de", "203.0.113.4:51820", obfuscation(6, 44, 1_718_453_080L)),
-            NetworkServer("us-west", "203.0.113.5:51820", obfuscation(4, 52, 1_818_453_080L)),
+            NetworkServer("sg", "203.0.113.1:51820", 2, obfuscation(4, 52, 1_418_453_080L)),
+            NetworkServer("sg", "203.0.113.2:51820", 1, obfuscation(5, 60, 1_518_453_080L)),
+            NetworkServer("in", "203.0.113.3:51820", 3, obfuscation(4, 52, 1_618_453_080L)),
+            NetworkServer("de", "203.0.113.4:51820", 5, obfuscation(6, 44, 1_718_453_080L)),
+            NetworkServer("us-west", "203.0.113.5:51820", 4, obfuscation(4, 52, 1_818_453_080L)),
         )
         private val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
         private val JSON = "application/json".toMediaType()

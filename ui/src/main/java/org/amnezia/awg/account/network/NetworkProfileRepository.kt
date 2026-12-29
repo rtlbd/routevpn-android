@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Why [NetworkProfileRepository.refresh] was called (logs, and [force]). */
 enum class RefreshReason(val force: Boolean = false) {
@@ -53,6 +54,15 @@ enum class RefreshReason(val force: Boolean = false) {
 
     /** A live `/app/config` answer turned `features.local_switching` from true to false. Not forced. */
     FEATURE_OFF,
+
+    /**
+     * The VPN screen became visible with the tunnel down and an old Auto order or none
+     * ([NetworkProfileRepository.refreshAutoOrder]). Not forced.
+     */
+    VISIBLE,
+
+    /** The same shortly after the tunnel went down. Not forced. */
+    TUNNEL_DOWN,
 }
 
 /** What [NetworkProfileRepository.refresh] did. */
@@ -113,6 +123,13 @@ data class RefreshPolicy(
      * [NetworkProfileRepository.profileForSwitch]).
      */
     val confirmMaxAgeMillis: Long = 15 * 60_000L,
+    /** The age from which the Auto order is asked for again ([NetworkProfileRepository.refreshAutoOrder]). */
+    val autoOrderMaxAgeMillis: Long = 15 * 60_000L,
+    /**
+     * How long a connect with Auto waits for the confirmation it needs while
+     * `features.local_switching` is off ([NetworkProfileRepository.profileForAuto]).
+     */
+    val autoConfirmWaitMillis: Long = 1_000L,
     /** Two clocks that disagree by less than this about the boot time mean the same boot. */
     val sameBootToleranceMillis: Long = 60_000L,
 )
@@ -127,7 +144,8 @@ data class RefreshPolicy(
  * - **Refreshing** ([refresh]): one call at a time (callers that arrive while a call runs wait and
  *   get its result), at most one call per [RefreshPolicy.minIntervalMillis] (failures count), at
  *   most [RefreshPolicy.budget] per hour, never before a `Retry-After`. Sends the stored `ETag` in
- *   `If-None-Match`. `200` stores the profile, `304` keeps it and records the fetch time, `404`
+ *   `If-None-Match`. `200` stores the profile (without an Auto order of its own it keeps the
+ *   stored one's, [NetworkProfile.withAutoRanksOf]), `304` keeps it and records the fetch time, `404`
  *   removes it (normal: the fleet is off for the account, or the device has no fleet address
  *   yet), `401` is left to `SessionManager` (which already refreshed the session or ended it),
  *   `429`/`503` and network errors keep it. The last call, the hour's calls, a `Retry-After` and
@@ -142,7 +160,8 @@ data class RefreshPolicy(
  *   `/app/config` answer of a process), a stored profile is used for a local switch only if a
  *   `200`/`304` confirmed it within [RefreshPolicy.confirmMaxAgeMillis]; otherwise one non-forced
  *   refresh decides. So when the Core turns the feature off, phones stop switching locally within
- *   that time (staff, who still get `200`, keep it).
+ *   that time (staff, who still get `200`, keep it). Auto ([profileForAuto]) follows the same rule
+ *   without a request of its own.
  *
  * Nothing of a profile is logged: messages are fixed text with counts.
  *
@@ -186,6 +205,10 @@ class NetworkProfileRepository(
     private var restoredLimits = false
     private var retryNotBefore: Long? = null
     private var lastWasNotAvailable = false
+
+    /** Monotonic time of the last `200`/`304` to a call of [refreshAutoOrder], with an order or not. */
+    @Volatile
+    private var orderCheckedAt: Long? = null
     private val calls = ArrayDeque<Long>()
 
     /** The stored entry when it belongs to the current device id (expired or not). */
@@ -233,12 +256,53 @@ class NetworkProfileRepository(
     suspend fun profileForSwitch(): NetworkProfile? {
         if (localSwitchingNow()) return current()
         val entry = readOwnEntry() ?: return null
-        val now = elapsedClock()
-        val at = entry.fetchedAtElapsedMillis
-        if (at in 1..now && now - at <= policy.confirmMaxAgeMillis) return current()
+        if (confirmedRecently(entry)) return current()
         val result = refresh(RefreshReason.SWITCH_CHECK)
         if (result != ProfileRefreshResult.UPDATED && result != ProfileRefreshResult.UNCHANGED) return null
         return current()
+    }
+
+    /**
+     * The profile a connect with Auto may use now: the rule of [profileForSwitch], but never a
+     * request and never a wait for one that runs longer than [RefreshPolicy.autoConfirmWaitMillis]
+     * (the Core picks a server just as well). While the flag is off and the stored profile is not
+     * confirmed, it only watches for that long whether the flag or the confirmation arrives: at a
+     * process start both are usually on their way (`/app/config`, [RefreshReason.APP_START]).
+     */
+    suspend fun profileForAuto(): NetworkProfile? {
+        if (localSwitchingNow()) return current()
+        val allowed = withTimeoutOrNull(policy.autoConfirmWaitMillis) {
+            combine(localSwitching, ownEntry) { flag, entry ->
+                if (entry == null) false else if (flag || confirmedRecently(entry)) true else null
+            }.first { it != null }
+        }
+        return if (allowed == true) current() else null
+    }
+
+    /**
+     * One non-forced refresh when the stored profile has no Auto order, or one that no answer
+     * brought or confirmed within [RefreshPolicy.autoOrderMaxAgeMillis]; null when there was nothing
+     * to do (also without a stored profile: the other triggers bring the first one). Call it only
+     * while the tunnel is down: through the VPN the Core may not see where the phone is and then
+     * leaves the order out, so how old the profile is does not tell how old its order is.
+     *
+     * An answer without an order (an older Core, an unknown place) counts as checked for the same
+     * time, so that it is not asked for on every occasion.
+     */
+    suspend fun refreshAutoOrder(reason: RefreshReason): ProfileRefreshResult? {
+        val entry = readOwnEntry() ?: return null
+        if (isRecent(entry.ranksAtElapsedMillis, policy.autoOrderMaxAgeMillis)) return null
+        if (isRecent(orderCheckedAt, policy.autoOrderMaxAgeMillis)) return null
+        return refresh(reason, checksOrder = true)
+    }
+
+    /** A `200`/`304` confirmed [entry] within [RefreshPolicy.confirmMaxAgeMillis], in this boot. */
+    private fun confirmedRecently(entry: CachedNetworkProfile): Boolean =
+        isRecent(entry.fetchedAtElapsedMillis, policy.confirmMaxAgeMillis)
+
+    private fun isRecent(at: Long?, maxAgeMillis: Long): Boolean {
+        val now = elapsedClock()
+        return at != null && at in 1..now && now - at <= maxAgeMillis
     }
 
     /** Wall-clock time of the last `200`/`304` for this device's stored profile, or null. */
@@ -248,7 +312,10 @@ class NetworkProfileRepository(
      * Asks the Core for the profile if the policy allows a call now (see the class comment) and
      * stores the outcome. Never throws (except cancellation); every trigger goes through here.
      */
-    suspend fun refresh(reason: RefreshReason): ProfileRefreshResult {
+    suspend fun refresh(reason: RefreshReason): ProfileRefreshResult = refresh(reason, checksOrder = false)
+
+    /** @param checksOrder the call goes over the phone's own network, for [refreshAutoOrder]. */
+    private suspend fun refresh(reason: RefreshReason, checksOrder: Boolean): ProfileRefreshResult {
         val seen = sequence
         return lock.withLock {
             // A call finished while this caller waited: its answer is as fresh as a new one.
@@ -278,6 +345,9 @@ class NetworkProfileRepository(
                 NetworkProfileAnswer.Failed(null)
             }
             val result = apply(answer, id, entry, writes)
+            if (checksOrder && (result == ProfileRefreshResult.UPDATED || result == ProfileRefreshResult.UNCHANGED)) {
+                orderCheckedAt = elapsedClock()
+            }
             persistLimits()
             sequence += 1
             lastCompleted = Completed(sequence, result)
@@ -289,6 +359,7 @@ class NetworkProfileRepository(
     suspend fun clear() {
         writeLock.withLock {
             generation += 1
+            orderCheckedAt = null
             try {
                 cache.clear()
             } catch (e: CancellationException) {
@@ -304,8 +375,12 @@ class NetworkProfileRepository(
             is NetworkProfileAnswer.Fresh -> {
                 lastWasNotAvailable = false
                 if (answer.droppedServers > 0) log("Network profile: ${answer.droppedServers} server(s) dropped by the checks", null)
+                val profile = if (entry == null) answer.profile else answer.profile.withAutoRanksOf(entry.profile)
+                val own = answer.profile.hasAutoRanks
                 val stored = store(writes, id) {
-                    CachedNetworkProfile(answer.profile, answer.etag, wallClock(), elapsedClock())
+                    val now = elapsedClock()
+                    val ranksAt = if (own) now else entry?.ranksAtElapsedMillis?.takeIf { profile.hasAutoRanks }
+                    CachedNetworkProfile(profile, answer.etag, wallClock(), now, own, ranksAt)
                 }
                 if (stored) ProfileRefreshResult.UPDATED else ProfileRefreshResult.FAILED
             }
@@ -315,7 +390,13 @@ class NetworkProfileRepository(
                     ProfileRefreshResult.FAILED
                 } else {
                     val stored = store(writes, id) {
-                        entry.copy(fetchedAtMillis = wallClock(), fetchedAtElapsedMillis = elapsedClock())
+                        val now = elapsedClock()
+                        entry.copy(
+                            fetchedAtMillis = wallClock(),
+                            fetchedAtElapsedMillis = now,
+                            // Only the answer the ETag belongs to is confirmed, not a carried-over order.
+                            ranksAtElapsedMillis = if (entry.ownRanks) now else entry.ranksAtElapsedMillis,
+                        )
                     }
                     if (stored) ProfileRefreshResult.UNCHANGED else ProfileRefreshResult.FAILED
                 }
