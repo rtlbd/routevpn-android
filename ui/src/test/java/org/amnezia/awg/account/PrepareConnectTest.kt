@@ -3,8 +3,12 @@
  */
 package org.amnezia.awg.account
 
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -25,16 +29,24 @@ import org.amnezia.awg.account.session.AccountKind
 import org.amnezia.awg.account.session.AccountUser
 import org.amnezia.awg.account.session.SessionState
 import org.amnezia.awg.account.session.StoredSession
+import org.amnezia.awg.account.session.TokenStore
+import org.amnezia.awg.account.store.DeviceKeyStore
+import org.amnezia.awg.account.store.SecretUnavailableException
 import org.amnezia.awg.accountui.SignOutSteps
 import org.amnezia.awg.accountui.SignOutUseCase
 import org.amnezia.awg.crypto.KeyPair
+import org.amnezia.awg.vpn.ConnectErrorRouting
+import org.amnezia.awg.vpn.ConnectRoute
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -45,10 +57,16 @@ import java.util.concurrent.TimeUnit
  * connects, sign-out or another account get in the way.
  */
 class PrepareConnectTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val storeScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
     private val server = MockWebServer()
 
     /** The requests after sign-in, `METHOD path`. */
     private val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private val activations: MutableList<String> = Collections.synchronizedList(mutableListOf())
     private val connectBodies: MutableList<String> = Collections.synchronizedList(mutableListOf())
     private val refreshes: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
@@ -72,6 +90,19 @@ class PrepareConnectTest {
 
     @Volatile
     private var registerError: MockResponse? = null
+
+    @Volatile
+    private var listError: MockResponse? = null
+
+    @Volatile
+    private var deleteError: MockResponse? = null
+
+    @Volatile
+    private var activateError: MockResponse? = null
+
+    /** The next activation is handled, but its answer never arrives. */
+    @Volatile
+    private var activationLost = false
 
     @Volatile
     private var connectError: MockResponse? = null
@@ -113,6 +144,9 @@ class PrepareConnectTest {
         server.start()
     }
 
+    /** By number: after a lost first answer OkHttp goes on to the host's next address, and "localhost" can have `::1` too. */
+    private fun baseUrl() = server.url("/").newBuilder().host("127.0.0.1").build().toString()
+
     private fun Hold.await() {
         arrived.countDown()
         release.await(10, TimeUnit.SECONDS)
@@ -122,6 +156,7 @@ class PrepareConnectTest {
     fun stop() {
         hold?.release?.countDown()
         server.shutdown()
+        storeScope.cancel()
     }
 
     private fun handle(call: String, request: RecordedRequest): MockResponse {
@@ -131,8 +166,19 @@ class PrepareConnectTest {
             return json(200, loginJson(newSession(user), "r-$user"))
         }
         if (call == "POST cards/activate") {
-            val id = newDevice("u1")
-            return json(201, data("""{"tokens":${tokensJson(newSession("u1"), "r-u1")},"device":${deviceJson(id)},"subscription":null,"rebound":false}"""))
+            activations += body
+            activateError?.let { return it }
+            val user = if ("400000000016" in body) "u2" else "u1"
+            val key = Json.parseToJsonElement(body).jsonObject["device"]?.jsonObject?.get("public_key")?.jsonPrimitive?.content
+            // As the Core does: no device sent, or the limit is reached: signed in without one; a key used before fails it all.
+            val full = devices.values.count { it == user } >= deviceLimit
+            if (key != null && !full && !usedKeys.add(key)) return error(409, ErrorCodes.CONFLICT)
+            val device = if (key == null || full) "null" else deviceJson(newDevice(user).also { publicKeys[it] = key })
+            if (activationLost) {
+                activationLost = false
+                return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
+            }
+            return json(201, data("""{"tokens":${tokensJson(newSession(user), "r-$user")},"device":$device,"subscription":null,"rebound":false}"""))
         }
         if (call == "POST auth/refresh") {
             refreshes += body
@@ -147,14 +193,14 @@ class PrepareConnectTest {
         calls += call
         return when {
             call == "POST devices" -> register(user, body)
-            call == "GET devices" -> json(
+            call == "GET devices" -> listError ?: json(
                 200,
                 data(devices.filterValues { it == user }.keys.joinToString(",", "[", "]") { id ->
                     deviceJson(id).replace("\"public_key\":null", "\"public_key\":\"${publicKeys[id]}\"")
                 }),
             )
             call.startsWith("DELETE devices/") ->
-                if (devices.remove(call.substringAfterLast('/')) != null) noContent() else error(404, ErrorCodes.NOT_FOUND)
+                deleteError ?: if (devices.remove(call.substringAfterLast('/')) != null) noContent() else error(404, ErrorCodes.NOT_FOUND)
             call == "POST vpn/connect" -> {
                 connectBodies += body
                 val id = Json.parseToJsonElement(body).jsonObject["device_id"]!!.jsonPrimitive.content
@@ -204,8 +250,8 @@ class PrepareConnectTest {
 
     private fun noContent() = MockResponse().setResponseCode(204)
 
-    private fun account(store: MemoryTokenStore = MemoryTokenStore(), registrationWaitMillis: Long = 5_000) = TestAccount(
-        server.url("/").toString(), store, keys = keys, devices = memoryDevices,
+    private fun account(store: TokenStore = MemoryTokenStore(), registrationWaitMillis: Long = 5_000) = TestAccount(
+        baseUrl(), store, keys = keys, devices = memoryDevices,
         registrationWaitMillis = registrationWaitMillis, log = { message, _ -> logs += message },
     )
 
@@ -336,6 +382,7 @@ class PrepareConnectTest {
         for (refusal in listOf(error(429, ErrorCodes.RATE_LIMITED), error(403, ErrorCodes.SUBSCRIPTION_REQUIRED))) {
             calls.clear()
             prepared = 0
+            memoryDevices.clear() // a phone without an earlier device
             registerError = refusal
             val preparer = preparer(signedIn())
             preparer.run()
@@ -377,6 +424,7 @@ class PrepareConnectTest {
             calls.clear()
             devices.clear()
             connectBodies.clear()
+            memoryDevices.clear() // a phone without an earlier device
             val repository = signedIn(account(store))
             val replacedBefore = keys.replaced
             lost = how
@@ -530,6 +578,7 @@ class PrepareConnectTest {
     fun aPhoneRemovedElsewhereIsNotRegisteredAgain() = runBlocking {
         for (gone in listOf(error(404, ErrorCodes.NOT_FOUND), error(409, ErrorCodes.CONFLICT))) {
             calls.clear()
+            memoryDevices.clear() // a phone without an earlier device
             connectError = gone
             val repository = signedIn()
             val preparer = preparer(repository)
@@ -543,6 +592,7 @@ class PrepareConnectTest {
         connectError = null
         devices.clear()
         calls.clear()
+        memoryDevices.newPhone()
         val repository = account().repository
         assertTrue(repository.signIn("rahim@example.com", "password123") is ApiResult.Success)
         memoryDevices.device = CoreDevice("gone", keys.pair!!.publicKey.toBase64())
@@ -794,6 +844,7 @@ class PrepareConnectTest {
         assertNull(memoryDevices.device)
         assertNull(memoryDevices.prepare)
         assertNull(memoryDevices.registering)
+        assertEquals(emptyList<String>(), memoryDevices.earlier)
     }
 
     // Another account
@@ -840,7 +891,7 @@ class PrepareConnectTest {
     }
 
     @Test
-    fun aRequestSentWithoutATokenIsNotSentAgainAsTheNextAccountEither() = runBlocking {
+    fun aRequestWaitingForAFailedRefreshIsNeverSentAlsoNotAsTheNextAccount() = runBlocking {
         val store = MemoryTokenStore()
         signedIn(account(store))
         // A new process: no access token yet, and the refresh cannot answer now.
@@ -848,15 +899,17 @@ class PrepareConnectTest {
         val repository = account.repository
         repository.restore()
         refreshDown = true
-        val held = holding("POST devices", afterHandling = false)
+        val held = holding("POST auth/refresh", afterHandling = false)
         val preparing = launch(Dispatchers.IO) { preparer(repository).run() }
         held.awaitArrival()
-        repository.signOut()
-        signedIn(account, "second@example.com")
+        val signOut = launch(Dispatchers.IO) { repository.signOut() }
+        delay(100)
         held.release.countDown()
+        signOut.join()
+        signedIn(account, "second@example.com")
         preparing.join()
         delay(100)
-        assertEquals("only the 401 of the first account", listOf("POST devices 401"), calls.filter { it.startsWith("POST devices") })
+        assertEquals("nothing of the first account without a token", emptyList<String>(), calls.filter { it.startsWith("POST devices") })
         assertTrue(devices.isEmpty())
         assertTrue(repository.state.value is SessionState.SignedIn)
     }
@@ -935,6 +988,708 @@ class PrepareConnectTest {
         assertEquals("u2", memoryDevices.prepare)
     }
 
+    // Signing in again after a session that ended without sign-out
+
+    @Test
+    fun theSameAccountAgainKeepsThePhonesDevice() = runBlocking {
+        deviceLimit = 1
+        val account = account()
+        val repository = signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        val before = memoryDevices.device
+        expire(repository)
+        calls.clear()
+        signedIn(account)
+        assertNull("not taken over before the Core says it is this account's", memoryDevices.device)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(listOf("GET devices", "POST vpn/connect"), calls)
+        assertEquals(before, memoryDevices.device)
+        assertEquals(1, keys.replaced)
+        assertEquals(1, devices.size)
+        assertEquals(emptyList<String>(), memoryDevices.earlier)
+        calls.clear()
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals("looked up once", listOf("POST vpn/connect"), calls)
+    }
+
+    @Test
+    fun prepareFindsThePhonesDeviceToo() = runBlocking {
+        val account = account()
+        val repository = signedIn(account)
+        preparer(repository).run()
+        expire(repository)
+        calls.clear()
+        signedIn(account)
+        preparer(repository).run()
+        assertEquals(listOf("GET devices", "POST vpn/connect"), calls)
+        assertEquals(setOf("d1"), devices.keys)
+        assertEquals(2, prepared)
+    }
+
+    @Test
+    fun severalSignInsWithoutAConnectStillFindIt() = runBlocking {
+        val account = account()
+        val repository = signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        expire(repository)
+        signedIn(account, "second@example.com")
+        expire(repository)
+        signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(setOf("d1"), devices.keys)
+        assertEquals(1, keys.replaced)
+    }
+
+    @Test
+    fun aDeviceRemovedInTheMeantimeIsRegisteredWithANewKey() = runBlocking {
+        val account = account()
+        val repository = signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        expire(repository)
+        devices.clear()
+        calls.clear()
+        signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(listOf("GET devices", "POST devices", "POST vpn/connect"), calls)
+        assertEquals(2, keys.replaced)
+        assertEquals(setOf("d2"), devices.keys)
+    }
+
+    @Test
+    fun anotherAccountGetsNothingOfTheFirstOne() = runBlocking {
+        val account = account()
+        val repository = signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        val first = memoryDevices.device!!
+        expire(repository)
+        val bodies = mutableListOf<String>()
+        val original = server.dispatcher
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                synchronized(bodies) { bodies += request.path + request.body.clone().readUtf8() }
+                return original.dispatch(request)
+            }
+        }
+        signedIn(account, "second@example.com")
+        assertNull(memoryDevices.device)
+        assertTrue((repository.devices() as ApiResult.Success).value.isEmpty())
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertNotEquals(first.publicKey, memoryDevices.device!!.publicKey)
+        assertEquals("u2", devices[memoryDevices.device!!.id])
+        assertEquals("the first account's device cannot be removed by this one", "u1", devices[first.id])
+        assertFalse("its key and id are not sent", bodies.any { first.publicKey in it || "\"${first.id}\"" in it || it.endsWith("/${first.id}") })
+    }
+
+    @Test
+    fun whenTheListCannotBeReadNothingChanges() = runBlocking {
+        val account = account()
+        val repository = signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        val key = memoryDevices.device!!.publicKey
+        expire(repository)
+        signedIn(account)
+        listError = error(503, "internal_error")
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Failure)
+        assertEquals(1, keys.replaced)
+        assertEquals(listOf(key), memoryDevices.earlier)
+        assertEquals(1, devices.size)
+        listError = null
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(key, memoryDevices.device!!.publicKey)
+        assertEquals(1, devices.size)
+    }
+
+    @Test
+    fun signOutBeforeTheFirstConnectRemovesTheEarlierDevice() = runBlocking {
+        val account = account()
+        val repository = signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        expire(repository)
+        signedIn(account)
+        calls.clear()
+        repository.signOut()
+        assertEquals(listOf("GET devices", "DELETE devices/d1", "POST auth/logout"), calls)
+        assertTrue(devices.isEmpty())
+        assertNothingLeft(repository)
+    }
+
+    @Test
+    fun aLostKeyDoesNotLeaveItsDeviceBehind() = runBlocking {
+        deviceLimit = 1
+        val account = account()
+        val repository = signedIn(account)
+        for (signInAgain in listOf(true, false)) {
+            assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+            val old = devices.keys.single()
+            if (signInAgain) {
+                expire(repository)
+                signedIn(account)
+            }
+            keys.pair = null // the Keystore lost its key for good
+            calls.clear()
+            assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+            assertEquals(listOf("GET devices", "DELETE devices/$old", "POST devices", "POST vpn/connect"), calls)
+            assertEquals(1, devices.size)
+        }
+    }
+
+    @Test
+    fun aCardSignsThePhoneInAgainWithTheSameDevice() = runBlocking {
+        deviceLimit = 1
+        val account = account()
+        val repository = account.repository
+        assertTrue(repository.signInWithCard("4000 0000 0003") is ApiResult.Success)
+        val before = memoryDevices.device
+        expire(repository)
+        calls.clear()
+        assertTrue(repository.signInWithCard("4000 0000 0003") is ApiResult.Success)
+        assertEquals("the phone is known: nothing is registered", """{"code":"400000000003"}""", activations.last())
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(listOf("GET devices", "POST vpn/connect"), calls)
+        assertEquals(before, memoryDevices.device)
+        assertEquals(1, keys.replaced)
+        assertEquals(1, devices.size)
+    }
+
+    @Test
+    fun aCardOfAnotherAccountRegistersANewKey() = runBlocking {
+        val repository = account().repository
+        assertTrue(repository.signInWithCard("4000 0000 0003") is ApiResult.Success)
+        val first = memoryDevices.device!!
+        expire(repository)
+        assertTrue(repository.signInWithCard("4000 0000 0016") is ApiResult.Success)
+        assertFalse(first.publicKey in activations.last())
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertNotEquals(first.publicKey, memoryDevices.device!!.publicKey)
+        assertEquals("u2", devices[memoryDevices.device!!.id])
+    }
+
+    @Test
+    fun aCardWhoseAnswerWasLostDoesNotUseUpTwoSlots() = runBlocking {
+        deviceLimit = 1
+        val repository = account().repository
+        activationLost = true
+        assertTrue(repository.signInWithCard("4000 0000 0003") is ApiResult.NetworkError)
+        assertTrue(repository.signInWithCard("4000 0000 0003") is ApiResult.Success)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(setOf("d1"), devices.keys)
+        assertEquals("d1", memoryDevices.device?.id)
+        assertEquals(1, keys.replaced)
+    }
+
+    @Test
+    fun aRefusedCardLeavesNoTrace() = runBlocking {
+        val repository = account().repository
+        activateError = error(422, ErrorCodes.INVALID_CARD)
+        assertTrue(repository.signInWithCard("4000 0000 0003") is ApiResult.Failure)
+        assertNull(memoryDevices.registering)
+        activateError = null
+        assertTrue(repository.signInWithCard("4000 0000 0003") is ApiResult.Success)
+        assertEquals("registered with the sign-in, as always", "d1", memoryDevices.device?.id)
+    }
+
+    @Test
+    fun aRefusedCardKeepsThePhonesKey() = runBlocking {
+        val account = account()
+        val repository = signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        val pair = keys.pair
+        expire(repository)
+        activateError = error(422, ErrorCodes.INVALID_CARD)
+        assertEquals(ErrorCodes.INVALID_CARD, (repository.signInWithCard("4000 0000 0003") as ApiResult.Failure).code)
+        assertEquals(pair, keys.pair)
+        signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(1, devices.size)
+    }
+
+    // Signing in again after a log-out that could not remove the phone
+
+    /** Log out as the menu does it: the key pair goes too. */
+    private suspend fun logOut(repository: AccountRepository) {
+        repository.signOut()
+        keys.pair = null
+    }
+
+    @Test
+    fun aPhoneThatLogOutCouldNotRemoveIsReplacedAtTheNextSignIn() = runBlocking {
+        deviceLimit = 1
+        val account = account()
+        for (failure in listOf(
+            error(503, "internal_error"),
+            error(429, ErrorCodes.RATE_LIMITED),
+            MockResponse().setResponseCode(502).setBody("<html>"),
+            MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST),
+        )) {
+            memoryDevices.clear()
+            devices.clear()
+            val repository = signedIn(account)
+            assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+            val old = memoryDevices.device!!
+            deleteError = failure
+            logOut(repository)
+            assertEquals(SessionState.SignedOut, repository.state.value)
+            assertNull(memoryDevices.device)
+            assertEquals("still on the account", listOf(old.publicKey), memoryDevices.earlier)
+            deleteError = null
+            signedIn(account)
+            calls.clear()
+            assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+            assertEquals(listOf("GET devices", "DELETE devices/${old.id}", "POST devices", "POST vpn/connect"), calls)
+            assertEquals(setOf(memoryDevices.device!!.id), devices.keys)
+            assertEquals(emptyList<String>(), memoryDevices.earlier)
+        }
+    }
+
+    @Test
+    fun aPhoneThatLogOutCouldNotRemoveIsReplacedWithACardToo() = runBlocking {
+        deviceLimit = 1
+        val repository = account().repository
+        assertTrue(repository.signInWithCard("4000 0000 0003") is ApiResult.Success)
+        deleteError = error(503, "internal_error")
+        logOut(repository)
+        deleteError = null
+        assertTrue(repository.signInWithCard("4000 0000 0003") is ApiResult.Success)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(setOf("d2"), devices.keys)
+        assertEquals("d2", memoryDevices.device?.id)
+    }
+
+    @Test
+    fun aPhoneThatIsGoneAtLogOutIsForgotten() = runBlocking {
+        val repository = signedIn()
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        devices.clear() // removed in the dashboard: 404
+        logOut(repository)
+        assertNothingLeft(repository)
+    }
+
+    @Test
+    fun logOutKeepsTheKeyWhenTheCoreCannotSayWhetherThePhoneIsThere() = runBlocking {
+        deviceLimit = 1
+        val account = account()
+        val repository = signedIn(account)
+        lost = Lost.AFTER_HANDLING
+        assertTrue(repository.vpnConfig("auto") is ApiResult.NetworkError)
+        val key = memoryDevices.registering
+        listError = error(503, "internal_error")
+        logOut(repository)
+        assertEquals(listOf(key), memoryDevices.earlier)
+        assertNull(memoryDevices.registering)
+        listError = null
+        signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(setOf("d2"), devices.keys)
+    }
+
+    @Test
+    fun logOutKeepsTheKeyWhenTheListTakesTooLong() = runBlocking {
+        val account = account(registrationWaitMillis = 100)
+        val repository = signedIn(account)
+        lost = Lost.AFTER_HANDLING
+        repository.vpnConfig("auto")
+        val key = memoryDevices.registering
+        val held = holding("GET devices")
+        withTimeout(3_000) { logOut(repository) }
+        held.release.countDown()
+        assertEquals(listOf(key), memoryDevices.earlier)
+    }
+
+    @Test
+    fun logOutKeepsTheKeyWhenTheSessionCannotBeRead() = runBlocking {
+        deviceLimit = 1
+        assertTrue(signedIn().vpnConfig("auto") is ApiResult.Success)
+        val key = memoryDevices.device!!.publicKey
+        val unreadable = object : TokenStore {
+            val memory = MemoryTokenStore()
+            var broken = true
+            override suspend fun load(): StoredSession? =
+                if (broken) throw SecretUnavailableException(null) else memory.load()
+            override suspend fun save(session: StoredSession) = memory.save(session)
+            override suspend fun clear() = memory.clear()
+        }
+        val account = account(unreadable)
+        account.repository.restoreIfNeeded()
+        logOut(account.repository)
+        assertEquals(SessionState.SignedOut, account.repository.state.value)
+        assertEquals(listOf(key), memoryDevices.earlier)
+        signedIn(account)
+        assertTrue(account.repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(setOf("d2"), devices.keys)
+    }
+
+    @Test
+    fun logOutOfASessionThatHasEndedKeepsTheKey() = runBlocking {
+        val repository = signedIn()
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        val key = memoryDevices.device!!.publicKey
+        expire(repository)
+        logOut(repository)
+        assertEquals("nobody removed it", listOf(key), memoryDevices.earlier)
+        logOut(repository)
+        assertEquals(listOf(key), memoryDevices.earlier)
+    }
+
+    @Test
+    fun anotherAccountAfterSuchALogOutGetsNothingOfTheFirstOne() = runBlocking {
+        val account = account()
+        val repository = signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        val old = memoryDevices.device!!
+        deleteError = error(503, "internal_error")
+        logOut(repository)
+        deleteError = null
+        calls.clear()
+        signedIn(account, "second@example.com")
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals("only the look at its own list more", listOf("GET devices", "POST devices", "POST vpn/connect"), calls)
+        assertNotEquals(old.publicKey, memoryDevices.device!!.publicKey)
+        assertEquals(mapOf(old.id to "u1", memoryDevices.device!!.id to "u2"), devices.toMap())
+        assertEquals("for the first account's next sign-in", listOf(old.publicKey), memoryDevices.earlier)
+    }
+
+    @Test
+    fun deletingTheAccountKeepsNothing() = runBlocking {
+        val account = account()
+        val repository = signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        deleteError = error(503, "internal_error")
+        logOut(repository)
+        signedIn(account)
+        assertTrue(memoryDevices.earlier.isNotEmpty())
+        assertTrue(repository.deleteAccount("password123") is ApiResult.Success)
+        assertNothingLeft(repository)
+    }
+
+    @Test
+    fun theKeptKeyIsNoDeadEnd() = runBlocking {
+        val account = account()
+        val repository = signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        deleteError = error(503, "internal_error")
+        logOut(repository)
+        signedIn(account)
+        // The Core cannot answer the look or the removal: a passing error, and the next try goes on.
+        for (passing in listOf(error(503, "internal_error"), error(429, ErrorCodes.RATE_LIMITED))) {
+            listError = passing
+            assertEquals(ConnectRoute.RETRY, ConnectErrorRouting.route(repository.vpnConfig("auto"), true, false))
+            listError = null
+            deleteError = passing
+            assertEquals(ConnectRoute.RETRY, ConnectErrorRouting.route(repository.vpnConfig("auto"), true, false))
+            assertTrue(memoryDevices.earlier.isNotEmpty())
+        }
+        // The Core refuses the removal for good: the phone connects anyway, and a later session tries again.
+        val left = memoryDevices.earlier
+        deleteError = error(403, ErrorCodes.FORBIDDEN)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(left, memoryDevices.earlier)
+        logOut(repository)
+        deleteError = null
+        signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals("both are gone", setOf(memoryDevices.device!!.id), devices.keys)
+        assertEquals(emptyList<String>(), memoryDevices.earlier)
+    }
+
+    // Several accounts on one phone
+
+    /** Signs in as u1 or u2, by e-mail or by card. */
+    private suspend fun signInAs(repository: AccountRepository, user: String, card: Boolean) {
+        val result = when {
+            card -> repository.signInWithCard(if (user == "u1") "4000 0000 0003" else "4000 0000 0016")
+            else -> repository.signIn(if (user == "u1") "rahim@example.com" else "second@example.com", "password123")
+        }
+        assertTrue(result is ApiResult.Success)
+    }
+
+    private fun devicesOf(user: String) = devices.filterValues { it == user }.keys
+
+    /** Signed in as [user] on a phone that is registered there; the session then ends without sign-out. */
+    private suspend fun leftBehind(repository: AccountRepository, user: String, card: Boolean = false): CoreDevice {
+        signInAs(repository, user, card)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        return memoryDevices.device!!.also { expire(repository) }
+    }
+
+    @Test
+    fun anAccountFindsItsDeviceAfterAnotherOneUsedThePhone() = runBlocking {
+        deviceLimit = 1
+        for (firstCard in listOf(false, true)) for (otherCard in listOf(false, true)) for (otherLogsOut in listOf(true, false)) {
+            val case = "first by card $firstCard, other by card $otherCard, other logs out $otherLogsOut"
+            memoryDevices.newPhone()
+            devices.clear()
+            keys.pair = null
+            val repository = account().repository
+            leftBehind(repository, "u1", firstCard)
+            signInAs(repository, "u2", otherCard)
+            assertTrue(case, repository.vpnConfig("auto") is ApiResult.Success)
+            if (otherLogsOut) logOut(repository) else expire(repository)
+
+            signInAs(repository, "u1", firstCard)
+            calls.clear()
+            assertTrue(case, repository.vpnConfig("auto") is ApiResult.Success)
+            assertEquals(case, setOf(memoryDevices.device!!.id), devicesOf("u1"))
+            assertEquals("one look for all keys", 1, calls.count { it == "GET devices" })
+            calls.clear()
+            assertTrue(case, repository.vpnConfig("auto") is ApiResult.Success)
+            assertEquals("none once the phone is registered", listOf("POST vpn/connect"), calls)
+
+            // The other one too, whether or not its device was left behind.
+            expire(repository)
+            signInAs(repository, "u2", otherCard)
+            assertTrue(case, repository.vpnConfig("auto") is ApiResult.Success)
+            assertEquals(case, setOf(memoryDevices.device!!.id), devicesOf("u2"))
+        }
+    }
+
+    @Test
+    fun twoLogOutsThatRemovedNothingAreBothMadeUpFor() = runBlocking {
+        deviceLimit = 1
+        for (order in listOf(listOf("u1", "u2"), listOf("u2", "u1"))) {
+            memoryDevices.newPhone()
+            devices.clear()
+            val repository = account().repository
+            for (user in listOf("u1", "u2")) {
+                signInAs(repository, user, card = false)
+                assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+                deleteError = error(503, "internal_error")
+                logOut(repository)
+                deleteError = null
+            }
+            for (user in order) {
+                signInAs(repository, user, card = false)
+                assertTrue("$order: $user", repository.vpnConfig("auto") is ApiResult.Success)
+                logOut(repository)
+            }
+            assertTrue("$order", devices.isEmpty())
+        }
+    }
+
+    @Test
+    fun anErrorPageInsteadOfTheRemovalIsNotTheCoresRefusal() = runBlocking {
+        deviceLimit = 1
+        val account = account()
+        val repository = signedIn(account)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        deleteError = error(503, "internal_error")
+        logOut(repository)
+        signedIn(account)
+        deleteError = MockResponse().setResponseCode(403).setBody("<html>")
+        val left = memoryDevices.earlier
+        calls.clear()
+        assertTrue(repository.vpnConfig("auto") is ApiResult.UnexpectedResponse)
+        assertEquals(left, memoryDevices.earlier)
+        assertEquals("nothing registered beside it", listOf("GET devices", "DELETE devices/d1"), calls)
+        deleteError = null
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(setOf(memoryDevices.device!!.id), devices.keys)
+    }
+
+    /** Puts a device of [user] on the Core that this phone registered in an earlier session. */
+    private fun earlierDevice(user: String, publicKey: String): String {
+        val id = newDevice(user)
+        publicKeys[id] = publicKey
+        memoryDevices.earlier += publicKey
+        return id
+    }
+
+    @Test
+    fun ofSeveralDevicesTheOneWithThePhonesKeyIsUsedAndTheOthersRemoved() = runBlocking {
+        val repository = account().repository
+        val own = leftBehind(repository, "u1")
+        val old = earlierDevice("u1", "old-1")
+        val others = earlierDevice("u2", "other")
+        val removedElsewhere = earlierDevice("u1", "old-2")
+        val notNow = earlierDevice("u1", "old-3")
+        devices.remove(removedElsewhere)
+        signInAs(repository, "u1", card = true)
+        calls.clear()
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(listOf("GET devices", "DELETE devices/$old", "DELETE devices/$notNow", "POST vpn/connect"), calls)
+        assertEquals(own, memoryDevices.device)
+        assertEquals(mapOf(own.id to "u1", others to "u2"), devices.toMap())
+        assertEquals("the Core cannot say whose the second is", listOf("other", "old-2"), memoryDevices.earlier)
+    }
+
+    @Test
+    fun aFailedRemovalDoesNotKeepAPhoneThatHasItsDeviceFromConnecting() = runBlocking {
+        val repository = account().repository
+        val own = leftBehind(repository, "u1")
+        earlierDevice("u1", "old")
+        signInAs(repository, "u1", card = false)
+        deleteError = error(503, "internal_error")
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(own, memoryDevices.device)
+        assertEquals("for the next session", listOf("old"), memoryDevices.earlier)
+        calls.clear()
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(listOf("POST vpn/connect"), calls)
+    }
+
+    @Test
+    fun aRemovalThatFailsHalfwayGoesOnWithTheRest() = runBlocking {
+        val repository = signedIn()
+        val first = earlierDevice("u1", "old-1")
+        val second = earlierDevice("u1", "old-2")
+        val held = holding("DELETE devices/$second", afterHandling = false)
+        val connect = async(Dispatchers.IO) { repository.vpnConfig("auto") }
+        held.awaitArrival()
+        deleteError = error(503, "internal_error")
+        held.release.countDown()
+        assertTrue(connect.await() is ApiResult.Failure)
+        assertEquals("only what is still there", listOf("old-2"), memoryDevices.earlier)
+        assertFalse(first in devices)
+        deleteError = null
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(setOf(memoryDevices.device!!.id), devices.keys)
+    }
+
+    @Test
+    fun aLostAnswerIsFoundWhileOtherAccountsKeysAreKept() = runBlocking {
+        deviceLimit = 1
+        val repository = signedIn()
+        earlierDevice("u2", "other")
+        lost = Lost.AFTER_HANDLING
+        assertTrue(repository.vpnConfig("auto") is ApiResult.NetworkError)
+        calls.clear()
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(listOf("GET devices", "POST vpn/connect"), calls)
+        assertEquals(1, keys.replaced)
+        assertEquals(listOf("other"), memoryDevices.earlier)
+    }
+
+    @Test
+    fun signOutRemovesThisAccountsEarlierDevicesOnly() = runBlocking {
+        val repository = signedIn()
+        val old = earlierDevice("u1", "old")
+        val others = earlierDevice("u2", "other")
+        calls.clear()
+        repository.signOut()
+        assertEquals(listOf("GET devices", "DELETE devices/$old", "POST auth/logout"), calls)
+        assertEquals(setOf(others), devices.keys)
+        assertEquals(listOf("other"), memoryDevices.earlier)
+    }
+
+    @Test
+    fun signOutWithoutAnAnswerKeepsAllKeysAndDoesNotWaitForEachOne() = runBlocking {
+        val repository = signedIn()
+        val old = earlierDevice("u1", "old")
+        lost = Lost.AFTER_HANDLING
+        listOf("old-2", "old-3").forEach { earlierDevice("u1", it) }
+        deleteError = error(403, ErrorCodes.FORBIDDEN) // lets the registration go ahead
+        assertTrue(repository.vpnConfig("auto") is ApiResult.NetworkError)
+        val own = memoryDevices.registering!!
+        deleteError = error(503, "internal_error")
+        calls.clear()
+        repository.signOut()
+        assertEquals(listOf("GET devices", "DELETE devices/$old", "POST auth/logout"), calls)
+        assertEquals(listOf(own, "old", "old-2", "old-3"), memoryDevices.earlier)
+    }
+
+    @Test
+    fun deletingTheAccountForgetsItsKeysOnly() = runBlocking {
+        val repository = signedIn()
+        earlierDevice("u1", "old")
+        earlierDevice("u2", "other")
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        memoryDevices.earlier += "old-2"
+        publicKeys[newDevice("u1")] = "old-2"
+        assertTrue(repository.deleteAccount("password123") is ApiResult.Success)
+        assertEquals(listOf("other"), memoryDevices.earlier)
+        assertNull(memoryDevices.device)
+    }
+
+    @Test
+    fun anAccountThatIsNotDeletedKeepsItsKeys() = runBlocking {
+        val repository = signedIn()
+        earlierDevice("u1", "old")
+        val original = server.dispatcher
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.path!!.endsWith("/profile/delete")) error(403, "invalid_password") else original.dispatch(request)
+        }
+        assertTrue(repository.deleteAccount("wrong") is ApiResult.Failure)
+        assertEquals(listOf("old"), memoryDevices.earlier)
+    }
+
+    @Test
+    fun theEarlierKeysAreNeverSentOrLogged() = runBlocking {
+        val sent = Collections.synchronizedList(mutableListOf<String>())
+        val original = server.dispatcher
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                sent += "${request.path} ${request.headers} ${request.body.clone().readUtf8()}"
+                return original.dispatch(request)
+            }
+        }
+        val repository = account().repository
+        val first = leftBehind(repository, "u1")
+        sent.clear()
+        for (card in listOf(false, true)) leftBehind(repository, "u2", card)
+        signInAs(repository, "u2", card = true)
+        repository.signOut()
+        signInAs(repository, "u2", card = false)
+        assertTrue(repository.deleteAccount("password123") is ApiResult.Success)
+        assertEquals(listOf(first.publicKey), memoryDevices.earlier)
+        assertFalse(sent.any { first.publicKey in it })
+        assertFalse(logs.any { first.publicKey in it })
+    }
+
+    // The Keystore does not answer now
+
+    private fun realKeys(box: TroubledBox): DeviceKeyStore {
+        val dataStore = PreferenceDataStoreFactory.create(scope = storeScope) { folder.root.resolve("account.preferences_pb") }
+        return DeviceKeyStore(dataStore, box, sleep = { })
+    }
+
+    @Test
+    fun aBusyKeystoreFailsTheConnectAndChangesNothing() = runBlocking {
+        deviceLimit = 1
+        val box = TroubledBox()
+        val real = realKeys(box)
+        val repository = repository(account(), real)
+        assertTrue(repository.signIn("rahim@example.com", "password123") is ApiResult.Success)
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        val before = memoryDevices.device
+        calls.clear()
+        box.failures = Int.MAX_VALUE
+        val result = repository.vpnConfig("auto")
+        assertEquals("shown as a passing error with Retry", ConnectRoute.RETRY, ConnectErrorRouting.route(result, true, false))
+        assertTrue(result is ApiResult.UnexpectedResponse)
+        assertTrue(calls.isEmpty())
+        assertEquals(before, memoryDevices.device)
+        box.failures = 0
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(listOf("POST vpn/connect"), calls)
+        assertEquals("the same device and key", before, memoryDevices.device)
+        assertEquals(before!!.publicKey, real.current()!!.publicKey.toBase64())
+        assertEquals(1, devices.size)
+    }
+
+    @Test
+    fun aBusyKeystoreAtTheFirstConnectRegistersNothing() = runBlocking {
+        val box = TroubledBox()
+        val repository = repository(account(), realKeys(box))
+        assertTrue(repository.signIn("rahim@example.com", "password123") is ApiResult.Success)
+        box.sealFails = true
+        assertTrue(repository.vpnConfig("auto") is ApiResult.UnexpectedResponse)
+        assertTrue(calls.isEmpty())
+        box.sealFails = false
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(1, devices.size)
+    }
+
+    @Test
+    fun aCardSignInWorksWhileTheKeystoreDoesNot() = runBlocking {
+        val box = TroubledBox()
+        box.sealFails = true
+        val repository = repository(account(), realKeys(box))
+        assertTrue(repository.signInWithCard("4000 0000 0003") is ApiResult.Success)
+        box.sealFails = false
+        assertTrue(repository.vpnConfig("auto") is ApiResult.Success)
+        assertEquals(1, devices.size)
+    }
+
     // Polling
 
     @Test
@@ -950,7 +1705,7 @@ class PrepareConnectTest {
         }
         server.dispatcher = polling
         val account = TestAccount(
-            server.url("/").toString(), keys = keys, devices = memoryDevices,
+            baseUrl(), keys = keys, devices = memoryDevices,
             pollIntervalMillis = AccountRepository.POLL_INTERVAL_MILLIS,
             pollTimeoutMillis = AccountRepository.POLL_TIMEOUT_MILLIS,
             sleep = { waits += it },

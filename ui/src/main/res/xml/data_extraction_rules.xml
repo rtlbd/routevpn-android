@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later. allowBackup="false" turns cloud backup off, but some manufacturers'
+     phone-to-phone transfer ignores it. Account data must not move to another phone: the values
+     sealed with this phone's Keystore key cannot be read there, and a phone that knows this phone's
+     public key, but not its key pair, would remove this phone from the account. RouteVPN.conf holds
+     this phone's private key. Keep in step with DataExtractionRulesTest. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="datastore/account.preferences_pb" />
+        <exclude domain="file" path="datastore/account_snapshot.preferences_pb" />
+        <exclude domain="file" path="datastore/network_profile.preferences_pb" />
+        <exclude domain="file" path="RouteVPN.conf" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="datastore/account.preferences_pb" />
+        <exclude domain="file" path="datastore/account_snapshot.preferences_pb" />
+        <exclude domain="file" path="datastore/network_profile.preferences_pb" />
+        <exclude domain="file" path="RouteVPN.conf" />
+    </device-transfer>
+</data-extraction-rules>

@@ -7,6 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.Interceptor
+import okhttp3.OkHttpClient
 import org.amnezia.awg.account.api.ApiClientFactory
 import org.amnezia.awg.account.api.ApiConfig
 import org.amnezia.awg.account.api.ApiTokenRefresher
@@ -18,7 +19,9 @@ import org.amnezia.awg.account.session.StoredSession
 import org.amnezia.awg.account.session.TokenStore
 import org.amnezia.awg.account.store.AccountSnapshot
 import org.amnezia.awg.account.store.AccountSnapshotCache
+import org.amnezia.awg.account.store.SecretBox
 import org.amnezia.awg.crypto.KeyPair
+import java.security.ProviderException
 
 /** Stored session kept in memory; counts writes so tests can check rotation. */
 class MemoryTokenStore(var stored: StoredSession? = null) : TokenStore {
@@ -82,12 +85,56 @@ class MemoryCoreDeviceStore(@Volatile var device: CoreDevice? = null) : CoreDevi
     override suspend fun set(device: CoreDevice) {
         this.device = device
         registering = null
+        earlier = earlier - device.publicKey
     }
 
-    override suspend fun clear() {
+    @Volatile
+    var earlier: List<String> = emptyList()
+
+    override suspend fun earlierKeys() = earlier
+
+    override suspend fun forgetEarlierKey(publicKey: String) {
+        earlier = earlier - publicKey
+    }
+
+    /** Nothing stored, as after an installation. */
+    fun newPhone() {
         device = null
         prepare = null
         registering = null
+        earlier = emptyList()
+    }
+
+    override suspend fun clear(leftKey: String?) {
+        device = null
+        prepare = null
+        registering = null
+        if (leftKey != null) earlier = CoreDeviceStore.withNewest(leftKey, earlier)
+    }
+}
+
+/** A box whose key store has trouble: the next [failures] calls of [open] throw [error]. */
+class TroubledBox(var error: Exception = ProviderException("Keystore busy")) : SecretBox {
+    @Volatile
+    var failures = 0
+
+    /** [seal] throws [error] too. */
+    @Volatile
+    var sealFails = false
+    var opens = 0
+
+    override fun seal(plain: ByteArray): ByteArray {
+        if (sealFails) throw error
+        return byteArrayOf(7) + plain.map { (it.toInt() xor 0x5a).toByte() }
+    }
+
+    override fun open(sealed: ByteArray): ByteArray {
+        opens++
+        if (failures > 0) {
+            failures--
+            throw error
+        }
+        return sealed.copyOfRange(1, sealed.size).map { (it.toInt() xor 0x5a).toByte() }.toByteArray()
     }
 }
 
@@ -129,7 +176,7 @@ class MemoryNetworkProfileCache(initial: CachedNetworkProfile? = null) : Network
 
 class TestAccount(
     baseUrl: String,
-    val store: MemoryTokenStore = MemoryTokenStore(),
+    val store: TokenStore = MemoryTokenStore(),
     testInterceptor: Interceptor? = null,
     device: DeviceIdentity = DeviceIdentity("Pixel 8", "1.0.0"),
     val keys: MemoryDeviceKeys = MemoryDeviceKeys(),
@@ -141,10 +188,12 @@ class TestAccount(
     registrationWaitMillis: Long = AccountRepository.REGISTRATION_WAIT_MILLIS,
     sleep: suspend (Long) -> Unit = { delay(it) },
     log: (String, Throwable?) -> Unit = { _, _ -> },
+    client: OkHttpClient.Builder.() -> Unit = {},
+    elapsedClock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val config = ApiConfig(baseUrl = baseUrl, userAgent = "RouteVPN/test", testInterceptor = testInterceptor)
-    private val base = ApiClientFactory.baseClient(config)
-    val session = SessionManager(store, ApiTokenRefresher(ApiClientFactory.refreshApi(config, base)))
+    private val base = ApiClientFactory.baseClient(config).newBuilder().apply(client).build()
+    val session = SessionManager(store, ApiTokenRefresher(ApiClientFactory.refreshApi(config, base)), elapsedClock)
     val api = ApiClientFactory.routeApi(config, session, base)
     val repository = AccountRepository(
         api,

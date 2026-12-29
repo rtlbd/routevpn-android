@@ -10,6 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.amnezia.awg.account.store.DataStoreCoreDeviceStore
 import org.amnezia.awg.account.store.DeviceKeyStore
@@ -20,6 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -111,10 +113,37 @@ class DeviceKeyStoreTest {
         assertNull("a stored device ends its registration", store.registeringKey())
         store.setPrepareAccount("u1")
         store.setRegisteringKey("key-3")
+        assertEquals(emptyList<String>(), store.earlierKeys())
+        store.clear(leftKey = "key-3")
+        assertNull(store.get())
+        assertEquals("kept for the next sign-in", listOf("key-3"), store.earlierKeys())
+        store.set(CoreDevice("dev-3", "key-3"))
+        assertEquals("found again", emptyList<String>(), store.earlierKeys())
+        store.setPrepareAccount("u1")
+        store.setRegisteringKey("key-3")
         store.clear()
         assertNull(store.get())
         assertNull(store.registeringKey())
         assertNull("sign-out and a removed phone leave nothing to prepare", store.prepareAccount())
+    }
+
+    @Test
+    fun theLastFiveEarlierKeysAreKeptNewestFirst() = runBlocking {
+        val dataStore = dataStore()
+        val store = DataStoreCoreDeviceStore(dataStore)
+        for (n in 1..6) store.clear(leftKey = "key-$n=")
+        val stored = DataStoreCoreDeviceStore(dataStore)
+        assertEquals("the oldest is pushed out", listOf("key-6=", "key-5=", "key-4=", "key-3=", "key-2="), stored.earlierKeys())
+        store.clear(leftKey = "key-4=")
+        assertEquals("not twice", listOf("key-4=", "key-6=", "key-5=", "key-3=", "key-2="), stored.earlierKeys())
+        store.set(CoreDevice("dev", "key-6="))
+        store.forgetEarlierKey("key-3=")
+        store.forgetEarlierKey("unknown")
+        store.clear()
+        assertEquals("the others stay", listOf("key-4=", "key-5=", "key-2="), stored.earlierKeys())
+        listOf("key-4=", "key-5=", "key-2=").forEach { store.forgetEarlierKey(it) }
+        assertEquals(emptyList<String>(), stored.earlierKeys())
+        assertTrue("nothing is left in the file", dataStore.data.first().asMap().isEmpty())
     }
 
     @Test

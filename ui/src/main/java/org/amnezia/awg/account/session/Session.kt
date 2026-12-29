@@ -42,7 +42,10 @@ data class StoredSession(
 }
 
 sealed interface SessionState {
-    /** Before [SessionManager.restore] has read the stored session. */
+    /**
+     * [SessionManager.restore] has not read the stored session: not called yet, or it cannot be read
+     * now (a busy Keystore). There may be an account; never treat it as signed out.
+     */
     data object Unknown : SessionState
 
     data object SignedOut : SessionState
@@ -52,7 +55,10 @@ sealed interface SessionState {
 
 /** Persistence for [StoredSession]; implementations encrypt it at rest. */
 interface TokenStore {
-    /** The stored session, or null if there is none or it can no longer be read. */
+    /**
+     * The stored session, or null if there is none or it is lost for good. Throws if it cannot be
+     * read now; it is then still stored.
+     */
     suspend fun load(): StoredSession?
 
     suspend fun save(session: StoredSession)

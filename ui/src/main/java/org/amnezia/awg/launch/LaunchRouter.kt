@@ -13,7 +13,10 @@ enum class LaunchDestination {
      */
     UNAVAILABLE,
 
-    /** Signed in: the VPN home screen. */
+    /**
+     * Signed in: the VPN home screen. Also when the stored session cannot be read now: that screen
+     * shows the error with Retry and reads it again when it comes back.
+     */
     VPN,
 
     /** Signed out: the login screen. */
@@ -24,7 +27,7 @@ object LaunchRouter {
     /** [state] is the session after `AccountRepository.restoreIfNeeded()`. */
     fun destination(accountAvailable: Boolean, state: SessionState): LaunchDestination = when {
         !accountAvailable -> LaunchDestination.UNAVAILABLE
-        state is SessionState.SignedIn -> LaunchDestination.VPN
-        else -> LaunchDestination.AUTH
+        state is SessionState.SignedOut -> LaunchDestination.AUTH
+        else -> LaunchDestination.VPN
     }
 }

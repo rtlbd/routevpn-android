@@ -18,7 +18,7 @@ and to this codebase.
 | Server endpoints | Same | Server blocking |
 | Account access/refresh tokens, prepaid card numbers | `account/session/SessionManager` keeps the access token in memory only; the refresh token and user are sealed by `account/store/KeystoreSecretBox` (AES-GCM, API 23+; `UnencryptedSecretBox` on API 21–22) in the DataStore `account`. Card numbers are sent once at sign-in and never stored | Account takeover, subscription abuse |
 | RouteVPN device WireGuard key pair | `account/store/DeviceKeyStore`: created on the phone, private key sealed by the same `SecretBox` in the DataStore `account`; only the public key is sent (`POST /vpn/config`). The "RouteVPN" tunnel config (with that private key) is stored by `FileConfigStore` like any tunnel | Impersonate the device on the VPN server |
-| This phone's Core device id, its public key, the prepare marker (an account id) and the public key of a registration without an answer yet | `account/store/DataStoreCoreDeviceStore` in the DataStore `account`, not encrypted (no secret in it). Cleared on every sign-in, sign-out and account deletion, and when this phone is removed from the devices | Low. Never logged |
+| This phone's Core device id, its public key, the prepare marker (an account id), the public key of a registration without an answer yet, and the last five public keys of devices from earlier sessions that may still be on the Core | `account/store/DataStoreCoreDeviceStore` in the DataStore `account`, not encrypted (no secret in it). Cleared on every sign-in, sign-out and account deletion (only those last public keys stay: one is added after a session that ended without sign-out or a sign-out that could not remove the device, and goes when that device is used again or removed; they may be other accounts', so account deletion clears only its own), and when this phone is removed from the devices | Low. Never logged |
 | Settings (`UserKnobs`, `QuickTileState`, split tunnelling) | DataStore `settings` (`preferencesDataStoreFile("settings")`); split tunnelling keeps on/off, mode and two package lists under `routevpn_split_tunnel_*` (`splittunnel/SplitTunnelStore`), kept after sign-out | Low (package names say which apps are installed: never logged, only counts); never put secrets here |
 | Fleet network profile (`account/network`: interface address, DNS, routes, every fleet server's endpoint, public key and AWG obfuscation values; no private key) | Own DataStore `network_profile` (`NetworkProfileStore`, one versioned JSON value with the device id, `ETag` and fetch time, re-checked by `NetworkProfileParser` on every read), from `GET /devices/{id}/network`; a second key `network_profile_limits` holds only refresh timestamps (`RefreshLimits`) and survives the clears below. App-private, not encrypted, like the tunnel config. Cleared on sign-out (`RouteSignOutSteps.clearNetworkProfile`), by a `404` and when the device id changes; a profile of another device id is never returned | Same as the config's endpoints and obfuscation values (server blocking, fingerprinting). Server-supplied input: endpoints, keys and obfuscation keys/values are validated (no newlines, no `#`, known AWG keys only) before anything can turn them into config lines. Never logged (`toString` of the DTOs and models prints counts and key names only) |
 | Account snapshot (`account/store/AccountSnapshot`: last plan name, status, end date and device counts, last region list, server of the last config: region, country, city) | Own DataStore `account_snapshot` (`AccountSnapshotStore`, one versioned JSON value with the account id), written by `AccountRepository` from `GET subscriptions/current`, `GET vpn/servers` and the VPN screen's connects. App-private, not encrypted (no secret in it). Read only for the signed-in account id; cleared on every sign-in, sign-out and account deletion | Low (which plan, when it ends, which server). Display only: a stored plan never decides a connect (the Core does). Never logged |
@@ -40,11 +40,16 @@ and to this codebase.
    shows and exports the app's `AmneziaWG/` tags as `RouteVPN/` (`util/LogTags`); that is
    presentation only and redacts nothing.
 3. **Backups stay off.** `android:allowBackup="false"` is set in `ui/src/main/AndroidManifest.xml`;
-   keep it. If you ever enable backup, add `dataExtractionRules`/`fullBackupContent` that exclude
-   `files/*.conf`, DataStore, and token storage.
+   keep it. Some manufacturers' phone-to-phone transfer ignores it on Android 12+, so
+   `res/xml/data_extraction_rules.xml` also excludes the DataStores `account`, `account_snapshot` and
+   `network_profile` and `RouteVPN.conf`. A new file with account data or sealed values goes in there
+   and in `DataExtractionRulesTest`. If you ever enable backup, replace `fullBackupContent="false"`
+   with rules too and exclude every `files/*.conf`.
 4. **Tokens:** store refresh tokens encrypted with a Keystore-backed AES-GCM key (see below); keep
-   access tokens in memory only. Rotate refresh tokens on every use; on 401 refresh once, then
-   force re-login. Clear tokens, cached configs and `UserKnobs.runningTunnels` on logout and bring
+   access tokens in memory only. Rotate refresh tokens on every use; on 401 refresh once.
+   Force re-login only when the Core itself refuses the refresh token (`400` with its error envelope
+   and `invalid_token`); any other answer or none keeps the session (`docs/api/core-api.md`, "When the
+   refresh fails"). Clear tokens, cached configs and `UserKnobs.runningTunnels` on logout and bring
    the tunnel down first. Do not parse JWTs for authorisation decisions on the client; the server
    decides. Reading `exp` to schedule a refresh is fine.
    `androidx.security:security-crypto` (EncryptedSharedPreferences) is deprecated; do not add it.
@@ -105,7 +110,10 @@ KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").app
   at boot without the user present. (The app has no biometric prompt any more; if UI gating comes
   back, keep it separate from storage encryption.)
 - Handle `KeyPermanentlyInvalidatedException` / Keystore loss: wipe and re-fetch from the server,
-  never crash in `Application.onCreate`.
+  never crash in `Application.onCreate`. Any other Keystore error may pass: delete, replace and
+  register nothing. `account/store/SealedValues` decides which it is; read sealed values through it,
+  and never create a Keystore key while opening. A new sealed value belongs in `SealedValues.KEYS`:
+  sign-out deletes the Keystore key when none of them is stored.
 - Prefer DataStore (already a dependency) holding encrypted blobs over new crypto libraries.
 
 ## API client (RouteVPN backend)

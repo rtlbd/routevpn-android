@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import org.amnezia.awg.account.AccountContainer
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.session.SessionState
+import org.amnezia.awg.vpn.ConnectErrorRouting
 
 /** The devices of the account (Devices design): list from `/devices`, usage from `/subscription`, Remove. */
 class DevicesViewModel(account: AccountContainer) : ViewModel() {
@@ -76,7 +77,7 @@ class DevicesViewModel(account: AccountContainer) : ViewModel() {
             _state.update {
                 it.copy(
                     list = if (devicesResult is ApiResult.Success) ListState.Loaded(DeviceItem.list(devicesResult.value))
-                    else ListState.Failed(devicesResult),
+                    else ListState.Failed(shown(devicesResult)),
                     subscription = (subscriptionResult as? ApiResult.Success)?.let { ok -> SubscriptionSummary.of(ok.value) },
                 )
             }
@@ -103,10 +104,14 @@ class DevicesViewModel(account: AccountContainer) : ViewModel() {
                 _events.send(Event.Removed(device.name))
                 load(showProgress = false)
             } else {
-                _events.send(Event.RemoveFailed(result))
+                _events.send(Event.RemoveFailed(shown(result)))
             }
         }
     }
+
+    /** Never "session ended" while the user is still signed in (the token refresh failed for now). */
+    private fun shown(result: ApiResult<*>): ApiResult<*> =
+        ConnectErrorRouting.shown(result, signedOut = repository.state.value is SessionState.SignedOut)
 
     companion object {
         fun factory(account: AccountContainer): ViewModelProvider.Factory = viewModelFactory {

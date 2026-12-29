@@ -8,9 +8,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.AppConfigDto
 import org.amnezia.awg.account.api.ErrorCodes
+import org.amnezia.awg.account.api.LocationDto
 import org.amnezia.awg.account.api.SubscriptionDto
 import org.amnezia.awg.account.api.VpnConfigDto
+import org.amnezia.awg.account.session.AccountKind
+import org.amnezia.awg.account.session.AccountUser
 import org.amnezia.awg.account.session.SessionState
+import org.amnezia.awg.account.store.SecretUnavailableException
 import org.amnezia.awg.appinfo.AppInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,6 +22,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.security.ProviderException
 
 class VpnControllerTest {
     private fun failure(code: String, status: Int = 400) = ApiResult.Failure(status, code, null)
@@ -285,7 +290,7 @@ class VpnControllerTest {
 
     @Test
     fun failedRefreshWhileStillSignedInOffersRetryNotLogin() = vpnTest {
-        // POST /auth/refresh answered 503: the session is kept, the call went out without a token.
+        // 401, then POST /auth/refresh answered 503: the session is kept, the call ends with its 401.
         account.subscription = failure(ErrorCodes.INVALID_TOKEN, 401)
         start()
         assertTrue(effects.none { it is VpnEffect.SessionEnded })
@@ -394,5 +399,56 @@ class VpnControllerTest {
         assertEquals(VpnLook.ON, state.look)
         assertNull(state.connectedSince)
         assertFalse(state.working)
+    }
+
+    @Test
+    fun aSessionThatCannotBeReadNowIsTriedAgainWithoutLogin() = vpnTest {
+        wall = 1_798_000_000_000L // before the plan ends
+        account.session.value = SessionState.Unknown
+        account.subscription = ApiResult.UnexpectedResponse(null, null)
+        account.locations = ApiResult.UnexpectedResponse(null, null)
+        start()
+        assertEquals(ApiResult.UnexpectedResponse(null, null), state.loadError)
+        assertTrue("no login screen", effects.none { it is VpnEffect.SessionEnded })
+
+        // Retry, or coming back to the screen: now it can be read, but the Core cannot be reached.
+        account.onSubscription = {
+            account.session.value = SessionState.SignedIn(AccountUser("u1", AccountKind.EMAIL, "user@example.com"))
+        }
+        account.storedSubscription = ACTIVE_SUBSCRIPTION
+        account.storedLocations = listOf(LocationDto("sg", "SG", listOf("Singapore")))
+        controller.onVisible()
+        until { it.subscription != null }
+        settle()
+        assertEquals("the stored copy, as at a normal start", ACTIVE_SUBSCRIPTION, state.subscription)
+        assertNull(state.loadError)
+
+        account.subscription = ApiResult.Success(ACTIVE_SUBSCRIPTION)
+        account.locations = ApiResult.Success(account.storedLocations!!)
+        controller.retryLoad()
+        until { !it.subscriptionStored }
+    }
+
+    @Test
+    fun aSessionThatTurnsOutToBeGoneOpensLogin() = vpnTest {
+        account.session.value = SessionState.Unknown
+        account.subscription = ApiResult.UnexpectedResponse(null, null)
+        start()
+        account.session.value = SessionState.SignedOut
+        settle()
+        assertEquals(1, effects.count { it is VpnEffect.SessionEnded })
+    }
+
+    @Test
+    fun aDeviceKeyThatCannotBeReadNowOffersRetry() = vpnTest {
+        keys = DeviceKeySource { throw SecretUnavailableException(ProviderException("Keystore busy")) }
+        start()
+        controller.connect()
+        settle()
+        until { !it.working }
+        val notice = notices.single() as VpnNotice.Api
+        assertEquals(NoticeAction.RETRY, notice.action)
+        assertTrue(notice.result is ApiResult.UnexpectedResponse)
+        assertEquals(0, tunnel.ups)
     }
 }

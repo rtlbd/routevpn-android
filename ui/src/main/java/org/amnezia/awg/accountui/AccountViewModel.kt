@@ -27,6 +27,7 @@ import org.amnezia.awg.account.session.SessionState
 import org.amnezia.awg.appinfo.AppInfo
 import org.amnezia.awg.navigation.Navigation
 import org.amnezia.awg.util.applicationScope
+import org.amnezia.awg.vpn.ConnectErrorRouting
 
 /**
  * State of the menu (AccountActivity): who is signed in, the subscription, the server's links,
@@ -125,11 +126,15 @@ class AccountViewModel(private val account: AccountContainer) : ViewModel() {
                 when {
                     result is ApiResult.Success -> it.copy(subscription = SubscriptionState.Loaded(SubscriptionSummary.of(result.value)))
                     it.subscription is SubscriptionState.Loaded -> it
-                    else -> it.copy(subscription = SubscriptionState.Failed(result))
+                    else -> it.copy(subscription = SubscriptionState.Failed(shown(result)))
                 }
             }
         }
     }
+
+    /** Never "session ended" while the user is still signed in (the token refresh failed for now). */
+    private fun shown(result: ApiResult<*>): ApiResult<*> =
+        ConnectErrorRouting.shown(result, signedOut = repository.state.value is SessionState.SignedOut)
 
     /** The plan stored at the last load, as it reads now; null if none or unreadable. */
     private suspend fun storedSummary(): SubscriptionSummary? {
@@ -167,7 +172,7 @@ class AccountViewModel(private val account: AccountContainer) : ViewModel() {
             if (repository.state.value is SessionState.SignedOut) {
                 _events.send(Event.OpenAuth(Navigation.REASON_SESSION_EXPIRED))
             } else {
-                _events.send(Event.DeleteFailed(result))
+                _events.send(Event.DeleteFailed(shown(result)))
             }
         }
     }

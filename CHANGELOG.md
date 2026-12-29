@@ -8,6 +8,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- You stay logged in when the connection drops, the network or VPN changes, or something between
+  the phone and the service answers with an error page. Before, the app could log you out with
+  "Your session has ended". Now only the service itself can end your login.
+- After such a problem the Devices and Menu screens no longer say that your session has ended while
+  you are still logged in.
+- When the phone's secure storage does not answer for a moment, the app no longer logs you out or
+  adds the phone to your account a second time. It tries again, and offers Retry if that fails.
+- Logging in again to the same account after your session has ended uses the phone's existing place
+  in your account instead of taking another device slot. This also works with a prepaid card, and
+  when another account was used on the phone in between.
+- When logging out cannot remove the phone from your account (for example without a connection), the
+  next login to that account on this phone replaces the old entry instead of adding another one.
+- If the phone's secure storage is damaged, logging out and in again now repairs it.
+- Moving to a new phone with a transfer app no longer takes this phone's login and connection along
+  (Android 12 and later). Log in on the new phone instead.
+
 ## [1.3.7]
 
 ### Changed

@@ -30,6 +30,7 @@ import org.amnezia.awg.account.network.NetworkProfile
 import org.amnezia.awg.account.network.NetworkServer
 import org.amnezia.awg.account.network.ProfileRefreshResult
 import org.amnezia.awg.account.session.SessionState
+import org.amnezia.awg.account.store.SecretUnavailableException
 import org.amnezia.awg.appinfo.AppInfo
 import org.amnezia.awg.config.BadConfigException
 import org.amnezia.awg.config.Config
@@ -295,7 +296,7 @@ class VpnController(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // The session manager treats an unreadable session as signed out; state says so.
+            // The state stays Unknown: the load below tries again.
         }
         val selected = try {
             LocationOption.normalize(locationPreference.get())
@@ -368,6 +369,8 @@ class VpnController(
             _state.update { it.copy(locations = LocationOption.options(locations.value)) }
         }
         val failure = subscription.takeIf { it !is ApiResult.Success } ?: locations.takeIf { it !is ApiResult.Success }
+        // The session may have become readable only now (a busy Keystore at the start).
+        if (failure != null && _state.value.subscription == null) showStored()
         val signedOut = isSignedOut()
         if (failure != null && ConnectErrorRouting.route(failure, true, signedOut) == ConnectRoute.SESSION_ENDED) {
             _state.update { it.copy(loading = false) }
@@ -450,7 +453,12 @@ class VpnController(
         when (val result = safely { account.vpnConfig(country) }) {
             is ApiResult.Success -> {
                 // The key the phone was registered with (the account layer may have just made it).
-                val pair = keys.getOrCreate()
+                val pair = try {
+                    keys.getOrCreate()
+                } catch (e: SecretUnavailableException) {
+                    onConnectFailure(ApiResult.UnexpectedResponse(null, e), country)
+                    return
+                }
                 val apps = tunnelApps()
                 val config = try {
                     buildConfig(result.value.config, pair.privateKey, apps)

@@ -4,6 +4,7 @@
 package org.amnezia.awg.account.store
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -40,16 +41,31 @@ class DataStoreCoreDeviceStore(private val dataStore: DataStore<Preferences>) : 
             it[ID] = device.id
             it[PUBLIC_KEY] = device.publicKey
             it.remove(REGISTERING_KEY)
+            it.setEarlierKeys(it.earlierKeys() - device.publicKey)
         }
     }
 
-    override suspend fun clear() {
+    override suspend fun clear(leftKey: String?) {
         dataStore.edit {
             it.remove(ID)
             it.remove(PUBLIC_KEY)
             it.remove(PREPARE_ACCOUNT)
             it.remove(REGISTERING_KEY)
+            if (leftKey != null) it.setEarlierKeys(CoreDeviceStore.withNewest(leftKey, it.earlierKeys()))
         }
+    }
+
+    override suspend fun earlierKeys(): List<String> = dataStore.data.first().earlierKeys()
+
+    override suspend fun forgetEarlierKey(publicKey: String) {
+        dataStore.edit { it.setEarlierKeys(it.earlierKeys() - publicKey) }
+    }
+
+    /** One string, because a string set has no order; a Base64 key has no comma. */
+    private fun Preferences.earlierKeys(): List<String> = this[EARLIER_KEYS]?.split(',').orEmpty()
+
+    private fun MutablePreferences.setEarlierKeys(keys: List<String>) {
+        if (keys.isEmpty()) remove(EARLIER_KEYS) else this[EARLIER_KEYS] = keys.joinToString(",")
     }
 
     override suspend fun registeringKey(): String? = dataStore.data.first()[REGISTERING_KEY]
@@ -69,5 +85,6 @@ class DataStoreCoreDeviceStore(private val dataStore: DataStore<Preferences>) : 
         val PUBLIC_KEY = stringPreferencesKey("core_device_public_key")
         val PREPARE_ACCOUNT = stringPreferencesKey("prepare_account")
         val REGISTERING_KEY = stringPreferencesKey("registering_public_key")
+        val EARLIER_KEYS = stringPreferencesKey("earlier_public_keys")
     }
 }

@@ -56,6 +56,7 @@ import org.amnezia.awg.account.session.SessionState
 import org.amnezia.awg.account.session.toAccountUser
 import org.amnezia.awg.account.store.AccountSnapshot
 import org.amnezia.awg.account.store.AccountSnapshotCache
+import org.amnezia.awg.account.store.SecretUnavailableException
 import java.util.Locale
 
 /** How this phone registers itself: a name for the device list and the app version. */
@@ -162,7 +163,10 @@ class AccountRepository(
     /** Reads the stored session; call once at start-up. */
     suspend fun restore() = session.restore()
 
-    /** [restore], unless this process already knows the session (signed in or out). */
+    /**
+     * [restore], unless this process already knows the session (signed in or out). If the session
+     * cannot be read now, the state stays Unknown; every call that needs a session tries again first.
+     */
     suspend fun restoreIfNeeded() {
         if (state.value is SessionState.Unknown) restore()
     }
@@ -196,23 +200,38 @@ class AccountRepository(
      * account on first use, or signs the account in again on this phone. A number that is not
      * 12 digits or fails its check digit is refused here, without calling the server.
      *
-     * The phone is registered with a new key pair in the same request. A card account whose term
-     * has ended is signed in without a device; it renews with [redeemCard] and registers the phone
-     * at the next connect.
+     * The phone is registered with a new key pair in the same request, unless it may still have
+     * devices from earlier sessions ([CoreDeviceStore.earlierKeys]): one may be this account's, so the
+     * card only signs in and [deviceOrRegister] finds the device, as after an e-mail sign-in (otherwise
+     * it would stay as an extra one, and at the device limit the card would get none). A card account
+     * whose term has ended is signed in without a device; it renews with [redeemCard] and registers the
+     * phone at the next connect.
      */
     suspend fun signInWithCard(input: String): ApiResult<AccountUser> {
         val digits = CardNumber.normalize(input)
             ?: return ApiResult.Failure(0, ErrorCodes.INVALID_CARD_FORMAT, null)
         val identity = device()
-        val publicKey = keys.replace().publicKey.toBase64()
+        // Without a key (the Keystore does not work now) the sign-in still does.
+        val unknownPhone = phoneKey() == null && devices.earlierKeys().isEmpty()
+        val publicKey = if (unknownPhone) guarded("New device key") { keys.replace() }?.publicKey?.toBase64() else null
         val body = CardActivateRequest(
             digits,
-            CardDeviceRequest(identity.name, PLATFORM, identity.appVersion, publicKey),
+            publicKey?.let { CardDeviceRequest(identity.name, PLATFORM, identity.appVersion, it) },
         )
-        return apiCall(json) { api.activateCard(body).data }.then { activation ->
+        // If the answer is lost, the Core may have the device: the next sign-in looks for this key.
+        if (publicKey != null) deviceWrites.withLock { devices.setRegisteringKey(publicKey) }
+        val answer = apiCall(json) { api.activateCard(body).data }
+        val refused = answer is ApiResult.Failure && answer.status in 400..499
+        if (publicKey != null && (refused || (answer is ApiResult.Success && answer.value.device == null))) {
+            deviceWrites.withLock { if (devices.registeringKey() == publicKey) devices.setRegisteringKey(null) }
+        }
+        return answer.then { activation ->
             when (val started = startSession(activation.tokens, null)) {
                 is ApiResult.Success -> {
-                    activation.device?.let { deviceWrites.withLock { devices.set(CoreDevice(it.id, publicKey)) } }
+                    val registered = activation.device
+                    if (registered != null && publicKey != null) {
+                        deviceWrites.withLock { devices.set(CoreDevice(registered.id, publicKey)) }
+                    }
                     started
                 }
                 else -> started
@@ -324,9 +343,11 @@ class AccountRepository(
     /**
      * Deletes the account (Google Play requirement). [confirmation] is the password for e-mail
      * accounts and a card number the account redeemed for card accounts. On success the session
-     * on this device is ended; the caller then removes the tunnel and other local data.
+     * on this device is ended; the caller then removes the tunnel and other local data. Of the
+     * [CoreDeviceStore.earlierKeys], those of this account go too, the ones of other accounts stay.
      */
     suspend fun deleteAccount(confirmation: String): ApiResult<Unit> {
+        restoreIfNeeded()
         val user = currentUser ?: return ApiResult.Failure(0, ErrorCodes.NOT_SIGNED_IN, null)
         val body = when (user.kind) {
             AccountKind.EMAIL -> DeleteAccountRequest(password = confirmation)
@@ -336,8 +357,15 @@ class AccountRepository(
             )
         }
         return ending {
+            // Only the account itself can say which of these keys are its own, so before it is gone.
+            val own = guarded("Earlier devices") { devicesWithin(devices.earlierKeys()) }.orEmpty()
             val result = apiCall(json) { api.deleteAccount(body) }
-            if (result is ApiResult.Success) withContext(NonCancellable) { endLocally() }
+            if (result is ApiResult.Success) {
+                withContext(NonCancellable) {
+                    guarded("Earlier devices") { own.forEach { forgetEarlierKey(it.publicKey) } }
+                    endLocally()
+                }
+            }
             result
         }
     }
@@ -443,21 +471,55 @@ class AccountRepository(
      * Ends the session: removes this phone from the account's devices and revokes the session on
      * the server (both best effort), then forgets everything stored on the phone even if the
      * server calls failed. Waits up to [registrationWaitMillis] for a registration that was already
-     * sent, and looks for the device of one whose answer has not arrived, so that it is removed too.
+     * sent, and looks for the device of one whose answer has not arrived, or of earlier sessions of
+     * this account, so that they are removed too. A session that cannot be read now is forgotten on the
+     * phone only.
+     *
+     * If the phone could not be removed, only its public key is kept ([CoreDeviceStore.earlierKeys]):
+     * the next sign-in to the same account finds the device by it.
      */
     suspend fun signOut() {
         withContext(NonCancellable) {
             pendingPassword = null
+            restoreIfNeeded()
             ending {
-                if (state.value is SessionState.SignedIn) {
-                    val phone = devices.get()?.id ?: withTimeoutOrNull(registrationWaitMillis) { unansweredDevice() }
-                    if (phone != null) apiCall(json) { api.removeDevice(phone) }
-                    apiCall(json) { api.logout() }
-                }
-                endLocally()
+                val left = guarded("Removing this phone") { removePhone() }
+                if (state.value is SessionState.SignedIn) apiCall(json) { api.logout() }
+                endLocally(left)
             }
         }
     }
+
+    /**
+     * Removes this phone from the account. Returns this session's public key if its device may still be
+     * there (the Core did not answer or could not do it, or there is no session to ask with), or null.
+     */
+    private suspend fun removePhone(): String? {
+        val key = phoneKey()
+        if (state.value !is SessionState.SignedIn) return key
+        val stored = devices.get()
+        if (stored != null) return key.takeUnless { apiCall(json) { api.removeDevice(stored.id) }.isRemoved() }
+        val found = devicesWithin(listOfNotNull(key) + devices.earlierKeys()) ?: return key
+        var left = key?.takeIf { found.any { device -> device.publicKey == it } }
+        for (device in found) {
+            val removed = apiCall(json) { api.removeDevice(device.id) }
+            if (removed.isRemoved()) {
+                forgetEarlierKey(device.publicKey)
+                if (device.publicKey == key) left = null
+            } else if (!removed.isRefusedForGood()) {
+                break // the others would only wait for the same failure
+            }
+        }
+        return left
+    }
+
+    /** [devicesWith] for at most [registrationWaitMillis]; null if the Core did not say. */
+    private suspend fun devicesWithin(publicKeys: List<String>): List<CoreDevice>? {
+        if (publicKeys.isEmpty()) return emptyList()
+        return (withTimeoutOrNull(registrationWaitMillis) { devicesWith(publicKeys) } as? ApiResult.Success)?.value
+    }
+
+    private suspend fun forgetEarlierKey(publicKey: String) = deviceWrites.withLock { devices.forgetEarlierKey(publicKey) }
 
     /**
      * Runs [block] with [ending] set, after a registration in flight has finished (or
@@ -473,11 +535,12 @@ class AccountRepository(
         }
     }
 
-    private suspend fun endLocally() {
+    /** [phoneLeft]: the public key of this phone's device if it may still be in the account. */
+    private suspend fun endLocally(phoneLeft: String? = null) {
         try {
             deviceWrites.withLock {
                 current = SignIn()
-                devices.clear()
+                devices.clear(leftKey = phoneLeft)
             }
             forgetSnapshot()
         } finally {
@@ -521,7 +584,8 @@ class AccountRepository(
         val account = profile.value.toAccountUser()
         deviceWrites.withLock {
             current = SignIn()
-            devices.clear()
+            // The session before may have left its device on the Core: it is found by this key.
+            devices.clear(leftKey = phoneKey())
             guarded("Prepare marker: write") { devices.setPrepareAccount(account.id) }
         }
         // Another account may have used this phone (a session that ended without sign-out).
@@ -561,7 +625,16 @@ class AccountRepository(
      * finishes in [registrations] and is there for the next caller.
      */
     private suspend fun ensureDevice(mine: SignIn, preparing: Boolean = false): ApiResult<String> {
-        val work = registrations.async { mine.registration.withLock { deviceOrRegister(mine, preparing) } }
+        val work = registrations.async {
+            mine.registration.withLock {
+                try {
+                    deviceOrRegister(mine, preparing)
+                } catch (e: SecretUnavailableException) {
+                    log("The device key is not available now", e.cause)
+                    ApiResult.UnexpectedResponse(null, e)
+                }
+            }
+        }
         try {
             return work.await()
         } catch (e: CancellationException) {
@@ -578,6 +651,10 @@ class AccountRepository(
      * know and which would use up a slot. Its key pair is therefore kept until a definite answer:
      * the next call first looks for a device with that public key, and else registers with the same
      * key, which the Core accepts only once, ever.
+     *
+     * Devices this phone had before ([CoreDeviceStore.earlierKeys], or [devices] with a key that is
+     * lost) are looked for in the same request, see [reuseOrRemove]. A key pair that cannot be read now
+     * is not a lost one: that throws [SecretUnavailableException], and nothing has changed.
      */
     private suspend fun deviceOrRegister(mine: SignIn, preparing: Boolean): ApiResult<String> {
         if (!isOpen(mine)) return dropped
@@ -586,7 +663,8 @@ class AccountRepository(
         if (stored != null && stored.publicKey == pair) return ApiResult.Success(stored.id)
         if (preparing && !prepareWanted()) return dropped
         val unanswered = pair?.takeIf { it == devices.registeringKey() }
-        if (unanswered != null) recover(mine, unanswered)?.let { return it }
+        val known = listOfNotNull(phoneKey()) + devices.earlierKeys()
+        if (known.isNotEmpty()) reuseOrRemove(mine, known, stored, pair)?.let { return it }
         val identity = device()
         val publicKey = unanswered ?: deviceWrites.withLock {
             if (isOpen(mine)) keys.replace().publicKey.toBase64() else null
@@ -600,40 +678,74 @@ class AccountRepository(
             val answer = apiCall(json) {
                 api.registerDevice(DeviceCreateRequest(identity.name, PLATFORM, identity.appVersion, publicKey)).data
             }
-            if (answer is ApiResult.Success) return@withContext keep(mine, answer.value.id, publicKey)
+            if (answer is ApiResult.Success) return@withContext keep(mine, CoreDevice(answer.value.id, publicKey))
             if (answer is ApiResult.Failure && answer.status in 400..499) {
                 // The first request may have finished just after the look above.
-                if (unanswered != null && answer.status == 409) recover(mine, publicKey)?.let { return@withContext it }
+                if (unanswered != null && answer.status == 409) {
+                    reuseOrRemove(mine, listOf(unanswered), null, pair)?.let { return@withContext it }
+                }
                 deviceWrites.withLock { if (isCurrent(mine)) devices.setRegisteringKey(null) }
             }
             answer.map { it.id }
         }
     }
 
-    /** Stores this phone's device [id], unless the session it was registered for is over. */
-    private suspend fun keep(mine: SignIn, id: String, publicKey: String): ApiResult<String> = deviceWrites.withLock {
+    /** Stores this phone's [device], unless the session it was registered for is over. */
+    private suspend fun keep(mine: SignIn, device: CoreDevice): ApiResult<String> = deviceWrites.withLock {
         if (!isCurrent(mine)) return@withLock dropped
-        devices.set(CoreDevice(id, publicKey))
-        ApiResult.Success(id)
+        devices.set(device)
+        ApiResult.Success(device.id)
     }
 
     /**
-     * The device that a registration without a definite answer left on the Core, now stored; null if
-     * there is none, a failure if the Core cannot say (nothing changes then).
+     * Looks for the devices this phone was, or may have been, registered as with the keys [known], in
+     * one request. Those that the signed-in account has: the one whose key pair the phone still has
+     * ([pair] is its current public key) is taken over, the others are removed, because nobody can use
+     * them any more and each uses up a slot. Null when the phone needs a (new) registration, a failure
+     * if the Core cannot say or cannot remove one now (the next call tries again).
+     *
+     * A device of another account is not in the list, and this session could not remove it: its key
+     * stays among the earlier ones. [stored] is this phone's device if its key pair is lost.
      */
-    private suspend fun recover(mine: SignIn, publicKey: String): ApiResult<String>? =
-        when (val found = deviceWithKey(publicKey)) {
-            is ApiResult.Success -> found.value?.let { keep(mine, it, publicKey) }
-            else -> found.then { dropped }
+    private suspend fun reuseOrRemove(
+        mine: SignIn,
+        known: List<String>,
+        stored: CoreDevice?,
+        pair: String?,
+    ): ApiResult<String>? {
+        val found = devicesWith(known)
+        if (found !is ApiResult.Success) return found.then { dropped }
+        val kept = found.value.firstOrNull { it.publicKey == pair }?.let { keep(mine, it) }
+        var left: String? = null
+        for (device in found.value.filter { it.publicKey != pair }) {
+            if (!isOpen(mine)) return dropped
+            val removed = apiCall(json) { api.removeDevice(device.id) }
+            when {
+                removed.isRemoved() -> forgetEarlierKey(device.publicKey)
+                // Refused for good: better an extra device than a phone that can never connect again.
+                removed.isRefusedForGood() -> if (device.publicKey == stored?.publicKey) left = device.publicKey
+                // Not now. A phone that has its device can connect; a later session tries again.
+                else -> return kept ?: removed.then { dropped }
+            }
         }
+        if (kept != null || stored == null) return kept
+        return deviceWrites.withLock {
+            if (!isCurrent(mine)) return@withLock dropped
+            val prepare = devices.prepareAccount()
+            devices.clear(leftKey = left)
+            if (prepare != null) devices.setPrepareAccount(prepare)
+            null
+        }
+    }
 
-    /** The id of the account's active device with [publicKey]; null if there is none. */
-    private suspend fun deviceWithKey(publicKey: String): ApiResult<String?> =
-        apiCall(json) { api.devices().data }.map { list -> list.firstOrNull { it.publicKey == publicKey }?.id }
+    /** The public key of the device this phone has or may have (no answer yet) in this session, or null. */
+    private suspend fun phoneKey(): String? = devices.get()?.publicKey ?: devices.registeringKey()
 
-    /** The device of a registration without a definite answer, if the Core has one. */
-    private suspend fun unansweredDevice(): String? =
-        devices.registeringKey()?.let { (deviceWithKey(it) as? ApiResult.Success)?.value }
+    /** The account's active devices with one of [publicKeys]. */
+    private suspend fun devicesWith(publicKeys: List<String>): ApiResult<List<CoreDevice>> =
+        apiCall(json) { api.devices().data }.map { list ->
+            list.mapNotNull { dto -> dto.publicKey?.takeIf { it in publicKeys }?.let { CoreDevice(dto.id, it) } }
+        }
 
     private suspend fun connect(deviceId: String, region: String?): ApiResult<VpnConfigDto> {
         val started = apiCall(json) { api.connect(ConnectRequest(deviceId, region)).data }
@@ -681,6 +793,17 @@ class AccountRepository(
     private fun ApiResult<*>.isFinalRefusal(): Boolean =
         this is ApiResult.Failure && (status == 400 || status == 409 || status == 422)
 
+    /** Answer to `DELETE /devices/{id}`: the device is no longer there. */
+    private fun ApiResult<*>.isRemoved(): Boolean =
+        this is ApiResult.Success || (this is ApiResult.Failure && status == 404)
+
+    /**
+     * A `4xx` of the Core itself that says neither "sign in again" nor "later". An error page of
+     * something before it (a proxy, a hotspot) says nothing about the device.
+     */
+    private fun ApiResult<*>.isRefusedForGood(): Boolean =
+        this is ApiResult.Failure && status in 400..499 && status !in PASSING_4XX
+
     /** 404 (device gone) or 409 `conflict` (device revoked) from `POST /vpn/connect`. */
     private fun ApiResult<*>.isLostDevice(): Boolean =
         this is ApiResult.Failure && (status == 404 || (status == 409 && code == ErrorCodes.CONFLICT))
@@ -693,9 +816,15 @@ class AccountRepository(
         devicesUsed = devicesUsed ?: 0,
     )
 
-    private inline fun <T> whenSignedIn(block: () -> ApiResult<T>): ApiResult<T> =
-        if (state.value is SessionState.SignedIn) block()
-        else ApiResult.Failure(0, ErrorCodes.NOT_SIGNED_IN, null)
+    /** A session that could not be read before is tried again first; still unknown is a passing error. */
+    private suspend inline fun <T> whenSignedIn(block: () -> ApiResult<T>): ApiResult<T> {
+        restoreIfNeeded()
+        return when (state.value) {
+            is SessionState.SignedIn -> block()
+            SessionState.SignedOut -> ApiResult.Failure(0, ErrorCodes.NOT_SIGNED_IN, null)
+            SessionState.Unknown -> ApiResult.UnexpectedResponse(null, null)
+        }
+    }
 
     private fun normalizeEmail(email: String) = email.trim().lowercase(Locale.ROOT)
 
@@ -717,6 +846,9 @@ class AccountRepository(
 
         /** A step that came too late: its session is over, or the phone was removed. */
         private val dropped = ApiResult.Failure(0, ErrorCodes.NOT_SIGNED_IN, null)
+
+        /** Unauthenticated (the token refresh failed for now), timeout, rate limit. */
+        private val PASSING_4XX = setOf(401, 408, 429)
         private val READY_OR_SOON = setOf(STATUS_ACTIVE, STATUS_PROVISIONING)
     }
 }

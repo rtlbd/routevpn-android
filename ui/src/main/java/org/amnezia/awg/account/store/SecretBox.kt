@@ -3,6 +3,8 @@
  */
 package org.amnezia.awg.account.store
 
+import java.security.GeneralSecurityException
+
 /**
  * Seals small secrets (the stored session) before they are written to disk. The first byte of a
  * sealed value names the scheme, so a value written by one scheme is never misread by another.
@@ -10,9 +12,34 @@ package org.amnezia.awg.account.store
 interface SecretBox {
     fun seal(plain: ByteArray): ByteArray
 
-    /** Throws if [sealed] was not produced by this box or cannot be decrypted any more. */
+    /**
+     * Throws if [sealed] cannot be opened: `IllegalArgumentException` if this box did not produce it,
+     * [SecretGoneException] if its key is lost, `AEADBadTagException` if it was changed. Those are for
+     * good; anything else says only that it did not work now ([SealedValues] tells them apart).
+     */
     fun open(sealed: ByteArray): ByteArray
+
+    /**
+     * Deletes the key: everything this box has sealed is lost, and the next [seal] makes a new one.
+     * Only [SealedValues.forgetKeyIfUnused] calls it.
+     */
+    fun forgetKey() = Unit
 }
+
+/** The key that sealed a value is lost for good: the value can never be opened again. */
+open class SecretGoneException(message: String, cause: Throwable? = null) : GeneralSecurityException(message, cause)
+
+/**
+ * The key store has no such key. Android 6 to 11 say so as well while the Keystore service is not
+ * running, so it counts only when every try says it.
+ */
+class SecretKeyMissingException : SecretGoneException("the key does not exist")
+
+/**
+ * A stored secret could not be read (or written) now, for example because the Android Keystore is
+ * busy. It is still stored, unchanged: try again later, and treat it neither as missing nor as lost.
+ */
+class SecretUnavailableException(cause: Throwable?) : Exception("a stored secret is not available now", cause)
 
 /**
  * For Android 5.0–5.1 (API 21–22), where the Keystore cannot hold AES keys

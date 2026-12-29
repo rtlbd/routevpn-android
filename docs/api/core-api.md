@@ -28,9 +28,9 @@ the app never uses.
 - Unknown JSON fields are ignored (`ignoreUnknownKeys`): the Core adds fields within v1.
   The Core itself rejects unknown fields in requests, so the app sends only fields of the spec.
 - Retries: OkHttp's own retry is off (`retryOnConnectionFailure(false)`), so no `POST` is ever
-  sent twice. A `GET` that fails on the connection (reset, closed, timed out; not TLS) is sent
-  once more after the pooled connections are dropped (`GetRetryInterceptor`), within the same
-  40 s call timeout. The pool is also dropped when the network changes and when the RouteVPN
+  sent twice. A `GET` that fails on the connection (reset, closed, timed out; not TLS, not a
+  failed token refresh) is sent once more after the pooled connections are dropped
+  (`GetRetryInterceptor`), within the same 40 s call timeout. The pool is also dropped when the network changes and when the RouteVPN
   tunnel goes up or down (`AccountContainer.dropApiConnections`, from `Application`): a
   connection opened on the previous network would otherwise fail the next request, which the
   screens showed as "No internet connection" although the phone was online.
@@ -40,7 +40,7 @@ the app never uses.
 | Call | Answer | App |
 |---|---|---|
 | `POST auth/login {email, password}` | `200 {mfa_required, tokens?}` | `mfa_required: true` (staff accounts with two-factor authentication) is refused on the phone: `app_two_factor_account`. |
-| `POST auth/refresh {refresh_token}` | `200 {data: TokenPair}` | `SessionManager` refreshes once on a `401` and repeats the request; `400 invalid_token` ends the session. |
+| `POST auth/refresh {refresh_token}` | `200 {data: TokenPair}` | `SessionManager` refreshes once on a `401` and repeats the request. Only `400 invalid_token` in the Core's error envelope ends the session; see below. |
 | `POST auth/logout` (no body, access token) | `204` | Revokes this session only. |
 | `GET profile` | `{id, kind, email, email_verified, card_last4, display_name, …}` | `kind` is `email` or `card`; a card account's `email` is a placeholder and is not shown. |
 | `PATCH profile {display_name}` | `200` profile | Sets the name typed at registration once the account is confirmed. |
@@ -48,6 +48,63 @@ the app never uses.
 The access token lives in memory only; the refresh token is stored encrypted
 (`DataStoreTokenStore`, Android Keystore key). The `TokenPair` carries no user, so after every
 sign-in the app reads `GET profile` with the new access token before it saves the session.
+
+### When the refresh fails
+
+The user stays signed in unless the Core itself refuses the refresh token:
+
+| Answer to `POST auth/refresh` | App |
+|---|---|
+| `400` with the Core's error envelope and `invalid_token` | The session is over: tokens and stored session are removed, login opens, a running VPN is left alone. The Core answers every dead token this way (expired, revoked, reused, account suspended). |
+| Any other answer (other `4xx`, `429`, `5xx`, an HTML page of a proxy, firewall or hotspot, `200` without a usable body) | The session and the stored refresh token are kept. |
+| No answer (offline, timeout, connection lost) | The same. |
+
+- A request that has no access token yet (after an app restart) is not sent when the refresh fails:
+  it ends with `SessionRefreshException`, which `apiCall` turns into `NetworkError` (no answer) or
+  `UnexpectedResponse` without a status (any answer), both with "Retry". `GetRetryInterceptor` does
+  not repeat it. A request that was sent and got a `401` ends with that `401`; the screens show it
+  as a passing problem while the session exists (`ConnectErrorRouting.shown`).
+- A refresh that failed counts for every request sent before it failed: they do not refresh again
+  one after the other. The next new request tries the same refresh token again. This matters when
+  only the answer was lost: the Core has then used up the token and accepts it again only while the
+  token that replaced it was never used (an older Core refuses it, and the session ends).
+- After a `429`, or a `503` with `Retry-After`, there is no other refresh before that time (at most
+  60 s; 5 s after a `429` without it): requests in between fail at once in the same way. The Core
+  allows 60 refreshes a minute per address, and many phones share one behind a mobile network. A
+  new sign-in is not held back, and other failures hold back nothing.
+- A request with its own `Authorization` (`GET profile` right after a sign-in answer) is never
+  repeated with the token of a session that is still on the phone; its `401` fails the sign-in.
+- The refresh uses the same client settings (pins, timeouts) but always a new connection
+  (`ApiClientFactory.refreshClient`): a network or VPN change leaves dead pooled connections, on
+  which the answer would be lost.
+- Every write of the stored session takes the state at that moment, one write at a time, so the disk
+  always ends with the current refresh token, and nothing brings back a session that has ended. A
+  write that failed is made up for before the next refresh, or with the next change of the session.
+
+### When the stored session cannot be read
+
+The Android Keystore can fail for a moment (busy, service restarting). `SealedValues`, which reads
+the stored session and the device key, tells two cases apart:
+
+| What happened | App |
+|---|---|
+| Lost for good: damaged value, other scheme, `AEADBadTagException`, `KeyPermanentlyInvalidatedException`, `UnrecoverableKeyException` without a cause, no such key at all three tries | The value is deleted: signed out, or a new device key. |
+| Anything else (`ProviderException`, `KeyStoreException`, other Keystore errors, `UnrecoverableKeyException` with a cause, `IOException`) | Three tries within about a second, then `SecretUnavailableException`. Nothing is deleted, replaced or registered. |
+
+`UnrecoverableKeyException` is split because `AndroidKeyStoreProvider` wraps every other Keystore
+error in it, with the `KeyStoreException` as cause. "No such key" needs three tries because Android 6
+to 11 also say it while the Keystore service is not running. Only sealing makes a Keystore key.
+
+A key that is damaged for good can still be reported like a passing error. Log-out and account
+deletion therefore delete the Keystore key once nothing sealed with it is stored
+(`SealedValues.forgetKeyIfUnused`), and the next sign-in makes a new one.
+
+While the session cannot be read, the state stays `SessionState.Unknown`. The app opens the VPN
+screen, not the login, with the general error and Retry; Retry, coming back to the screen, Connect,
+the menu and Devices all read the session again before their request (`whenSignedIn`). If it never
+becomes readable, "Log out" in the menu forgets it on this phone and opens the login (the Core is not
+told, there is no token). A sign-in in that state replaces the stored session. A device key that
+cannot be read fails the connect with the same error and Retry.
 
 ## Login (two steps)
 
@@ -80,9 +137,16 @@ also refuses a password equal to the e-mail address or one repeated character
 - `POST cards/activate {code, device: {name, platform: "android", app_version, public_key}}`
   signs in with a card (no account needed) and registers this phone in the same call:
   `{tokens, device, subscription, rebound}`. `201` for a new card account, `200` when the card
-  signs its account in again (`rebound`, for example on a new phone); a card account keeps one
-  device, so the new one replaces the old. A card whose time has run out still signs in, with
+  signs its account in again (`rebound`, for example on a new phone). The account keeps its other
+  devices, as many as the plan allows (Core ADR-0031, amendment of 2026-12-18); at the limit the card
+  signs in with `device: null`. A card whose time has run out still signs in, with
   `device: null` and `subscription: null`: the app shows the account as expired.
+- `device` is optional. The app leaves it out when the phone may still have a device from an
+  earlier session ("Signing in again" below), because that device may be this account's: a new key
+  would register the phone a second time, and the old key would fail the whole call (`409 conflict`).
+  The phone is then found or registered as after an e-mail sign-in. It is also left out when no key
+  can be stored at that moment. The public key is stored before the call, so after a lost
+  answer the next sign-in finds the device the same way.
 - Errors: `422 invalid_card`; `409 card_in_use` (the card was redeemed by an e-mail account: sign
   in to that account instead); `429 rate_limited`.
 - `POST cards/redeem {code}` adds a card's time to the signed-in account. The repository method
@@ -141,6 +205,34 @@ else at the first connect (`AccountRepository.ensureDevice`):
    changes with an update), the Core repeats a stored `201` for a device that was removed since,
    and after a crash the key answers `409 conflict` for 24 hours although the device exists.
 
+### Signing in again
+
+The phone's device can stay on the Core after a session: when it ended without sign-out (refused
+refresh token), or when sign-out could not remove the device (no answer, `429`, `5xx`, the stored
+session cannot be read). The app then keeps only the device's public key. Because several accounts
+can use one phone, it keeps the last five such keys, newest first (`earlier_public_keys`); a sixth
+pushes the oldest out. They are only compared on the phone, never sent.
+
+After the next sign-in, the first step that needs a device looks for all of them in one
+`GET devices`. There is no such look on a phone that never had another session, and none once the
+phone is registered. For the devices found in this account:
+
+- **the phone still has the key pair:** the device is used again, nothing is registered;
+- **the key pair is lost:** `DELETE devices/{id}` (nobody can use the device any more). If none can be
+  used again, a new registration follows. This is the usual case after sign-out, which deletes the key
+  pair, and also when the pair is lost in a running session. If the Core itself refuses the removal
+  for good (a `4xx` other than `401`, `404`, `408`, `429`, in its own error format) the phone is
+  registered anyway; an error page of something in between is a passing error.
+
+A key goes from the list when its device is used again or removed (or `404`). One that is not found
+stays, because it may be another account's: nothing of that account is sent and its device stays, as
+this session may not remove it, until that account signs in on this phone again. If the Core
+cannot answer the look, or the removal while no device can be used again, the call fails like any
+other and the next try looks again.
+
+Signing out before the phone is registered looks too, and removes what it finds. Account deletion
+asks first which of the keys are the account's own and forgets those; the others stay.
+
 Errors: `403 subscription_required`, `409 device_limit_reached` (the app opens Devices),
 `409 conflict` (key already registered; a new key pair is made on the next try),
 `429 rate_limited` (10 registrations an hour per account).
@@ -150,15 +242,15 @@ the Core already handled would leave a device nobody knows, using up a slot. A c
 or prepare leaves at once, the registration finishes in the repository's own scope and the next
 caller finds the device. Its answer is dropped when the session it was made for is over
 (sign-out, another account), the next account does not wait for it, and a late `401` of an ended
-session is never sent again with the next account's token, also when the request had gone out
-without one (`SessionManager`).
+session is never sent again with the next account's token (`SessionManager`).
 
 Devices screen: `GET devices` (this phone is marked by the stored id), `DELETE devices/{id}` →
 `204`. Removing this phone clears the stored id. Sign-out starts no new registration, waits up to
 5 s for one in flight, removes this phone (`DELETE devices/{id}`) and then calls `auth/logout`. Without
-a stored id but with an unanswered registration it looks for the device by its public key first (up
-to 5 s more). Only a device the Core creates after that look, or while the phone is offline, can stay
-on the account until the user removes it.
+a stored id but with an unanswered registration or earlier keys it looks for the devices by public
+key first (up to 5 s more). If the device could not be removed, the app keeps its public key and the next sign-in to
+the account replaces it ("Signing in again" above). Only a device the Core creates after that look
+stays on the account until the user removes it.
 
 ### Prepare at sign-in
 

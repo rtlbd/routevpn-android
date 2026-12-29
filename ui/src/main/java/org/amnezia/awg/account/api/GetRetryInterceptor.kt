@@ -6,6 +6,7 @@ package org.amnezia.awg.account.api
 import okhttp3.ConnectionPool
 import okhttp3.Interceptor
 import okhttp3.Response
+import org.amnezia.awg.account.session.SessionRefreshException
 import java.io.IOException
 import javax.net.ssl.SSLException
 
@@ -18,7 +19,8 @@ import javax.net.ssl.SSLException
  * Only `GET`: it reads and changes nothing, so a second attempt is safe. Every other method keeps
  * the client's `retryOnConnectionFailure(false)` (a connect, a card redeem or a payment must never
  * be sent twice). TLS failures, a wrong certificate pin included, are not retried: they would fail
- * the same way. A cancelled call is not retried. The client's `callTimeout` covers both attempts.
+ * the same way. A failed token refresh is not repeated either ([SessionRefreshException]: the `GET`
+ * itself was not sent). A cancelled call is not retried. The client's `callTimeout` covers both attempts.
  *
  * Added first to the API client (`ApiClientFactory.routeApi`), so the retry passes the session
  * interceptor again and gets the current access token.
@@ -36,5 +38,5 @@ class GetRetryInterceptor(private val pool: ConnectionPool) : Interceptor {
         }
     }
 
-    private fun retryable(e: IOException): Boolean = e !is SSLException
+    private fun retryable(e: IOException): Boolean = e !is SSLException && e !is SessionRefreshException
 }

@@ -175,7 +175,7 @@ class AccountContainer private constructor(context: Context) {
         )
         val base = ApiClientFactory.baseClient(config)
         val store = DataStoreTokenStore(dataStore, box, ApiClientFactory.json, log = ::warn)
-        val session = SessionManager(store, ApiTokenRefresher(ApiClientFactory.refreshApi(config, base)), ::warn)
+        val session = SessionManager(store, ApiTokenRefresher(ApiClientFactory.refreshApi(config, base)), SystemClock::elapsedRealtime, ::warn)
         Client(ApiClientFactory.routeApi(config, session, base), session, base)
     }
 
@@ -284,7 +284,7 @@ class AccountContainer private constructor(context: Context) {
 
     companion object {
         private const val TAG = "AmneziaWG/Account"
-        private const val DATASTORE_NAME = "account"
+        internal const val DATASTORE_NAME = "account"
         private const val MOCK_BASE_URL = "https://mock.routevpn.invalid/"
 
         @Volatile
