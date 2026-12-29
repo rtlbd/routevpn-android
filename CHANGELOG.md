@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.3.11]
+
 ### Changed
 - With "Auto" selected, the app connects straight to the best server for this phone without asking
   the service first, as it already does for a chosen country, when the service supports it. This
