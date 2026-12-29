@@ -220,7 +220,7 @@ interface LocalSwitchSource {
     /** The usable profile for this device now (before its `expires_at`), for a chosen region. */
     suspend fun profile(): NetworkProfile?
 
-    /** [profile] for AUTO: never makes a request and never waits long for one. */
+    /** [profile] for AUTO: never makes or waits for a request. */
     suspend fun profileForAuto(): NetworkProfile?
 
     /** The forced refresh after every server of a region failed (`RefreshReason.SWITCH_FAILED`). */

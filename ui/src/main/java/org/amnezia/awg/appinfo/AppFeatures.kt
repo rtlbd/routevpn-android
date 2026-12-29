@@ -8,6 +8,12 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 
+/** A feature flag as the Core last sent it, and when (wall clock). */
+data class StoredFlag(val on: Boolean, val atMillis: Long) {
+    /** On, if it is at most [maxAgeMillis] old at [nowMillis] and not from the future. */
+    fun isOnAt(nowMillis: Long, maxAgeMillis: Long): Boolean = on && atMillis <= nowMillis && nowMillis - atMillis <= maxAgeMillis
+}
+
 /**
  * Reads the optional `features` block of `GET /app/config`. Like `links` and `about`, the block
  * stays raw JSON so a malformed one never fails the response: a block that is missing, null or not

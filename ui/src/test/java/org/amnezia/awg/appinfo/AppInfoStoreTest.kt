@@ -23,6 +23,7 @@ import org.amnezia.awg.pages.AppPage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -236,5 +237,18 @@ class AppInfoStoreTest {
         assertEquals("second", store.closedHomeBanner.first())
         assertEquals("closing changes nothing else", full, store.get())
         assertFalse(file().readBytes().decodeToString().contains("first"))
+    }
+
+    @Test
+    fun theLocalSwitchingFlagIsStoredWithItsTimeBesideTheInfo() = runBlocking {
+        val store = store()
+        assertNull(store.localSwitching.first())
+        store.update(json("""{"renew":"https://example.com/renew"}"""), null)
+        val before = store.get()
+        store.setLocalSwitching(StoredFlag(true, 5L))
+        assertEquals(StoredFlag(true, 5L), store.localSwitching.first())
+        store.setLocalSwitching(StoredFlag(false, 6L))
+        assertEquals(StoredFlag(false, 6L), store.localSwitching.first())
+        assertEquals(before, store.get())
     }
 }

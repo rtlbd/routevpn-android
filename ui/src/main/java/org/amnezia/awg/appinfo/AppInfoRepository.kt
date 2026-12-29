@@ -4,10 +4,12 @@
 package org.amnezia.awg.appinfo
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -32,8 +34,10 @@ import org.amnezia.awg.account.api.AppConfigDto
  * - **Google Play build:** [rule] is set there and changes everything handed out ([appInfo], [get],
  *   [appConfig]); it is null in the other builds. The store keeps what the Core sent.
  * - **Features:** [localSwitching] follows `features.local_switching` of the last successful
- *   answer in this process ([AppFeatures]: absent or malformed means false). It is not stored:
- *   it starts false at every process start until the first answer.
+ *   answer in this process ([AppFeatures]: absent or malformed means false). Until there is one it
+ *   is the stored value of the last answer, for at most [LOCAL_SWITCHING_MAX_AGE_MILLIS], so that a
+ *   connect right after opening the app can be local, also while the Core cannot be reached.
+ *   `prepare_connect` is never taken from storage.
  * - **Failures never lock anyone out:** an exception from [fetch] becomes
  *   [ApiResult.UnexpectedResponse]; a store failure is logged (fixed text) and the live result is
  *   still returned.
@@ -42,6 +46,7 @@ import org.amnezia.awg.account.api.AppConfigDto
  *
  * @param fetch the raw call (`AccountRepository.appConfig`).
  * @param clock monotonic milliseconds (SystemClock.elapsedRealtime on Android).
+ * @param wallClock epoch milliseconds, for the age of the stored flag.
  */
 class AppInfoRepository(
     private val fetch: suspend () -> ApiResult<AppConfigDto>,
@@ -50,6 +55,7 @@ class AppInfoRepository(
     private val ttlMillis: Long = TTL_MILLIS,
     private val log: (String, Throwable?) -> Unit = { _, _ -> },
     private val rule: GooglePlayRule? = null,
+    private val wallClock: () -> Long = System::currentTimeMillis,
 ) {
     private class Fetched(val sequence: Long, val at: Long, val result: ApiResult<AppConfigDto>)
 
@@ -61,13 +67,23 @@ class AppInfoRepository(
     @Volatile
     private var last: Fetched? = null
 
-    private val mutableLocalSwitching = MutableStateFlow(false)
+    /** `features.local_switching` of the last successful answer in this process, null before the first. */
+    private val liveLocalSwitching = MutableStateFlow<Boolean?>(null)
 
     /**
-     * `features.local_switching` of the last successful answer (false until one arrives, and when
-     * the Core does not send it). A failure keeps the previous value.
+     * `features.local_switching`: the last successful answer of this process (false when the Core
+     * does not send it; a failure keeps the previous value). Before the first one, the stored value
+     * of the last process that got one; false when that is missing, older than
+     * [LOCAL_SWITCHING_MAX_AGE_MILLIS], from the future or unreadable.
      */
-    val localSwitching: StateFlow<Boolean> = mutableLocalSwitching.asStateFlow()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val localSwitching: Flow<Boolean> = liveLocalSwitching.flatMapLatest { live ->
+        if (live != null) {
+            flowOf(live)
+        } else {
+            store.localSwitching.map { it?.isOnAt(wallClock(), LOCAL_SWITCHING_MAX_AGE_MILLIS) ?: false }
+        }
+    }.distinctUntilChanged()
 
     /** The stored links and texts (validated); [AppInfo.EMPTY] until a Core sends them. */
     val appInfo: Flow<AppInfo> = store.appInfo.map(::ruled)
@@ -128,8 +144,11 @@ class AppInfoRepository(
     }
 
     private suspend fun persist(config: AppConfigDto) {
-        mutableLocalSwitching.value = AppFeatures.localSwitching(config.features)
+        val localSwitching = AppFeatures.localSwitching(config.features)
+        // First: an answer that turns it off counts at once, whatever the store does.
+        liveLocalSwitching.value = localSwitching
         try {
+            store.setLocalSwitching(StoredFlag(localSwitching, wallClock()))
             store.update(config.links, config.about, config.login, config.home, config.pages)
         } catch (e: CancellationException) {
             throw e
@@ -142,6 +161,9 @@ class AppInfoRepository(
     companion object {
         /** How long a successful answer is reused. */
         const val TTL_MILLIS = 5 * 60 * 1000L
+
+        /** How long the stored `features.local_switching` stands in for a live answer. */
+        const val LOCAL_SWITCHING_MAX_AGE_MILLIS = 7 * 24 * 60 * 60 * 1000L
 
         private const val NANOS_PER_MILLI = 1_000_000L
     }

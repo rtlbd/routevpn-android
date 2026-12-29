@@ -58,7 +58,7 @@ class VpnSessionMemory {
     /** The last connects and region changes: path, servers tried, times (see `docs/api/core-api.md`). */
     val switches = SwitchHistory()
 
-    /** Servers that stayed silent, tried last by AUTO; forgotten on a network change and at sign-out. */
+    /** Servers that stayed silent while another one answered, tried last by AUTO; forgotten on a network change and at sign-out. */
     val silentServers = SilentServers()
 
     /**
@@ -94,11 +94,11 @@ class VpnSessionMemory {
  * Local connect with AUTO: when [localSwitch] is enabled and its profile holds the Core's order for
  * this phone ([NetworkServer.autoRank]), the connect skips the Core: at most
  * [LocalSwitchPolicy.maxAutoServers] servers are tried in that order ([ServerOrder.auto]: servers
- * that stayed silent within the last hour last, see [VpnSessionMemory.silentServers]), each as in the
- * local switch below. If none answers, the config that ran before is put back and the Core is asked
+ * that stayed silent within the last hour while another one answered last, see
+ * [VpnSessionMemory.silentServers]), each as in the local switch below. If none answers, the config that ran before is put back and the Core is asked
  * at once, without a refresh: it answers with a server or with the real reason. Without a network
- * ([network]) no server is tried. No request is waited for: without a usable profile (at most a
- * second for one about to be confirmed, [LocalSwitchSource.profileForAuto]) the Core is asked.
+ * ([network]) no server is tried. No request is waited for: without a usable profile
+ * ([LocalSwitchSource.profileForAuto]) the Core is asked.
  *
  * Local switch (ADR-0048 Phase 4): for a specific region, when [localSwitch] is
  * enabled and its profile has servers in that region, the connect (from DOWN too) and every
@@ -199,6 +199,9 @@ class VpnController(
 
     /** The server of [pendingRecord] (public key). */
     private var pendingPeer: String? = null
+
+    /** The fleet servers that were silent before [pendingRecord]'s connect went to the Core. */
+    private var pendingSilent: List<SilentServers.Attempt> = emptyList()
 
     /**
      * What ran before the local switch, set while the tunnel may run a fleet server that has not
@@ -500,6 +503,7 @@ class VpnController(
                 pendingRecord = record
                 pendingTapAt = tapAt
                 pendingPeer = config.peers.singleOrNull()?.publicKey?.toBase64()
+                pendingSilent = why.silent
                 if (startTunnel(config, result.value.server)) {
                     pendingRecord?.let { pendingRecord = it.copy(tapToUpMillis = now() - tapAt) }
                 } else {
@@ -515,12 +519,13 @@ class VpnController(
         /** Connected locally, or the session ended: nothing more to do. */
         data object Done : LocalOutcome
 
-        /** Go through the Core; the counts are for [SwitchRecord]. */
+        /** Go through the Core; the counts are for [SwitchRecord], [silent] for [SilentServers]. */
         data class UseCore(
             val reason: CoreReason,
             val tried: Int = 0,
             val timeouts: Int = 0,
             val refreshed: Boolean = false,
+            val silent: List<SilentServers.Attempt> = emptyList(),
         ) : LocalOutcome
     }
 
@@ -558,6 +563,8 @@ class VpnController(
         var tried = 0
         var timeouts = 0
         var refreshed = false
+        // Also for a chosen region: the same server on the same network would be silent for AUTO too.
+        val silent = mutableListOf<SilentServers.Attempt>()
         while (true) {
             for ((index, candidate) in candidates.withIndex()) {
                 // The network can go away while the servers are tried: the others need no 3 s each.
@@ -571,14 +578,14 @@ class VpnController(
                     is ApplyResult.Failed -> {
                         log("Local switch: the engine refused a config (${applied.error.javaClass.simpleName}); asking the Core")
                         // runConnect puts the config from before back ([switchOrigin]), then asks the Core.
-                        return LocalOutcome.UseCore(CoreReason.ENGINE_ERROR, tried, timeouts, refreshed)
+                        return LocalOutcome.UseCore(CoreReason.ENGINE_ERROR, tried, timeouts, refreshed, silent)
                     }
                     ApplyResult.Applied -> Unit
                 }
                 val upAt = now()
                 val attempt = memory.silentServers.begin(candidate.server.serverPublicKey)
                 if (awaitHandshake(candidate.peer, since)) {
-                    memory.silentServers.answered(candidate.server.serverPublicKey)
+                    memory.silentServers.answered(candidate.server.serverPublicKey, silent, now())
                     val record = SwitchRecord(
                         path = if (refreshed) ConnectPath.LOCAL_AFTER_REFRESH else ConnectPath.LOCAL,
                         coreReason = null,
@@ -594,8 +601,7 @@ class VpnController(
                     return LocalOutcome.Done
                 }
                 timeouts++
-                // Also for a chosen region: the same server on the same network would be silent for AUTO too.
-                memory.silentServers.timedOut(attempt, now())
+                silent += attempt
                 log("Local switch: no handshake within ${localPolicy.handshakeTimeoutMillis} ms (server ${index + 1} of ${candidates.size})")
             }
             // Every server failed: what ran before carries the refresh and the Core connect.
@@ -614,7 +620,7 @@ class VpnController(
             if (candidates.isEmpty()) break
         }
         log("Local switch: fell back to the Core after $tried server(s), $timeouts timeout(s)")
-        return LocalOutcome.UseCore(CoreReason.LOCAL_FAILED, tried, timeouts, refreshed)
+        return LocalOutcome.UseCore(CoreReason.LOCAL_FAILED, tried, timeouts, refreshed, silent)
     }
 
     /** Whether the phone has a network; true when it cannot be read. */
@@ -870,7 +876,7 @@ class VpnController(
                 pendingRecord?.let { pending ->
                     pendingRecord = null
                     remember(pending.copy(tapToHandshakeMillis = now() - pendingTapAt))
-                    pendingPeer?.let(memory.silentServers::answered)
+                    pendingPeer?.let { memory.silentServers.answered(it, pendingSilent, now()) }
                 }
                 // A load that failed (offline, or Always-on lockdown with the tunnel down) can work now.
                 if (lastLoadFailed && ready && !sessionEnded) load()

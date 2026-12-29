@@ -54,8 +54,9 @@ enum class TunnelLink {
  *   and [downSettleMillis] after the tunnel went down, once more [downFollowUpMillis] later when the
  *   interval did not allow the call. The latter is cancelled when the tunnel comes up again. Neither
  *   holds up a connect, which reads the stored profile.
- * - **Feature turned off:** [localSwitching] (`features.local_switching` of the live
- *   `/app/config` answers) going from true to false refreshes once ([RefreshReason.FEATURE_OFF]):
+ * - **Feature turned off:** [localSwitching] (`features.local_switching`) going from true to false,
+ *   also from the value stored by an earlier process to this one's first live answer, refreshes
+ *   once ([RefreshReason.FEATURE_OFF]):
  *   a `404` then removes the profile at once instead of at the next periodic refresh.
  *
  * Plain Kotlin, JVM-tested. Call [start] once, with the application scope.

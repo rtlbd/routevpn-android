@@ -3,10 +3,13 @@
  */
 package org.amnezia.awg.vpn
 
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -21,6 +24,9 @@ import org.amnezia.awg.account.network.NetworkServer
 import org.amnezia.awg.account.network.ObfuscationParam
 import org.amnezia.awg.account.network.RefreshReason
 import org.amnezia.awg.account.session.SessionState
+import org.amnezia.awg.appinfo.AppInfoRepository
+import org.amnezia.awg.appinfo.AppInfoStore
+import org.amnezia.awg.appinfo.StoredFlag
 import org.amnezia.awg.vpn.LocalSwitchTestData.DEVICE
 import org.amnezia.awg.vpn.LocalSwitchTestData.FLEET_ADDRESS
 import org.amnezia.awg.vpn.LocalSwitchTestData.profile
@@ -29,11 +35,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.IOException
 
 /** Connect with AUTO without the Core, in the order it sent, with the real profile repository. */
 class VpnControllerAutoLocalTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
     /** Not in rank order, as the Core sends them by region: rank 1 is Germany, 4 is India. */
     private val fourth = server("in", "203.0.113.4", rank = 4)
     private val first = server("de", "203.0.113.1", rank = 1)
@@ -41,7 +52,7 @@ class VpnControllerAutoLocalTest {
     private val second = server("sg", "203.0.113.2", rank = 2)
     private val ranked = listOf(fourth, first, third, second)
 
-    private class Fleet(harness: Harness, profile: NetworkProfile?, val flag: MutableStateFlow<Boolean> = MutableStateFlow(true)) {
+    private class Fleet(harness: Harness, profile: NetworkProfile?, flag: Flow<Boolean> = MutableStateFlow(true)) {
         var fetches = 0
         var fetch: suspend () -> NetworkProfileAnswer = { NetworkProfileAnswer.NotModified }
         val cache = MemoryNetworkProfileCache(profile?.let { CachedNetworkProfile(it, "\"e1\"", harness.wall, 0L) })
@@ -94,6 +105,12 @@ class VpnControllerAutoLocalTest {
     private val Harness.lastRecord: SwitchRecord
         get() = memory.switches.recent.last()
 
+    private suspend fun Harness.coreServerAnswers() {
+        tunnel.set(TunnelStatus.CONNECTED)
+        until { it.tunnel == TunnelStatus.CONNECTED }
+        settle()
+    }
+
     private val coreKey = "vBN7qyUTb5lJtWYJ8LhbPio1Z4RcyBPGnqFBGn6O6Qg="
 
     @Test
@@ -115,6 +132,28 @@ class VpnControllerAutoLocalTest {
         assertTrue(lastRecord.fromDown)
         assertEquals(1, lastRecord.serversTried)
         assertTrue(notices.isEmpty())
+    }
+
+    @Test
+    fun rightAfterTheAppStartsItIsLocalEvenIfTheCoreCannotBeReached() {
+        for (region in listOf(LocationOption.AUTO_CODE, "de")) vpnTest {
+            val store = AppInfoStore(PreferenceDataStoreFactory.create { folder.root.resolve("$region.preferences_pb") })
+            store.setLocalSwitching(StoredFlag(true, wall - 6 * 24 * 3_600_000L))
+            val appInfo = AppInfoRepository(fetch = { awaitCancellation() }, store = store, wallClock = { wall })
+            clock = 20 * 60_000L // the stored profile was not confirmed for longer than 15 minutes
+            val fleet = Fleet(this, profile(ranked), appInfo.localSwitching)
+            preference.value = region
+            answers(first)
+            account.subscription = ApiResult.NetworkError(IOException("blocked"))
+            controller.connect() // before the screen is ready
+            controller.onVisible()
+            until { it.server?.regionCode == "de" && !it.working }
+            settle()
+            assertEquals(keys(first), applied())
+            assertEquals(emptyList<String>(), account.configCalls)
+            assertEquals(0, fleet.fetches)
+            assertEquals(ConnectPath.LOCAL, lastRecord.path)
+        }
     }
 
     @Test
@@ -244,7 +283,8 @@ class VpnControllerAutoLocalTest {
     fun theThreeAreChosenAfterTheSilentOnesMovedBack() = vpnTest {
         fleet()
         start()
-        tapConnect() // all silent
+        tapConnect() // all silent, then the Core's server answers
+        coreServerAnswers()
         assertEquals(1, account.configCalls.size)
         tapDisconnect()
         val from = tunnel.saves
@@ -252,6 +292,88 @@ class VpnControllerAutoLocalTest {
         tapConnect()
         // The fourth was never silent; then the silent ones in the Core's order.
         assertEquals(keys(fourth, first, second), applied(from))
+    }
+
+    @Test
+    fun whenNobodyAnsweredNobodyIsBlamed() = vpnTest {
+        fleet()
+        account.vpnConfig = { ApiResult.NetworkError(IOException("dead network")) }
+        start()
+        tapConnect()
+        assertEquals(1, account.configCalls.size)
+        val from = tunnel.saves
+        answers(*ranked.toTypedArray())
+        tapDisconnect()
+        tapConnect()
+        assertEquals("the best server first again", keys(first), applied(from))
+    }
+
+    @Test
+    fun aCoreServerThatNeverAnsweredIsNoEvidence() = vpnTest {
+        fleet()
+        start()
+        tapConnect() // all silent, and the Core's server too
+        tapDisconnect()
+        // The saved config starts later (tile) and connects: another attempt.
+        tunnel.set(TunnelStatus.CONNECTED)
+        settle()
+        for (server in ranked) assertFalse(memory.silentServers.isSilent(server.serverPublicKey, clock))
+    }
+
+    @Test
+    fun aCancelledConnectBlamesNobodyThoughTheNextOneAnswers() = vpnTest {
+        fleet()
+        start()
+        var reads = 0
+        hasNetwork = {
+            // Before the second server: the next wait hangs.
+            if (++reads == 2) handshakes.gate = CompletableDeferred()
+            true
+        }
+        controller.connect()
+        eventually { reads == 2 }
+        settle()
+        handshakes.gate = null
+        answers(fourth)
+        controller.selectLocation("in")
+        until { !it.working && it.server?.regionCode == "in" }
+        settle()
+        assertEquals(keys(first, second, fourth), applied())
+        assertFalse(memory.silentServers.isSilent(first.serverPublicKey, clock))
+    }
+
+    @Test
+    fun aRegionThatFailsIsBlamedOnceTheCoresServerAnswers() = vpnTest {
+        fleet()
+        preference.value = "de"
+        start()
+        tapConnect()
+        assertEquals(listOf("de"), account.configCalls)
+        assertFalse(memory.silentServers.isSilent(first.serverPublicKey, clock))
+        coreServerAnswers()
+        assertTrue(memory.silentServers.isSilent(first.serverPublicKey, clock))
+    }
+
+    @Test
+    fun aConfigTheEngineRefusedIsNoSilence() = vpnTest {
+        fleet()
+        start()
+        val core = account.vpnConfig
+        account.vpnConfig = {
+            tunnel.upError = null
+            core(it)
+        }
+        var reads = 0
+        hasNetwork = {
+            if (++reads == 2) tunnel.upError = IOException("refused") // the second server
+            true
+        }
+        tapConnect()
+        coreServerAnswers()
+        assertEquals(keys(first, second), applied().take(2))
+        assertEquals(CoreReason.ENGINE_ERROR, lastRecord.coreReason)
+        assertTrue(memory.silentServers.isSilent(first.serverPublicKey, clock))
+        assertFalse(memory.silentServers.isSilent(second.serverPublicKey, clock))
     }
 
     @Test
@@ -281,9 +403,8 @@ class VpnControllerAutoLocalTest {
         fleet(listOf(core, second))
         start()
         tapConnect() // both silent, then the Core's config, which has the first server's key
-        tunnel.set(TunnelStatus.CONNECTED)
-        until { it.tunnel == TunnelStatus.CONNECTED }
-        settle()
+        assertFalse("no evidence yet", memory.silentServers.isSilent(second.serverPublicKey, clock))
+        coreServerAnswers()
         assertFalse(memory.silentServers.isSilent(coreKey, clock))
         assertTrue(memory.silentServers.isSilent(second.serverPublicKey, clock))
     }
@@ -331,6 +452,11 @@ class VpnControllerAutoLocalTest {
         coreAtOnce(CoreReason.AUTO) { fleet(ranked.map { it.copy(autoRank = null) }) }
         coreAtOnce(CoreReason.NO_PROFILE) { Fleet(this, profile(ranked, expiresAtMillis = wall - 1)) }
         coreAtOnce(CoreReason.NO_PROFILE) { Fleet(this, null) }
+        // The feature off, and the stored profile not confirmed lately.
+        coreAtOnce(CoreReason.NO_PROFILE) {
+            clock = 20 * 60_000L
+            Fleet(this, profile(ranked), MutableStateFlow(false)).also { it.fetch = { error("AUTO asks nothing") } }
+        }
         coreAtOnce(CoreReason.DISABLED) { Fleet(this, null, MutableStateFlow(false)) }
         coreAtOnce(CoreReason.NO_NETWORK) {
             fleet()

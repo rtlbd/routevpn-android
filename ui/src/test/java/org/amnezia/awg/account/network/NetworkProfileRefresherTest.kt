@@ -3,6 +3,7 @@
  */
 package org.amnezia.awg.account.network
 
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -12,18 +13,28 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.amnezia.awg.account.MemoryNetworkProfileCache
+import org.amnezia.awg.account.api.ApiResult
+import org.amnezia.awg.account.api.AppConfigDto
 import org.amnezia.awg.account.network.NetworkProfileTestData.DEVICE
 import org.amnezia.awg.account.network.NetworkProfileTestData.ETAG
 import org.amnezia.awg.account.network.NetworkProfileTestData.OTHER_DEVICE
+import org.amnezia.awg.appinfo.AppInfoRepository
+import org.amnezia.awg.appinfo.AppInfoStore
+import org.amnezia.awg.appinfo.StoredFlag
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.util.Collections
 
 class NetworkProfileRefresherTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private val account = MutableStateFlow<String?>(null)
     private val tunnel = MutableStateFlow(TunnelLink.DOWN)
@@ -83,6 +94,22 @@ class NetworkProfileRefresherTest {
         delay(100)
         assertEquals(1, calls.size)
         feature.value = false
+        awaitCalls(2)
+        delay(100)
+        assertEquals(2, calls.size)
+    }
+
+    @Test
+    fun theFeatureTurnedOffWhileTheAppWasNotRunningRefreshesOnce() = runBlocking {
+        val store = AppInfoStore(PreferenceDataStoreFactory.create(scope = scope) { folder.root.resolve("app_info.preferences_pb") })
+        store.setLocalSwitching(StoredFlag(true, System.currentTimeMillis()))
+        val appInfo = AppInfoRepository(fetch = { ApiResult.Success(AppConfigDto()) }, store = store)
+        account.value = DEVICE
+        NetworkProfileRefresher(repository, account, tunnel, localSwitching = appInfo.localSwitching).start(scope)
+        awaitCalls(1) // app start
+        delay(100)
+        assertEquals(1, calls.size)
+        appInfo.refresh() // the first live answer says off
         awaitCalls(2)
         delay(100)
         assertEquals(2, calls.size)

@@ -527,13 +527,13 @@ class NetworkProfileRepositoryTest {
         val repository = repository(fetch = { _, _ ->
             calls++
             CompletableDeferred<NetworkProfileAnswer>().await()
-        }, policy = RefreshPolicy(autoConfirmWaitMillis = 50))
+        })
         cache.entry = entry(elapsed = elapsed - minutes(20))
         val hanging = async(start = CoroutineStart.UNDISPATCHED) { repository.refreshAutoOrder(RefreshReason.VISIBLE) }
         while (calls == 0) delay(1)
         // Feature on: at once.
         withTimeout(2_000) { assertNotNull(repository.profileForAuto()) }
-        // Off and not confirmed: a short wait, then the Core; no request of its own.
+        // Off and not confirmed: the Core at once; no request of its own.
         flag.value = false
         withTimeout(2_000) { assertNull(repository.profileForAuto()) }
         // Off, confirmed recently: at once.
@@ -541,33 +541,6 @@ class NetworkProfileRepositoryTest {
         assertNotNull(repository.profileForAuto())
         assertEquals(1, calls)
         hanging.cancel()
-    }
-
-    @Test
-    fun autoTakesAConfirmationThatArrivesInTime() = runBlocking {
-        val repository = repository(policy = RefreshPolicy(autoConfirmWaitMillis = 10_000))
-        flag.value = false
-        // The first /app/config answer of the process.
-        cache.entry = entry(elapsed = elapsed - minutes(20))
-        val byFlag = async(start = CoroutineStart.UNDISPATCHED) { repository.profileForAuto() }
-        delay(20)
-        assertTrue(byFlag.isActive)
-        flag.value = true
-        assertNotNull(withTimeout(2_000) { byFlag.await() })
-        // A 304.
-        flag.value = false
-        val by304 = async(start = CoroutineStart.UNDISPATCHED) { repository.profileForAuto() }
-        delay(20)
-        assertTrue(by304.isActive)
-        cache.entry = entry(elapsed = elapsed)
-        assertNotNull(withTimeout(2_000) { by304.await() })
-        // A 404 (the kill switch), and nothing stored.
-        cache.entry = entry(elapsed = elapsed - minutes(20))
-        val by404 = async(start = CoroutineStart.UNDISPATCHED) { repository.profileForAuto() }
-        delay(20)
-        cache.entry = null
-        assertNull(withTimeout(2_000) { by404.await() })
-        assertEquals("no request", 0, requests.size)
     }
 
     private fun rankedProfile(vararg ranks: String?) =

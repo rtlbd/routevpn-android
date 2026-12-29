@@ -4,13 +4,16 @@
 package org.amnezia.awg.vpn
 
 /**
- * The fleet servers that did not complete a handshake in time lately, so that the next connect with
- * Auto starts with one that worked ([ServerOrder.auto]). In memory only, by server public key.
+ * The fleet servers that did not complete a handshake in time lately while another server did, so
+ * that the next connect with Auto starts with one that worked ([ServerOrder.auto]). In memory only,
+ * by server public key.
  *
- * A mark lasts [keepMillis]. A handshake with the server removes it, and [forgetAll] removes every
- * mark: another network may reach servers this one could not. An attempt that began before
- * [forgetAll] leaves no mark either ([Attempt]). Only a handshake timeout is marked, never a
- * cancelled attempt or a config the engine refused. Thread-safe.
+ * Silence counts against a server only once the network is known to work: when another server
+ * answers in the same connect ([answered]). If nobody answered, nobody is marked: the phone may
+ * simply have had no connection. A mark lasts [keepMillis]. A handshake with the server removes it,
+ * and [forgetAll] removes every mark: another network may reach servers this one could not. An
+ * attempt that began before [forgetAll] leaves no mark either ([Attempt]). A cancelled attempt and a
+ * config the engine refused never count. Thread-safe.
  */
 class SilentServers(private val keepMillis: Long = KEEP_MILLIS) {
     /** One wait for a server's handshake, from [begin]. */
@@ -22,15 +25,13 @@ class SilentServers(private val keepMillis: Long = KEEP_MILLIS) {
     @Synchronized
     fun begin(serverPublicKey: String) = Attempt(serverPublicKey, generation)
 
-    /** The server of [attempt] stayed silent; [now] is the monotonic clock. */
+    /**
+     * The server completed a handshake, after the servers of [silent] had not in the same connect:
+     * those are marked. [now] is the monotonic clock.
+     */
     @Synchronized
-    fun timedOut(attempt: Attempt, now: Long) {
-        if (attempt.generation == generation) marks[attempt.serverPublicKey] = now
-    }
-
-    /** The server completed a handshake. */
-    @Synchronized
-    fun answered(serverPublicKey: String) {
+    fun answered(serverPublicKey: String, silent: List<Attempt>, now: Long) {
+        for (attempt in silent) if (attempt.generation == generation) marks[attempt.serverPublicKey] = now
         marks.remove(serverPublicKey)
     }
 

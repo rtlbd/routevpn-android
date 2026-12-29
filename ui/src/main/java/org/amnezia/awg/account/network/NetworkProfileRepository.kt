@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** Why [NetworkProfileRepository.refresh] was called (logs, and [force]). */
 enum class RefreshReason(val force: Boolean = false) {
@@ -125,11 +124,6 @@ data class RefreshPolicy(
     val confirmMaxAgeMillis: Long = 15 * 60_000L,
     /** The age from which the Auto order is asked for again ([NetworkProfileRepository.refreshAutoOrder]). */
     val autoOrderMaxAgeMillis: Long = 15 * 60_000L,
-    /**
-     * How long a connect with Auto waits for the confirmation it needs while
-     * `features.local_switching` is off ([NetworkProfileRepository.profileForAuto]).
-     */
-    val autoConfirmWaitMillis: Long = 1_000L,
     /** Two clocks that disagree by less than this about the boot time mean the same boot. */
     val sameBootToleranceMillis: Long = 60_000L,
 )
@@ -156,19 +150,21 @@ data class RefreshPolicy(
  * - **[enabled]:** `features.local_switching` from `GET /app/config`, or a stored profile for this
  *   device (the last call answered `200`, or `304` after it): staff can get a profile while the
  *   feature is off for everyone else.
- * - **Kill switch ([profileForSwitch]):** while the flag is off (also before the first
- *   `/app/config` answer of a process), a stored profile is used for a local switch only if a
+ * - **Kill switch ([profileForSwitch]):** while the flag is off, a stored profile is used for a local switch only if a
  *   `200`/`304` confirmed it within [RefreshPolicy.confirmMaxAgeMillis]; otherwise one non-forced
- *   refresh decides. So when the Core turns the feature off, phones stop switching locally within
- *   that time (staff, who still get `200`, keep it). Auto ([profileForAuto]) follows the same rule
- *   without a request of its own.
+ *   refresh decides. So once a phone has read that the Core turned the feature off, it stops
+ *   switching locally within that time (staff, who still get `200`, keep it). Auto ([profileForAuto]) follows the same rule
+ *   without a request of its own. A process that starts afterwards still goes by the stored flag
+ *   until its first `/app/config` answer, so it may make a local attempt; the servers no longer
+ *   accept the device then, and the attempt ends at the Core.
  *
  * Nothing of a profile is logged: messages are fixed text with counts.
  *
  * @param fetch the call ([NetworkProfileApi.fetch]): device id and the `ETag` to send, or null.
  * @param deviceId this phone's Core device id, null before it registers (and after sign-out).
  * @param signedIn whether a session exists now (no call without one).
- * @param localSwitching `features.local_switching` (`AppInfoRepository.localSwitching`).
+ * @param localSwitching `features.local_switching` (`AppInfoRepository.localSwitching`: the last
+ *   answer, at a process start the stored one).
  * @param elapsedClock monotonic milliseconds (`SystemClock.elapsedRealtime`).
  * @param wallClock epoch milliseconds (`System.currentTimeMillis`).
  */
@@ -263,20 +259,14 @@ class NetworkProfileRepository(
     }
 
     /**
-     * The profile a connect with Auto may use now: the rule of [profileForSwitch], but never a
-     * request and never a wait for one that runs longer than [RefreshPolicy.autoConfirmWaitMillis]
-     * (the Core picks a server just as well). While the flag is off and the stored profile is not
-     * confirmed, it only watches for that long whether the flag or the confirmation arrives: at a
-     * process start both are usually on their way (`/app/config`, [RefreshReason.APP_START]).
+     * The profile a connect with Auto may use now: the rule of [profileForSwitch], but without a
+     * request. While the flag is off and the stored profile is not confirmed, null at once (the
+     * Core picks a server just as well).
      */
     suspend fun profileForAuto(): NetworkProfile? {
         if (localSwitchingNow()) return current()
-        val allowed = withTimeoutOrNull(policy.autoConfirmWaitMillis) {
-            combine(localSwitching, ownEntry) { flag, entry ->
-                if (entry == null) false else if (flag || confirmedRecently(entry)) true else null
-            }.first { it != null }
-        }
-        return if (allowed == true) current() else null
+        val entry = readOwnEntry() ?: return null
+        return if (confirmedRecently(entry)) current() else null
     }
 
     /**

@@ -10,9 +10,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 - With "Auto" selected, the app connects straight to the best server for this phone without asking
-  the service first, as it already does for a chosen country, when the service supports it. When a
-  server does not answer within a few seconds the next one is tried (three at most), and the next
-  Connect starts with the one that worked. If none answers, or before the phone has its list of
+  the service first, as it already does for a chosen country, when the service supports it. This
+  also works right after opening the app, and while the service cannot be reached. When a server
+  does not answer within a few seconds the next one is tried (three at most), and the next Connect
+  starts with the one that worked. If none answers, or before the phone has its list of
   servers, it connects as before.
 
 ### Fixed
