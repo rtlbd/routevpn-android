@@ -144,6 +144,9 @@ class PrepareConnectTest {
         server.start()
     }
 
+    /** By number: after a lost first answer OkHttp goes on to the host's next address, and "localhost" can have `::1` too. */
+    private fun baseUrl() = server.url("/").newBuilder().host("127.0.0.1").build().toString()
+
     private fun Hold.await() {
         arrived.countDown()
         release.await(10, TimeUnit.SECONDS)
@@ -248,7 +251,7 @@ class PrepareConnectTest {
     private fun noContent() = MockResponse().setResponseCode(204)
 
     private fun account(store: TokenStore = MemoryTokenStore(), registrationWaitMillis: Long = 5_000) = TestAccount(
-        server.url("/").toString(), store, keys = keys, devices = memoryDevices,
+        baseUrl(), store, keys = keys, devices = memoryDevices,
         registrationWaitMillis = registrationWaitMillis, log = { message, _ -> logs += message },
     )
 
@@ -1702,7 +1705,7 @@ class PrepareConnectTest {
         }
         server.dispatcher = polling
         val account = TestAccount(
-            server.url("/").toString(), keys = keys, devices = memoryDevices,
+            baseUrl(), keys = keys, devices = memoryDevices,
             pollIntervalMillis = AccountRepository.POLL_INTERVAL_MILLIS,
             pollTimeoutMillis = AccountRepository.POLL_TIMEOUT_MILLIS,
             sleep = { waits += it },
