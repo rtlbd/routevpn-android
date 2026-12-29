@@ -58,13 +58,20 @@ class VpnSessionMemory {
     /** The last connects and region changes: path, servers tried, times (see `docs/api/core-api.md`). */
     val switches = SwitchHistory()
 
+    /** Servers that stayed silent, tried last by AUTO; forgotten on a network change and at sign-out. */
+    val silentServers = SilentServers()
+
     /**
      * Set by sign-out (`SignOutUseCase`, through `RouteSignOutSteps`) before it stops the tunnel,
      * cleared when it is done: a connect or local switch in flight never brings the tunnel up again
-     * while the session ends.
+     * while the session ends. Setting it also forgets [silentServers].
      */
     @Volatile
     var signingOut = false
+        set(value) {
+            field = value
+            if (value) silentServers.forgetAll()
+        }
 
     companion object {
         /** The instance the app uses. */
@@ -84,7 +91,16 @@ class VpnSessionMemory {
  * cancellable halfway, so the engine and `TunnelManager` never disagree; Cancel waits for them and
  * then brings the tunnel down.
  *
- * Local switch (ADR-0048 Phase 4): for a specific region (not AUTO), when [localSwitch] is
+ * Local connect with AUTO: when [localSwitch] is enabled and its profile holds the Core's order for
+ * this phone ([NetworkServer.autoRank]), the connect skips the Core: at most
+ * [LocalSwitchPolicy.maxAutoServers] servers are tried in that order ([ServerOrder.auto]: servers
+ * that stayed silent within the last hour last, see [VpnSessionMemory.silentServers]), each as in the
+ * local switch below. If none answers, the config that ran before is put back and the Core is asked
+ * at once, without a refresh: it answers with a server or with the real reason. Without a network
+ * ([network]) no server is tried. No request is waited for: without a usable profile (at most a
+ * second for one about to be confirmed, [LocalSwitchSource.profileForAuto]) the Core is asked.
+ *
+ * Local switch (ADR-0048 Phase 4): for a specific region, when [localSwitch] is
  * enabled and its profile has servers in that region, the connect (from DOWN too) and every
  * region change skip the Core: the region's servers are ordered by [ServerOrder], each one's
  * config is built by [LocalTunnelConfig] (unusable servers are skipped), saved and brought up like
@@ -122,6 +138,7 @@ class VpnSessionMemory {
  * @param splitTunnel which apps use the tunnel, read at every connect (after the Core answered,
  *   just before the config is built) and passed to [buildConfig]. If it cannot be read, every app
  *   uses the VPN: split tunnelling never makes a connect fail.
+ * @param network whether the phone has a network at all, read before AUTO tries the servers.
  * @param dns the user's DNS choice, put into every config just before it is saved. If it cannot be
  *   read, the servers RouteVPN sent are used.
  */
@@ -140,6 +157,7 @@ class VpnController(
     private val dns: DnsSource = DnsSource.DEFAULT,
     private val localSwitch: LocalSwitchSource = LocalSwitchSource.OFF,
     private val handshakes: HandshakeProbe = HandshakeProbe.NONE,
+    private val network: NetworkPresence = NetworkPresence.ALWAYS,
     private val wallClock: () -> Long = System::currentTimeMillis,
     private val sleep: suspend (Long) -> Unit = { delay(it) },
     private val localPolicy: LocalSwitchPolicy = LocalSwitchPolicy(),
@@ -179,12 +197,15 @@ class VpnController(
     /** When [pendingRecord]'s tap happened ([now]). */
     private var pendingTapAt = 0L
 
+    /** The server of [pendingRecord] (public key). */
+    private var pendingPeer: String? = null
+
     /**
      * What ran before the local switch, set while the tunnel may run a fleet server that has not
      * answered yet (from applying a server until its handshake, or until the old config is put
      * back). A new location that cancels a switch halfway therefore still knows the config from
-     * before the first tap: a later failure, or a connect through the Core (AUTO, or no usable
-     * server), puts that back first instead of going through an unverified server. Disconnect
+     * before the first tap: a later failure, or a connect through the Core (no usable server),
+     * puts that back first instead of going through an unverified server. Disconnect
      * clears it.
      */
     private var switchOrigin: BeforeSwitch? = null
@@ -427,13 +448,9 @@ class VpnController(
             val country = _state.value.selected
             // After a switch cancelled halfway, the state before the first tap.
             val fromDown = switchOrigin?.down ?: ((tunnel.status.value ?: TunnelStatus.DOWN) == TunnelStatus.DOWN)
-            val viaCore = if (country == LocationOption.AUTO_CODE) {
-                LocalOutcome.UseCore(CoreReason.AUTO)
-            } else {
-                when (val local = switchLocally(country, tapAt, fromDown)) {
-                    LocalOutcome.Done -> return
-                    is LocalOutcome.UseCore -> local
-                }
+            val viaCore = when (val local = connectLocally(country, tapAt, fromDown)) {
+                LocalOutcome.Done -> return
+                is LocalOutcome.UseCore -> local
             }
             // A switch cancelled halfway (or refused by the engine) may have left an unverified server running.
             switchOrigin?.let { origin -> if (!restoreAfterLocalFailure(origin)) return }
@@ -482,6 +499,7 @@ class VpnController(
                 // Waits for CONNECTED (onTunnelStatus); set first, the engine may be quick.
                 pendingRecord = record
                 pendingTapAt = tapAt
+                pendingPeer = config.peers.singleOrNull()?.publicKey?.toBase64()
                 if (startTunnel(config, result.value.server)) {
                     pendingRecord?.let { pendingRecord = it.copy(tapToUpMillis = now() - tapAt) }
                 } else {
@@ -492,7 +510,7 @@ class VpnController(
         }
     }
 
-    /** What [switchLocally] ended with. */
+    /** What [connectLocally] ended with. */
     private sealed interface LocalOutcome {
         /** Connected locally, or the session ended: nothing more to do. */
         data object Done : LocalOutcome
@@ -518,17 +536,21 @@ class VpnController(
     )
 
     /**
-     * The local switch to [region] (see the class comment). Cancellable while it waits for a
-     * handshake or the refresh: the config applied last stays (Cancel then brings it down, a new
+     * The local connect or switch to [location], AUTO or a region (see the class comment).
+     * Cancellable while it waits for a handshake or the refresh: the config applied last stays (Cancel then brings it down, a new
      * location replaces it); applying and restoring are not cancellable halfway.
      */
-    private suspend fun switchLocally(region: String, tapAt: Long, fromDown: Boolean): LocalOutcome {
+    private suspend fun connectLocally(location: String, tapAt: Long, fromDown: Boolean): LocalOutcome {
+        val auto = location == LocationOption.AUTO_CODE
         if (!readLocal(false) { localSwitch.enabled() }) return LocalOutcome.UseCore(CoreReason.DISABLED)
-        val profile = readLocal(null) { localSwitch.profile() } ?: return LocalOutcome.UseCore(CoreReason.NO_PROFILE)
-        if (profile.serversIn(region).isEmpty()) return LocalOutcome.UseCore(CoreReason.NO_SERVER_IN_REGION)
+        if (auto && !hasNetwork()) return LocalOutcome.UseCore(CoreReason.NO_NETWORK)
+        val profile = readLocal(null) { if (auto) localSwitch.profileForAuto() else localSwitch.profile() }
+            ?: return LocalOutcome.UseCore(CoreReason.NO_PROFILE)
+        if (auto && !profile.hasAutoRanks) return LocalOutcome.UseCore(CoreReason.AUTO)
+        if (!auto && profile.serversIn(location).isEmpty()) return LocalOutcome.UseCore(CoreReason.NO_SERVER_IN_REGION)
         val pair = readLocal(null) { localSwitch.deviceKey() } ?: return LocalOutcome.UseCore(CoreReason.NO_DEVICE_KEY)
         val apps = tunnelApps()
-        var candidates = candidates(profile, region, pair, apps)
+        var candidates = candidates(profile, location, pair, apps)
         if (candidates.isEmpty()) return LocalOutcome.UseCore(CoreReason.NO_USABLE_SERVER)
         val before = switchOrigin ?: BeforeSwitch(
             fromDown, readLocal(null) { tunnel.savedConfig() }, memory.server, readLocal(null) { dns.sent() },
@@ -538,6 +560,8 @@ class VpnController(
         var refreshed = false
         while (true) {
             for ((index, candidate) in candidates.withIndex()) {
+                // The network can go away while the servers are tried: the others need no 3 s each.
+                if (auto && index > 0 && !hasNetwork()) break
                 if (!mayTouchTunnel()) return LocalOutcome.Done
                 tried++
                 val since = wallClock()
@@ -552,7 +576,9 @@ class VpnController(
                     ApplyResult.Applied -> Unit
                 }
                 val upAt = now()
+                val attempt = memory.silentServers.begin(candidate.server.serverPublicKey)
                 if (awaitHandshake(candidate.peer, since)) {
+                    memory.silentServers.answered(candidate.server.serverPublicKey)
                     val record = SwitchRecord(
                         path = if (refreshed) ConnectPath.LOCAL_AFTER_REFRESH else ConnectPath.LOCAL,
                         coreReason = null,
@@ -568,11 +594,14 @@ class VpnController(
                     return LocalOutcome.Done
                 }
                 timeouts++
+                // Also for a chosen region: the same server on the same network would be silent for AUTO too.
+                memory.silentServers.timedOut(attempt, now())
                 log("Local switch: no handshake within ${localPolicy.handshakeTimeoutMillis} ms (server ${index + 1} of ${candidates.size})")
             }
             // Every server failed: what ran before carries the refresh and the Core connect.
             if (!restoreAfterLocalFailure(before)) return LocalOutcome.Done
-            if (refreshed) break
+            // AUTO asks the Core at once: it picks a server that works, or says why there is none.
+            if (auto || refreshed) break
             refreshed = true
             val result = readLocal(ProfileRefreshResult.FAILED) { localSwitch.refreshAfterFailedSwitch() }
             // Only an answer that says "no profile for you" ends it; a throttled or failed refresh
@@ -580,7 +609,7 @@ class VpnController(
             val gone = result == ProfileRefreshResult.NOT_AVAILABLE || result == ProfileRefreshResult.NO_DEVICE ||
                 result == ProfileRefreshResult.UNAUTHENTICATED
             val fresh = if (gone) null else readLocal(null) { localSwitch.profile() }
-            candidates = fresh?.let { candidates(it, region, pair, apps) }.orEmpty()
+            candidates = fresh?.let { candidates(it, location, pair, apps) }.orEmpty()
             log("Local switch: refresh after $timeouts timeout(s): ${result.name.lowercase(Locale.ROOT)}, ${candidates.size} server(s) to try again")
             if (candidates.isEmpty()) break
         }
@@ -588,10 +617,22 @@ class VpnController(
         return LocalOutcome.UseCore(CoreReason.LOCAL_FAILED, tried, timeouts, refreshed)
     }
 
-    /** The region's servers in [ServerOrder], each with its config; servers that do not build are left out. */
-    private fun candidates(profile: NetworkProfile, region: String, pair: KeyPair, apps: TunnelApps): List<Candidate> {
-        val ordered = ServerOrder.rank(profile.deviceId, profile.serversIn(region))
-        val usable = ordered.mapNotNull { server ->
+    /** Whether the phone has a network; true when it cannot be read. */
+    private suspend fun hasNetwork(): Boolean = readLocal(true) { network.hasNetwork() }
+
+    /**
+     * The servers to try for [location] in [ServerOrder] (AUTO: at most
+     * [LocalSwitchPolicy.maxAutoServers]), each with its config; servers that do not build are left out.
+     */
+    private fun candidates(profile: NetworkProfile, location: String, pair: KeyPair, apps: TunnelApps): List<Candidate> {
+        val auto = location == LocationOption.AUTO_CODE
+        val ordered = if (auto) {
+            val at = now()
+            ServerOrder.auto(profile.servers) { memory.silentServers.isSilent(it.serverPublicKey, at) }
+        } else {
+            ServerOrder.rank(profile.deviceId, profile.serversIn(location))
+        }
+        val usable = ordered.asSequence().mapNotNull { server ->
             try {
                 val config = LocalTunnelConfig.build(profile, server, pair.privateKey, apps)
                 Candidate(server, config, config.peers.single().publicKey)
@@ -601,7 +642,7 @@ class VpnController(
                 null
             }
         }
-        return usable
+        return usable.take(if (auto) localPolicy.maxAutoServers else Int.MAX_VALUE).toList()
     }
 
     /**
@@ -829,6 +870,7 @@ class VpnController(
                 pendingRecord?.let { pending ->
                     pendingRecord = null
                     remember(pending.copy(tapToHandshakeMillis = now() - pendingTapAt))
+                    pendingPeer?.let(memory.silentServers::answered)
                 }
                 // A load that failed (offline, or Always-on lockdown with the tunnel down) can work now.
                 if (lastLoadFailed && ready && !sessionEnded) load()
@@ -853,6 +895,7 @@ class VpnController(
         pendingConnect = false
         prepareJob?.cancel()
         connectJob?.cancel()
+        memory.silentServers.forgetAll()
         effect(VpnEffect.SessionEnded)
     }
 

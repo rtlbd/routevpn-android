@@ -159,6 +159,9 @@ class Application : android.app.Application() {
         Log.i(TAG, "onNetworkChange called: $oldType -> $newType")
         // RouteVPN: connections opened on the previous network would fail the next API request.
         dropApiConnections()
+        // RouteVPN: servers that were silent on the previous network may answer on the next one. Also
+        // when the network is lost: the next one is not always reported.
+        VpnSessionMemory.process.silentServers.forgetAll()
 
         if (newType == NetworkType.NONE) {
             Log.i(TAG, "Network lost, waiting for new connection...")

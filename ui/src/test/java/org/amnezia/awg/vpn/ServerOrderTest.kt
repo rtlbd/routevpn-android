@@ -61,4 +61,13 @@ class ServerOrderTest {
         val digest = java.security.MessageDigest.getInstance("SHA-256").digest("$DEVICE\nKEY".toByteArray())
         assertTrue(digest.contentEquals(ServerOrder.score(DEVICE, "KEY")))
     }
+
+    @Test
+    fun autoFollowsTheRanksWithTheSilentServersLast() {
+        val (a, b, c, d) = listOf(9, 2, 5, 3).mapIndexed { i, rank -> LocalSwitchTestData.server("sg", "203.0.113.${20 + i}", rank = rank) }
+        val all = listOf(a, b, c, d, LocalSwitchTestData.server("sg", "203.0.113.30"))
+        assertEquals("by rank, gaps allowed, without the unranked one", listOf(b, d, c, a), ServerOrder.auto(all) { false })
+        assertEquals("silent ones last, by rank", listOf(d, a, b, c), ServerOrder.auto(all) { it == b || it == c })
+        assertEquals(listOf(b, d, c, a), ServerOrder.auto(all) { true })
+    }
 }

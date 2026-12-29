@@ -209,7 +209,7 @@ interface TunnelGateway {
 }
 
 /**
- * What the local region switch (ADR-0048 Phase 4) reads: the device's fleet network profile and
+ * What the local connect and region switch (ADR-0048 Phase 4) read: the device's fleet network profile and
  * its key. The app's source is `ProfileLocalSwitchSource` (`NetworkProfileRepository` and
  * `DeviceKeyStore`). None of these may throw except for cancellation; a failure reads as "off".
  */
@@ -217,8 +217,11 @@ interface LocalSwitchSource {
     /** `features.local_switching`, or a stored profile for this device. False if unreadable. */
     suspend fun enabled(): Boolean
 
-    /** The usable profile for this device now (before its `expires_at`); no network I/O. */
+    /** The usable profile for this device now (before its `expires_at`), for a chosen region. */
     suspend fun profile(): NetworkProfile?
+
+    /** [profile] for AUTO: never makes a request and never waits long for one. */
+    suspend fun profileForAuto(): NetworkProfile?
 
     /** The forced refresh after every server of a region failed (`RefreshReason.SWITCH_FAILED`). */
     suspend fun refreshAfterFailedSwitch(): ProfileRefreshResult
@@ -233,10 +236,28 @@ interface LocalSwitchSource {
 
             override suspend fun profile(): NetworkProfile? = null
 
+            override suspend fun profileForAuto(): NetworkProfile? = null
+
             override suspend fun refreshAfterFailedSwitch() = ProfileRefreshResult.NO_DEVICE
 
             override suspend fun deviceKey(): KeyPair? = null
         }
+    }
+}
+
+/**
+ * Whether the phone has a network the tunnel could use, read before a connect with AUTO tries the
+ * fleet's servers. The app's source is [SystemNetworkPresence].
+ */
+fun interface NetworkPresence {
+    /**
+     * True if there is a network with internet access other than the VPN; it need not be validated.
+     * May throw: that counts as a network.
+     */
+    suspend fun hasNetwork(): Boolean
+
+    companion object {
+        val ALWAYS = NetworkPresence { true }
     }
 }
 

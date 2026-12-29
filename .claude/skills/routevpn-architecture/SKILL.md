@@ -41,7 +41,7 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
   cleared on sign-in/out); plus `org.amnezia.awg.account.network` (the fleet network profile for
   local switching, ADR-0048: `NetworkProfileRepository` = the only caller of
   `GET /devices/{id}/network`, `current()`/`profile`/`enabled` without network I/O, `refresh(reason)`
-  single flight + 60 s floor + 30/h budget + `Retry-After`, the limits kept across restarts in the same DataStore; `profileForSwitch()` = the kill-switch-aware read for the local switch; `NetworkProfileStore` (own DataStore
+  single flight + 60 s floor + 30/h budget + `Retry-After`, the limits kept across restarts in the same DataStore; `profileForSwitch()` = the kill-switch-aware read for the local switch, `profileForAuto()` = the same for AUTO without a request, `refreshAutoOrder()` = asks for an old or missing AUTO order while the tunnel is down; `NetworkProfileStore` (own DataStore
   `network_profile`), `NetworkProfileParser`, `NetworkProfileRefresher` (triggers, started by
   `Application`) and `RouteTunnelLink` (read-only tunnel state); via
   `Application.getAccount().networkProfiles`); plus `org.amnezia.awg.appinfo` (`AppInfoRepository`, the only caller

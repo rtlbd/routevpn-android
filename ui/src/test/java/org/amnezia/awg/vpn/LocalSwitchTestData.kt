@@ -34,7 +34,8 @@ object LocalSwitchTestData {
         obfuscation: List<ObfuscationParam> = obfuscation(),
         country: String = region.take(2).uppercase(),
         port: Int = 51820,
-    ) = NetworkServer(region, country, "City", "$host:$port", host, port, key, obfuscation)
+        rank: Int? = null,
+    ) = NetworkServer(region, country, "City", "$host:$port", host, port, key, obfuscation, rank)
 
     /** Two Singapore servers, one in India and one in Germany, each with its own parameters. */
     fun servers() = listOf(

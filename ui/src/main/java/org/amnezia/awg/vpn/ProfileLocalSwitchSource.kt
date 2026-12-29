@@ -14,7 +14,7 @@ import org.amnezia.awg.crypto.KeyPair
 
 /**
  * [LocalSwitchSource] over the account layer: the profile from [profiles] (no network I/O except
- * [refreshAfterFailedSwitch], which the repository limits) and the device key from [keys] (never
+ * [refreshAfterFailedSwitch] and an unconfirmed [profile], which the repository limits) and the device key from [keys] (never
  * created here: a missing key means the Core path, which registers the phone). Plain Kotlin.
  */
 class ProfileLocalSwitchSource(
@@ -25,6 +25,9 @@ class ProfileLocalSwitchSource(
 
     /** The kill-switch-aware profile ([NetworkProfileRepository.profileForSwitch]). */
     override suspend fun profile(): NetworkProfile? = orNull { profiles.profileForSwitch() }
+
+    /** The same rule without a request ([NetworkProfileRepository.profileForAuto]). */
+    override suspend fun profileForAuto(): NetworkProfile? = orNull { profiles.profileForAuto() }
 
     override suspend fun refreshAfterFailedSwitch(): ProfileRefreshResult = profiles.refresh(RefreshReason.SWITCH_FAILED)
 

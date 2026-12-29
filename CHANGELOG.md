@@ -8,6 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- With "Auto" selected, the app connects straight to the best server for this phone without asking
+  the service first, as it already does for a chosen country, when the service supports it. When a
+  server does not answer within a few seconds the next one is tried (three at most), and the next
+  Connect starts with the one that worked. If none answers, or before the phone has its list of
+  servers, it connects as before.
+
 ### Fixed
 - You stay logged in when the connection drops, the network or VPN changes, or something between
   the phone and the service answers with an error page. Before, the app could log you out with

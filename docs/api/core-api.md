@@ -279,7 +279,7 @@ shows nothing.
   registrations an hour; the next Connect asks again and shows the message.
 - **Connect during prepare** cancels it and takes over; it waits only for a registration in flight.
 - **Network profile:** a successful prepare refreshes it after 5 s and once more 65 s later
-  ("Network profile" below), so choosing a country can be a local switch from the first connect.
+  ("Network profile" below), so AUTO or a chosen country can connect locally from the first connect.
 
 ## Locations and connect
 
@@ -313,7 +313,27 @@ shows nothing.
 `VpnController.runConnect` decides per tap (CONNECT, or a new location while the tunnel is up
 or connecting):
 
-1. **AUTO** → `POST vpn/connect` without `region_code`, as above.
+1. **AUTO** → a **local connect** when `NetworkProfileRepository.enabled`, `profileForAuto()` returns
+   a profile (this device, before `expires_at`, the kill switch below), at least one of its servers
+   has an `auto_rank`, the device key is stored and the phone has a network. Otherwise
+   `POST vpn/connect` without `region_code`, as above.
+   - **Order** (`ServerOrder.auto`): the servers with a rank, by rank. A server that did not complete
+     a handshake in time within the last hour comes after the others (`SilentServers`: in memory,
+     monotonic clock), so the next tap starts with the server that worked. At most **3** servers
+     are tried (`LocalSwitchPolicy.maxAutoServers`), each as described under 2 (3 s).
+   - Only a handshake timeout counts as silent, not a cancelled attempt or a config the engine
+     refused. A timeout during a region switch counts too: it is the same server on the same network.
+     A handshake clears the server. Everything is forgotten when the phone's network changes or is
+     lost (`Application.onNetworkChange`), also for a wait that began before, and at sign-out.
+   - All of them silent → the config that ran before is put back and the Core is asked at once
+     (`reason=local_failed`), with **no** forced refresh and no second round: it answers with a server
+     or with the real reason (plan ended, device removed).
+   - No network (`NetworkPresence`; no connected network other than the VPN with internet access,
+     validated or not) → no server is tried; the Core path answers at once with the error or the
+     saved config. The same when the network goes away between two servers.
+   - A connect never makes or waits out a profile request: with `features.local_switching` on, the stored
+     profile is used as it is; with the flag off and an unconfirmed profile it watches at most 1 s
+     for the flag or the confirmation, then the Core is asked.
 2. **A specific region** → the **local switch** (ADR-0048 Phase 4) when all of these hold:
    `NetworkProfileRepository.enabled`, `profileForSwitch()` returns a profile (this device,
    before `expires_at`, and the kill switch under "Network profile" below allows it), the profile has at least one server in the region, and the device key is
@@ -343,9 +363,9 @@ or connecting):
      once more. Then the old config is put back again and the Core path runs. If the tunnel
      was down before and cannot be brought down again, the old config is not saved onto the
      running tunnel (logged).
-3. **The Core path** (no profile, expired, no server in the region, the feature off, no device
-   key, no buildable server, an engine error, or every local attempt failed) →
-   `POST vpn/connect {device_id, region_code}` and polling, unchanged (no `scope`). Its
+3. **The Core path** (no profile, expired, no server in the region, no order for AUTO, no network
+   for AUTO, the feature off, no device key, no buildable server, an engine error, or every local
+   attempt failed) → `POST vpn/connect {device_id, region_code?}` and polling, unchanged (no `scope`). Its
    `config.text` is used as it is, also for a session connection: never mixed with the fleet
    address. No network → the saved config (`useSavedConfig`), as before.
 
@@ -370,9 +390,9 @@ Connect: path=local from=up servers_tried=1 timeouts=0 refreshed=false tap_to_up
 Connect: path=core reason=local_failed from=up servers_tried=4 timeouts=4 refreshed=true tap_to_up_ms=21300 tap_to_handshake_ms=22100
 ```
 
-- `path`: `local`, `local_after_refresh` or `core`; `reason` (Core only): `auto`, `disabled`,
-  `no_profile`, `no_server_in_region`, `no_device_key`, `no_usable_server`, `engine_error`,
-  `local_failed`.
+- `path`: `local` (a region or AUTO), `local_after_refresh` or `core`; `reason` (Core only): `auto`
+  (AUTO without an order in the profile), `disabled`, `no_network`, `no_profile`,
+  `no_server_in_region`, `no_device_key`, `no_usable_server`, `engine_error`, `local_failed`.
 - `tap_to_up_ms`: tap → config saved and the tunnel up. `tap_to_handshake_ms`: tap → first
   handshake with the new server (local: the 100 ms handshake check; Core: the tunnel's CONNECTED
   status, which the engine checks once a second, so up to about 1 s late); `none` if another tap
@@ -383,7 +403,7 @@ Connect: path=core reason=local_failed from=up servers_tried=4 timeouts=4 refres
 The lines hold no region, address, key, endpoint or obfuscation value. To measure a real BD → IN
 switch: connect to one region and wait for CONNECTED, choose India, wait for CONNECTED, then
 read the last `Connect:` line (`adb logcat -s AmneziaWG/VpnController`, or the exported log).
-Compare with the Core path by choosing a region the profile lacks, or AUTO.
+Compare with the Core path by choosing a region the profile lacks.
 
 ## Network profile
 
@@ -400,9 +420,16 @@ servers, so the app switches servers by reconfiguring the tunnel without asking 
   (null today), `dns[]`, `mtu`, `persistent_keepalive`, `allowed_ips[]`, `expires_at` (RFC 3339,
   the subscription end), `servers[]` of `{region_code, country_code, city, endpoint ("host:port"),
   server_public_key (Base64), obfuscation[] ({key, value}: AmneziaWG `Jc`, `Jmin`, `Jmax`,
-  `S1`–`S4`, `H1`–`H4`, `I1`–`I5` and the 3.1 keys, per server)}`. No private key: the tunnel adds
+  `S1`–`S4`, `H1`–`H4`, `I1`–`I5` and the 3.1 keys, per server), auto_rank?}`. No private key: the tunnel adds
   the device's own. `servers` can be empty or partial with a `200` (right after the first connect
   or a key rotation the other servers follow within seconds).
+- `auto_rank` (optional, from 1): the server's place in the order for AUTO; 1 is tried first. Either
+  every server has one or none has: an older Core sends none, and the Core leaves them out when
+  the request came through the VPN and it cannot tell where the phone is. The ranks count only as a
+  whole: one below 1, one used twice or a server without one means "no order in this answer"; no
+  server is dropped for it. Servers dropped by the checks leave gaps. A `200` without an order keeps
+  the stored profile's (same device, matched by `server_public_key`, numbered again); a server that
+  had none is not tried for AUTO.
 - **Checks** (`NetworkProfileParser`): the profile is refused if the device id, the IPv4 address,
   `expires_at`, every DNS server or every route is unusable, or if `device_id` is not the device
   asked for. A server is dropped (the others kept) for a region code that is not a Core region
@@ -426,7 +453,9 @@ servers, so the app switches servers by reconfiguring the tunnel without asking 
   profile belongs to, the `ETag`, and the fetch time (wall clock for display, monotonic for the
   interval). App-private like the tunnel config, which holds the same kind of values. Cleared on
   sign-out (`RouteSignOutSteps.clearNetworkProfile`), by a `404`, and when the device id changes
-  (re-registration); a profile of another device id is never returned or sent. A second key,
+  (re-registration); a profile of another device id is never returned or sent. The value also says
+  whether the answer had an AUTO order and when one last came; the `ETag` of a profile stored by an older app version (without these fields) is not
+  sent, so the next answer is a full `200` with the order and not a `304`. A second key,
   `network_profile_limits` (`RefreshLimits`: last call, the last hour's calls, `Retry-After`,
   "last answer was `404`"; no profile data), is kept by all of these, so restarts and a `404`
   bypass no limit.
@@ -447,17 +476,29 @@ servers, so the app switches servers by reconfiguring the tunnel without asking 
   then once more after 65 s for the servers that were not ready yet), the RouteVPN tunnel reaching its first
   handshake, 2 minutes after it comes up and then every 15 minutes while it is up, and 5 s after
   a network change (`Application.onNetworkChange`), and a live `/app/config` answer turning
-  `features.local_switching` from true to false (`RefreshReason.FEATURE_OFF`). They never
-  change the tunnel.
+  `features.local_switching` from true to false (`RefreshReason.FEATURE_OFF`), and the two for the
+  AUTO order below. They never change the tunnel.
+- **Age of the AUTO order:** while the VPN is up the app's requests go through it, and the Core may
+  then send no `auto_rank`, so a profile confirmed a minute ago can hold an old order. The app
+  therefore stores when the order itself was last received (`CachedNetworkProfile.ranksAtElapsedMillis`:
+  a `200` with ranks, or a `304` to an `ETag` whose own answer had them; a carried-over order keeps its
+  time). When the order is missing or older than 15 minutes, `refreshAutoOrder` makes one request while
+  the tunnel is down: when the VPN screen becomes visible (`RefreshReason.VISIBLE`) and 5 s after the
+  tunnel went down (`RefreshReason.TUNNEL_DOWN`, cancelled when it comes up again; tried once more
+  after 65 s if the interval did not allow it). Neither is forced and no connect waits for them. An
+  answer without an order (an older Core) counts as checked for 15 minutes (in memory), and
+  without a stored profile nothing is asked.
 - **Enabled:** `NetworkProfileRepository.enabled` is `features.local_switching` (`GET
   app/config`, below) or a stored profile for this device: the Core can give staff accounts a
   profile while the flag is false.
-- **Kill switch:** a local switch reads `profileForSwitch()`. With the flag on it is `current()`.
+- **Kill switch:** a local switch to a region reads `profileForSwitch()`. With the flag on it is `current()`.
   With the flag off (also before this process's first `/app/config` answer) a stored profile is
   used only if a `200`/`304` confirmed it within the last 15 minutes (same boot); otherwise one
   non-forced refresh (`RefreshReason.SWITCH_CHECK`) decides and anything but `200`/`304` means
   the Core path. So when the Core turns the feature off, phones stop switching locally within
-  15 minutes; staff accounts that still get `200` keep it.
+  15 minutes; staff accounts that still get `200` keep it. AUTO reads `profileForAuto()`: the same
+  rule without a request of its own (it only watches up to 1 s for a confirmation already on its
+  way, e.g. at app start).
 
 ## Account deletion
 
@@ -586,7 +627,7 @@ page (envelopes, codes, the device and connect flow, sample `app/config` links a
 the device's first connect or prepare (and for another account's device or without a current
 subscription), then a fixed profile: address `10.200.0.<n>/32`, two Singapore servers and one
 each in `in`, `de` and `us-west`, sample obfuscation values that differ between servers,
-endpoints on TEST-NET-3 and server keys derived from fixed text, with an `ETag` and `304` for a
+endpoints on TEST-NET-3, server keys derived from fixed text and an `auto_rank` each, with an `ETag` and `304` for a
 matching `If-None-Match`. Its KDoc lists the test accounts. JVM tests
 run the whole client stack against it (`MockBackendInterceptorTest`, `AuthFlowMockBackendTest`,
 `VpnMockBackendTest`).

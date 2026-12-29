@@ -42,6 +42,7 @@ class VpnViewModel : ViewModel() {
         dns = account.dns.applier,
         localSwitch = ProfileLocalSwitchSource(account.networkProfiles, account.deviceKeys),
         handshakes = gateway,
+        network = SystemNetworkPresence(Application.get()),
         wallClock = System::currentTimeMillis,
         // Outcome categories, counts and times only (no region, key, endpoint or config).
         log = { message -> Log.i(TAG, message) },
@@ -75,6 +76,8 @@ class VpnViewModel : ViewModel() {
         // So that a new or removed banner shows up when the user comes back to a screen that is
         // still alive. At most one call per AppInfoRepository.TTL_MILLIS, shared with the version check.
         viewModelScope.launch { account.appInfoRepository.refresh() }
+        // Tunnel down and an old order of the servers for Auto: read it again, for the next connect.
+        account.networkProfileRefresher?.onVisible()
     }
 
     fun retryLoad() = controller.retryLoad()

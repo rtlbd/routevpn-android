@@ -235,6 +235,10 @@ class Harness(scope: CoroutineScope) {
     val handshakes = FakeHandshakes(tunnel) { wall }
     val logs = mutableListOf<String>()
 
+    /** Whether the phone has a network; counts the reads. */
+    var hasNetwork: () -> Boolean = { true }
+    var networkReads = 0
+
     /** Split tunnelling as the controller reads it at each connect; counts the reads. */
     var tunnelApps: suspend () -> TunnelApps = { TunnelApps.All }
     var tunnelAppsReads = 0
@@ -264,6 +268,10 @@ class Harness(scope: CoroutineScope) {
             },
             localSwitch = localSwitch,
             handshakes = handshakes,
+            network = NetworkPresence {
+                networkReads++
+                hasNetwork()
+            },
             wallClock = { wall },
             // A test clock: waiting moves both clocks on at once.
             sleep = { millis ->
