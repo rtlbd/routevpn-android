@@ -10,12 +10,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.amnezia.awg.BR
+import org.amnezia.awg.account.store.TunnelOwnershipStore
 import org.amnezia.awg.backend.Statistics
 import org.amnezia.awg.backend.Tunnel
 import org.amnezia.awg.config.Config
 import org.amnezia.awg.crypto.Key
 import org.amnezia.awg.model.ObservableTunnel
 import org.amnezia.awg.model.TunnelManager
+import org.amnezia.awg.model.TunnelOperations
 
 /**
  * [TunnelGateway] over the real "RouteVPN" tunnel: every change goes through [RouteTunnel] and so
@@ -28,7 +30,10 @@ import org.amnezia.awg.model.TunnelManager
  *
  * Call [close] when the owner goes away (ViewModel.onCleared) to drop the property callback.
  */
-class RouteTunnelGateway(private val manager: TunnelManager) : TunnelGateway, HandshakeProbe {
+class RouteTunnelGateway(
+    private val manager: TunnelOperations,
+    private val ownership: TunnelOwnershipStore,
+) : TunnelGateway, HandshakeProbe {
     private val _status = MutableStateFlow<TunnelStatus?>(null)
     override val status: StateFlow<TunnelStatus?> = _status.asStateFlow()
 
@@ -46,7 +51,7 @@ class RouteTunnelGateway(private val manager: TunnelManager) : TunnelGateway, Ha
     }
 
     override suspend fun refresh() {
-        val tunnel = RouteTunnel.find(manager)
+        val tunnel = RouteTunnel.find(manager, ownership)
         attach(tunnel)
         // A tunnel brought up before this process started (Always-on, boot) has no connection
         // status yet, and the engine reports the first handshake only once. Ask the engine once.
@@ -57,7 +62,7 @@ class RouteTunnelGateway(private val manager: TunnelManager) : TunnelGateway, Ha
     }
 
     override suspend fun hasSavedConfig(): Boolean {
-        val tunnel = RouteTunnel.find(manager) ?: return false
+        val tunnel = RouteTunnel.find(manager, ownership) ?: return false
         return try {
             tunnel.getConfigAsync()
             true
@@ -70,7 +75,7 @@ class RouteTunnelGateway(private val manager: TunnelManager) : TunnelGateway, Ha
     }
 
     override suspend fun savedConfig(): Config? {
-        val tunnel = RouteTunnel.find(manager) ?: return null
+        val tunnel = RouteTunnel.find(manager, ownership) ?: return null
         return tunnel.getConfigAsync()
     }
 
@@ -78,14 +83,14 @@ class RouteTunnelGateway(private val manager: TunnelManager) : TunnelGateway, Ha
         get() = RouteTunnel.switchedOff
 
     override suspend fun putBack(config: Config?): Boolean = try {
-        RouteTunnel.putBack(config, manager)
+        RouteTunnel.putBack(config, manager, ownership)
     } finally {
-        attach(RouteTunnel.find(manager))
+        attach(RouteTunnel.find(manager, ownership))
         publish()
     }
 
     override suspend fun latestHandshakeMillis(peer: Key): Long = try {
-        val tunnel = RouteTunnel.find(manager)
+        val tunnel = RouteTunnel.find(manager, ownership)
         if (tunnel == null || tunnel.state != Tunnel.State.UP) {
             0L
         } else {
@@ -110,12 +115,12 @@ class RouteTunnelGateway(private val manager: TunnelManager) : TunnelGateway, Ha
     }
 
     override suspend fun save(config: Config) {
-        attach(RouteTunnel.save(config, manager))
+        attach(RouteTunnel.save(config, manager, ownership))
         publish()
     }
 
     override suspend fun up() {
-        val tunnel = RouteTunnel.find(manager) ?: throw IllegalStateException("no RouteVPN tunnel")
+        val tunnel = RouteTunnel.find(manager, ownership) ?: throw IllegalStateException("no RouteVPN tunnel")
         attach(tunnel)
         try {
             RouteTunnel.up(tunnel, manager)
@@ -126,7 +131,7 @@ class RouteTunnelGateway(private val manager: TunnelManager) : TunnelGateway, Ha
 
     override suspend fun down(): Boolean {
         val result = try {
-            RouteTunnel.down(manager)
+            RouteTunnel.down(manager, ownership)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

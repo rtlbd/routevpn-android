@@ -19,7 +19,9 @@ a VPN change actually works.
 | Instrumented smoke | `ui/src/androidTest/java/org/amnezia/awg/SmokeTest.kt` (package id, `libwg-go.so` loads, parse/serialise on device, launcher is `LaunchActivity`, signed out it opens the login screen with the debug mock, the tile long-press (`QS_TILE_PREFERENCES`) resolves to `LaunchActivity`, `settings/RouteSettingsActivity` starts and shows no version or engine name, the menu layout is titled "Menu", `about/AboutActivity` opens with its licences row and copyright line, `about/LicencesActivity` lists the bundled file, the VPN and menu layouts inflate with the bottom bar, `splittunnel/SplitTunnelActivity` lists at least one app with split tunnelling on (the test restores the setting), no `CAMERA` permission, no remote-control receiver or `CONTROL_TUNNELS` permission). Does **not** bring a tunnel up. | `./gradlew :ui:connectedDebugAndroidTest` | `emulator.yml` (manual dispatch, API `[21,23,24,26,29,34]`), runs `scripts/ci/emulator-run.sh` (`MODE=screenshots` saves the login screen only) |
 | Release tooling | `scripts/ci/test_release_tool.py`, `test_play_publish.py` | `python3 scripts/ci/test_release_tool.py` | `ci.yml` |
 
-The `ui` JVM tests cover plain-Kotlin code only; there is no Robolectric. Keep new app logic
+The `ui` JVM tests cover plain-Kotlin code only; there is no Robolectric. `android.util.Log` is a silent
+stand-in (`ui/src/test/java/android/util/Log.java`), and `RouteTunnelTest` runs `RouteTunnel` and
+`RouteTunnelGateway` over a fake `TunnelOperations` (what they need of `TunnelManager`). Keep new app logic
 Android-free so it can be tested there, and add Robolectric only when a change needs it, in its own
 PR, with the dependency added to `gradle/libs.versions.toml`.
 

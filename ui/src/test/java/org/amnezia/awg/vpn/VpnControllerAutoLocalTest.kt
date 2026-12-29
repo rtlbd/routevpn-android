@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import org.amnezia.awg.account.MemoryDeviceKeys
 import org.amnezia.awg.account.MemoryNetworkProfileCache
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.network.CachedNetworkProfile
@@ -68,7 +67,7 @@ class VpnControllerAutoLocalTest {
             elapsedClock = { harness.clock },
             wallClock = { harness.wall },
         )
-        val source = ProfileLocalSwitchSource(repository, MemoryDeviceKeys(harness.keyPair))
+        val source = harness.profileSource(repository)
 
         init {
             harness.localSwitch = source

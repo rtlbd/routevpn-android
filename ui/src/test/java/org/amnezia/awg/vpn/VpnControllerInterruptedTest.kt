@@ -4,14 +4,17 @@
 package org.amnezia.awg.vpn
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import org.amnezia.awg.account.MemoryDeviceKeys
 import org.amnezia.awg.account.MemoryNetworkProfileCache
 import org.amnezia.awg.account.api.ApiResult
+import org.amnezia.awg.account.api.AppConfigDto
 import org.amnezia.awg.account.api.ServerDto
 import org.amnezia.awg.account.api.SubscriptionDto
+import org.amnezia.awg.account.api.VpnConfigDto
 import org.amnezia.awg.account.network.CachedNetworkProfile
 import org.amnezia.awg.account.network.NetworkProfileAnswer
 import org.amnezia.awg.account.network.NetworkProfileRepository
@@ -49,12 +52,17 @@ class VpnControllerInterruptedTest {
     private var fetches = 0
     private var fetched: NetworkProfileAnswer = NetworkProfileAnswer.NotModified
 
+    /** While set, a profile request waits for it. */
+    private var fetchGate: CompletableDeferred<Unit>? = null
+
     private fun Harness.prepare(region: String, before: Before) {
         fetches = 0
         fetched = NetworkProfileAnswer.NotModified
+        fetchGate = null
         val repository = NetworkProfileRepository(
             fetch = { _, _ ->
                 fetches++
+                fetchGate?.await()
                 fetched
             },
             cache = MemoryNetworkProfileCache(CachedNetworkProfile(profile(listOf(c, a, b)), "\"e1\"", wall, 0L)),
@@ -64,7 +72,7 @@ class VpnControllerInterruptedTest {
             elapsedClock = { clock },
             wallClock = { wall },
         )
-        localSwitch = ProfileLocalSwitchSource(repository, MemoryDeviceKeys(keyPair))
+        localSwitch = profileSource(repository)
         if (before != Before.NO_TUNNEL) {
             tunnel.saved = RouteConfig.build(SERVER_CONFIG, keyPair.privateKey)
             memory.server = OLD_SERVER
@@ -88,7 +96,6 @@ class VpnControllerInterruptedTest {
         assertEquals(what, TunnelStatus.DOWN, tunnel.status.value)
         assertEquals(what, if (before == Before.NO_TUNNEL) null else CORE_KEY, savedKey())
         assertEquals(what, if (before == Before.NO_TUNNEL) null else OLD_SERVER, state.server)
-        for (server in listOf(a, b, c)) assertFalse(what, memory.silentServers.isSilent(server.serverPublicKey, clock))
     }
 
     private fun everyCase(test: suspend Harness.(region: String, before: Before) -> Unit) {
@@ -424,6 +431,134 @@ class VpnControllerInterruptedTest {
         assertEquals(1, tunnel.saves)
     }
 
+    @Test
+    fun anOldConfigThatCannotBeStoredTakesTheSilentServerWithIt() = everyCase { region, before ->
+        // A full disk, once the attempt ends.
+        account.vpnConfig = { ApiResult.Failure(503, "unavailable", null) }
+        tunnel.beforeSave = { if (it.peers.single().publicKey.toBase64() == CORE_KEY) throw IOException("no space") }
+        start()
+        tap(region, before)
+        eventually { account.configCalls.isNotEmpty() }
+        until { !it.working }
+        settle()
+        val what = "$region, $before"
+        assertNull(what, savedKey())
+        assertEquals(what, TunnelStatus.DOWN, tunnel.status.value)
+    }
+
+    // The session ends after a Core connect.
+
+    /** AUTO through the Core only; its server has not answered. */
+    private suspend fun Harness.throughTheCore() {
+        hasNetwork = { false }
+        controller.connect()
+        eventually { account.configCalls.size == 1 }
+        until { !it.working }
+        settle()
+        assertEquals(TunnelStatus.CONNECTING, tunnel.status.value)
+    }
+
+    private suspend fun Harness.endSession() {
+        account.session.value = SessionState.SignedOut
+        settle()
+        assertEquals(VpnEffect.SessionEnded, effects.last())
+    }
+
+    @Test
+    fun theSessionEndsBeforeTheCoresServerAnswered() = vpnTest {
+        prepare(AUTO, Before.NO_TUNNEL)
+        start()
+        throughTheCore()
+        endSession()
+        assertEquals(TunnelStatus.DOWN, tunnel.status.value)
+        assertEquals(CORE_KEY, savedKey())
+    }
+
+    @Test
+    fun theSessionEndsWhileTheCoreIsAskedForAnotherServer() = vpnTest {
+        prepare(AUTO, Before.NO_TUNNEL)
+        start()
+        throughTheCore()
+        account.vpnConfig = { awaitCancellation() }
+        controller.selectLocation("jp")
+        eventually { account.configCalls.size == 2 }
+        endSession()
+        assertEquals(TunnelStatus.DOWN, tunnel.status.value)
+    }
+
+    @Test
+    fun theSessionEndsBeforeTheSavedConfigsServerAnswered() = vpnTest {
+        prepare(AUTO, Before.DOWN)
+        account.vpnConfig = { ApiResult.NetworkError(IOException("offline")) }
+        start()
+        throughTheCore()
+        assertEquals(listOf<VpnNotice>(VpnNotice.UsedSavedConfig), notices)
+        endSession()
+        assertEquals(TunnelStatus.DOWN, tunnel.status.value)
+    }
+
+    @Test
+    fun aServerThatAnsweredOnceKeepsRunningWhenTheSessionEnds() = vpnTest {
+        prepare(AUTO, Before.NO_TUNNEL)
+        start()
+        throughTheCore()
+        tunnel.set(TunnelStatus.CONNECTED)
+        settle()
+        tunnel.set(TunnelStatus.CONNECTING) // e.g. a network change
+        settle()
+        endSession()
+        assertEquals(TunnelStatus.CONNECTING, tunnel.status.value)
+        assertEquals(0, tunnel.downs)
+    }
+
+    @Test
+    fun aServerThatAnsweredTheLocalConnectKeepsRunningToo() = vpnTest {
+        prepare("sg", Before.NO_TUNNEL)
+        start()
+        throughTheCoreThenLocally()
+        endSession()
+        assertEquals(TunnelStatus.CONNECTING, tunnel.status.value)
+    }
+
+    /** The Core's server is silent; a region picked then answers (the status has not caught up). */
+    private suspend fun Harness.throughTheCoreThenLocally() {
+        controller.selectLocation(AUTO)
+        throughTheCore()
+        handshakes.answering += listOf(a, b, c).map { it.serverPublicKey }
+        controller.selectLocation("sg")
+        eventually { memory.switches.recent.lastOrNull()?.path == ConnectPath.LOCAL }
+        settle()
+    }
+
+    @Test
+    fun aCoreConfigThatCannotBeStoredLeavesTheOldVpnAlone() = vpnTest {
+        prepare(AUTO, Before.UP)
+        hasNetwork = { false }
+        start()
+        tunnel.beforeSave = { throw IOException("no space") }
+        controller.selectLocation(AUTO)
+        eventually { notices.isNotEmpty() }
+        until { !it.working }
+        endSession()
+        assertEquals(TunnelStatus.CONNECTED, tunnel.status.value)
+    }
+
+    @Test
+    fun aLaterControllerKnowsThatTheServerHasNotAnswered() = vpnTest {
+        prepare(AUTO, Before.NO_TUNNEL)
+        hasNetwork = { false }
+        val host = host()
+        val first = host.screen(this)
+        first.connect()
+        host.leave(first)
+        eventually { closed == 1 }
+        assertEquals(TunnelStatus.CONNECTING, tunnel.status.value)
+        host.screen(this)
+        account.session.value = SessionState.SignedOut
+        settle()
+        assertEquals(TunnelStatus.DOWN, tunnel.status.value)
+    }
+
     // The screen goes away (VpnControllerHost).
 
     private var closed = 0
@@ -438,6 +573,176 @@ class VpnControllerInterruptedTest {
         harness.settle()
     }
 
+    private fun VpnControllerHost<VpnController>.leave(controller: VpnController) {
+        controller.onHidden()
+        release(controller)
+    }
+
+    /** What a screen got from [controller] until it is cancelled (the screen is gone). */
+    private fun Harness.collect(controller: VpnController, into: MutableList<VpnEffect>) =
+        scope.launch { controller.effects.collect { into += it } }
+
+    /** The phone froze the process for longer than a connect may take without a screen. */
+    private fun Harness.muchLater() {
+        clock += VpnController.UNATTENDED_MILLIS + 1
+        wall += VpnController.UNATTENDED_MILLIS + 1
+    }
+
+    @Test
+    fun muchLaterNoFurtherServerIsTriedWithoutAScreen() = everyCase { region, before ->
+        val host = host()
+        val controller = host.screen(this)
+        val gate = CompletableDeferred<Unit>()
+        handshakes.gate = gate
+        if (before == Before.UP) controller.selectLocation(region) else controller.connect()
+        eventually { handshakes.probes > 0 }
+        host.leave(controller)
+        muchLater()
+        gate.complete(Unit)
+        eventually { closed == 1 }
+        val what = "$region, $before"
+        assertEquals(what, 1, applied().size)
+        assertEquals(what, TunnelStatus.DOWN, tunnel.status.value)
+        assertEquals(what, if (before == Before.NO_TUNNEL) null else CORE_KEY, savedKey())
+        assertEquals(what, emptyList<String>(), account.configCalls)
+    }
+
+    /** The Core answers [result] much later; a second screen may be [open] then. */
+    private fun coreMuchLater(result: ApiResult<VpnConfigDto>?, open: Boolean, check: suspend Harness.() -> Unit) = vpnTest {
+        prepare(AUTO, Before.DOWN)
+        hasNetwork = { false }
+        val answer = account.vpnConfig
+        val gate = CompletableDeferred<Unit>()
+        account.vpnConfig = {
+            gate.await()
+            result ?: answer(it)
+        }
+        val host = host()
+        val first = host.screen(this)
+        first.connect()
+        eventually { account.configCalls.isNotEmpty() }
+        if (open) host.screen(this)
+        host.leave(first)
+        muchLater()
+        gate.complete(Unit)
+        eventually { !first.state.value.working }
+        settle()
+        assertEquals(if (open) 0 else 1, closed)
+        check()
+    }
+
+    @Test
+    fun muchLaterTheCoresConfigIsNotStartedWithoutAScreen() = coreMuchLater(null, open = false) {
+        assertEquals(0, tunnel.saves)
+        assertEquals(0, tunnel.ups)
+    }
+
+    @Test
+    fun muchLaterTheSavedConfigIsNotStartedWithoutAScreen() =
+        coreMuchLater(ApiResult.NetworkError(IOException("offline")), open = false) { assertEquals(0, tunnel.ups) }
+
+    @Test
+    fun withAScreenTheConnectMayTakeLonger() {
+        coreMuchLater(null, open = true) { assertEquals(1, tunnel.ups) }
+        coreMuchLater(ApiResult.NetworkError(IOException("offline")), open = true) { assertEquals(1, tunnel.ups) }
+    }
+
+    @Test
+    fun aTapBeforeTheControllerWasReadyIsAsOldAsItIs() = vpnTest {
+        prepare(AUTO, Before.NO_TUNNEL)
+        val reading = CompletableDeferred<Unit>()
+        account.restoreGate = reading
+        val host = host()
+        val controller = host.screen(this)
+        controller.connect()
+        host.leave(controller)
+        muchLater()
+        reading.complete(Unit)
+        eventually { closed == 1 }
+        assertEquals(0, tunnel.saves)
+        assertEquals(TunnelStatus.DOWN, tunnel.status.value)
+    }
+
+    @Test
+    fun theRefreshAfterARefusalOutlivesTheController() = vpnTest {
+        prepare(AUTO, Before.NO_TUNNEL)
+        fetched = NetworkProfileAnswer.NotAvailable
+        val gate = CompletableDeferred<Unit>()
+        fetchGate = gate
+        account.vpnConfig = { ApiResult.Failure(403, "subscription_required", null) }
+        val host = host()
+        val controller = host.screen(this)
+        controller.connect()
+        host.leave(controller)
+        eventually { closed == 1 && fetches == 1 }
+        gate.complete(Unit)
+        settle()
+        assertEquals(3, applied().size)
+        // The profile is gone: the next connect asks the Core at once.
+        val next = host.screen(this)
+        next.connect()
+        eventually { account.configCalls.size == 2 }
+        settle()
+        assertEquals(3, applied().size)
+    }
+
+    @Test
+    fun aNoticeIsShownOnceByTheNewScreen() = vpnTest {
+        prepare(AUTO, Before.NO_TUNNEL)
+        hasNetwork = { false }
+        val gate = CompletableDeferred<Unit>()
+        account.vpnConfig = {
+            gate.await()
+            ApiResult.Failure(503, "unavailable", null)
+        }
+        val host = host()
+        val old = mutableListOf<VpnEffect>()
+        val new = mutableListOf<VpnEffect>()
+        val first = host.screen(this)
+        val collecting = collect(first, old)
+        first.connect()
+        eventually { account.configCalls.isNotEmpty() }
+        collecting.cancel()
+        host.leave(first)
+        val second = host.screen(this)
+        gate.complete(Unit)
+        eventually { !second.state.value.working }
+        // The notice waits for the screen to be started.
+        collect(second, new)
+        settle()
+        assertEquals(emptyList<VpnEffect>(), old)
+        assertEquals(1, new.size)
+        assertTrue(new.single() is VpnEffect.Notice)
+        // Nothing is left for the next one.
+        val third = mutableListOf<VpnEffect>()
+        collect(second, third)
+        settle()
+        assertEquals(emptyList<VpnEffect>(), third)
+    }
+
+    @Test
+    fun aNewScreenAsksForTheRequiredUpdateAgain() = vpnTest {
+        prepare(AUTO, Before.NO_TUNNEL)
+        account.appConfig = ApiResult.Success(AppConfigDto(minVersionCode = versionCode + 1, latestVersionCode = versionCode + 1))
+        val update = listOf<VpnEffect>(VpnEffect.UpdateRequired(null))
+        val host = host()
+        val old = mutableListOf<VpnEffect>()
+        val new = mutableListOf<VpnEffect>()
+        val first = host.screen(this)
+        val collecting = collect(first, old)
+        handshakes.gate = CompletableDeferred()
+        first.connect()
+        eventually { handshakes.probes > 0 }
+        assertEquals(update, old)
+        collecting.cancel()
+        host.leave(first)
+        val second = host.screen(this)
+        assertSame(first, second)
+        collect(second, new)
+        settle()
+        assertEquals(update, new)
+    }
+
     @Test
     fun theConnectGoesOnWithoutTheScreen() {
         for (region in listOf(AUTO, "sg")) vpnTest {
@@ -450,7 +755,7 @@ class VpnControllerInterruptedTest {
             handshakes.gate = gate
             controller.connect()
             eventually { handshakes.probes > 0 }
-            host.release(controller)
+            host.leave(controller)
             settle()
             assertEquals("not while it connects", 0, closed)
             handshakes.gate = null
@@ -470,7 +775,7 @@ class VpnControllerInterruptedTest {
         val controller = host.screen(this)
         account.vpnConfig = { ApiResult.Failure(403, "subscription_required", null) }
         controller.connect()
-        host.release(controller)
+        host.leave(controller)
         eventually { closed == 1 }
         assertEquals(3, applied().size)
         assertEquals(1, account.configCalls.size)
@@ -486,7 +791,7 @@ class VpnControllerInterruptedTest {
         handshakes.gate = CompletableDeferred()
         first.connect()
         eventually { handshakes.probes > 0 }
-        host.release(first)
+        host.leave(first)
         settle()
         val second = host.screen(this)
         assertSame(first, second)
@@ -500,7 +805,7 @@ class VpnControllerInterruptedTest {
         assertEquals(TunnelStatus.DOWN, tunnel.status.value)
         assertEquals(CORE_KEY, savedKey())
         assertEquals("the new screen still uses it", 0, closed)
-        host.release(second)
+        host.leave(second)
         settle()
         assertEquals(1, closed)
     }
@@ -514,7 +819,7 @@ class VpnControllerInterruptedTest {
         val host = host()
         val controller = host.screen(this)
         controller.connect() // the session is not even read yet
-        host.release(controller)
+        host.leave(controller)
         settle()
         assertEquals(0, closed)
         reading.complete(Unit)
@@ -531,7 +836,7 @@ class VpnControllerInterruptedTest {
         val stopping = CompletableDeferred<Unit>()
         tunnel.downGate = stopping
         controller.disconnect()
-        host.release(controller)
+        host.leave(controller)
         settle()
         assertEquals(0, closed)
         stopping.complete(Unit)
@@ -554,7 +859,7 @@ class VpnControllerInterruptedTest {
         assertNull(tunnel.saved)
         val new = host.acquire()
         assertNotSame(old, new)
-        host.release(old)
+        host.leave(old)
         settle()
         assertEquals(1, closed)
         assertSame(new, host.acquire())

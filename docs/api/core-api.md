@@ -382,21 +382,26 @@ never stays: `VpnController.stopTunnel` → `RouteTunnel.putBack` brings the tun
 same step, saves the config from before the first tap again, with the DNS servers and split-tunnelling
 apps chosen now, or deletes the tunnel if there was none. The tile, Always-on and the offline fallback
 therefore never start a server that did not answer. A saved config that cannot be read is not "none":
-then no server is tried and the Core is asked (`reason=saved_config_unreadable`).
+then no server is tried and the Core is asked (`reason=saved_config_unreadable`). If the config from
+before cannot be stored again (a full disk), the tunnel is deleted as if there had been none; the next
+connect makes a new one.
 
 | During an attempt | Tunnel | Saved config |
 |---|---|---|
 | Cancel/Disconnect | down | the one from before |
 | Switched off with the Quick Settings tile (`RouteTunnel.switchedOff`) | down; no further server, no Core call | the one from before |
 | The plan ends | down | the one from before |
-| The session ends (login opens) | down, so that login does not go into it. A VPN whose server had answered keeps running | the one from before: what would be saved without the attempt. Nothing starts it by itself; log out deletes it |
+| The session ends (login opens) | down, so that login does not go into it. A VPN whose server had answered keeps running; one started through the Core or from the saved config whose server has not answered goes down too, and stays saved | the one from before: what would be saved without the attempt. Nothing starts it by itself; log out deletes it |
 | Log out, account deleted | down | deleted (`SignOutUseCase`); from `SignOutSteps.beginSignOut` until the end no connect applies a config (`VpnSessionMemory.signingOut`) |
-| The screen is closed | the attempt goes on to its normal end | as for that end |
+| The screen is closed | the attempt goes on to its normal end, but starts nothing more than 60 s after the tap while no VPN screen is visible | as for that end; after 60 s as for Cancel |
 | The process is killed | gone | the server applied last, answered or not (see below) |
 
 - **Screen closed:** `VpnControllerHost` keeps the controller in the application's scope until the
   attempt has ended. A screen opened meanwhile gets the same controller, so it shows the attempt, can
   cancel it and cannot start a second one. A notice at the end is shown only if a screen is open.
+  Android may freeze the process and let it run again hours later: the VPN must not come on then, so
+  before every start of the tunnel the attempt stops like Cancel when no VPN screen is visible and the
+  tap is more than 60 s ago (`VpnController.UNATTENDED_MILLIS`).
 - **Process killed:** the config from before is only in memory. A second copy on disk would hold the
   private key once more, so there is none: the next connect replaces the config, but the tile or
   Always-on could start it before that.
@@ -412,7 +417,8 @@ then no server is tried and the Core is asked (`reason=saved_config_unreadable`)
   second such failure ends the local attempt (`engine_error`). It is no silence. The engine's retries
   are left as they are: every start uses them, Always-on after a restart too.
 - **Refused after silence:** when no server answered and the Core refuses the connect too, one ordinary
-  profile refresh runs in the background (`RefreshReason.CONNECT_REFUSED`). If the account has no
+  profile refresh runs in the background, also after the screen is gone
+  (`NetworkProfileRefresher.onConnectRefused`, `RefreshReason.CONNECT_REFUSED`). If the account has no
   profile any more, the next tap gets the Core's reason at once.
 
 Each connect saves a config on a running tunnel, which passes through DOWN, so the connected

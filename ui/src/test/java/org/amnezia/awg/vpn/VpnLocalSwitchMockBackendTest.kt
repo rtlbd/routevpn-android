@@ -68,7 +68,7 @@ class VpnLocalSwitchMockBackendTest {
             DeviceKeySource { account.keys.current()!! }, tunnel, preference, scope, versionCode = 1,
             memory = memory,
             now = { clock },
-            localSwitch = ProfileLocalSwitchSource(profiles, account.keys),
+            localSwitch = ProfileLocalSwitchSource(profiles, account.keys, refused = {}),
             handshakes = handshakes,
             wallClock = { wall },
             sleep = { millis ->

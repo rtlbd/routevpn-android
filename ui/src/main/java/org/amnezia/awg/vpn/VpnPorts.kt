@@ -216,7 +216,8 @@ interface TunnelGateway {
     /**
      * Ends a connect whose server never answered: [down], then [config] is the stored config again,
      * or there is no tunnel at all if it is null. Never creates a tunnel. Returns false, with nothing
-     * changed, if the tunnel could not be brought down; throws if the config cannot be stored.
+     * changed, if the tunnel could not be brought down. If [config] cannot be stored the tunnel is
+     * deleted; throws if that fails too.
      */
     suspend fun putBack(config: Config?): Boolean
 }
@@ -242,8 +243,9 @@ interface LocalSwitchSource {
     /**
      * The servers stayed silent and the Core refused the connect too: one ordinary refresh, so that
      * the next connect does not try the same servers again if the account has no profile any more.
+     * Returns at once; the refresh goes on without the VPN screen and its controller.
      */
-    suspend fun refreshAfterRefusal()
+    fun refreshAfterRefusal()
 
     /** The key pair this device is registered with, or null. Never creates one. */
     suspend fun deviceKey(): KeyPair?
@@ -259,7 +261,7 @@ interface LocalSwitchSource {
 
             override suspend fun refreshAfterFailedSwitch() = ProfileRefreshResult.NO_DEVICE
 
-            override suspend fun refreshAfterRefusal() = Unit
+            override fun refreshAfterRefusal() = Unit
 
             override suspend fun deviceKey(): KeyPair? = null
         }

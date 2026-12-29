@@ -21,7 +21,7 @@ import kotlinx.coroutines.withContext
  * Encapsulates the volatile and nonvolatile state of an AmneziaWG tunnel.
  */
 class ObservableTunnel internal constructor(
-    private val manager: TunnelManager,
+    private val manager: TunnelOperations,
     private var name: String,
     config: Config?,
     state: Tunnel.State

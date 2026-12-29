@@ -17,7 +17,8 @@ import kotlinx.coroutines.launch
  * meanwhile gets the same controller: it shows the attempt, can cancel it and cannot start a second
  * one. What the attempt had to say (a notice) is shown by that screen, or lost if there is none.
  * There is no foreground service: an attempt takes seconds, and Android lets an app that has just
- * left the screen start its VPN service. If the process is killed, the attempt is gone.
+ * left the screen start its VPN service. If the process is killed, the attempt is gone; if it was
+ * frozen and runs again much later, the attempt stops ([VpnController.UNATTENDED_MILLIS]).
  *
  * A controller whose session has ended is never handed out again: the next screen gets a new one.
  * Main thread only. Plain Kotlin, JVM-tested.
@@ -44,6 +45,7 @@ class VpnControllerHost<T : Any>(
             Held(create(scope), scope).also { all += it }
         }
         held.users++
+        controllerOf(held.item).onScreenOpened()
         return held.item
     }
 

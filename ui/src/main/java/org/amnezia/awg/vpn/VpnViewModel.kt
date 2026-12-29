@@ -20,7 +20,7 @@ import org.amnezia.awg.appinfo.AppBanner
 /** The controller and the gateway it works through, made and closed together ([VpnControllerHost]). */
 private class VpnScreenParts(scope: CoroutineScope) {
     private val account = Application.getAccount()
-    val gateway = RouteTunnelGateway(Application.getTunnelManager())
+    val gateway = RouteTunnelGateway(Application.getTunnelManager(), account.tunnelOwnership)
 
     val controller = VpnController(
         account = RepositoryVpnAccountSource(
@@ -36,7 +36,9 @@ private class VpnScreenParts(scope: CoroutineScope) {
         appInfo = account.appInfoRepository.appInfo,
         splitTunnel = account.splitTunnel.source,
         dns = account.dns.applier,
-        localSwitch = ProfileLocalSwitchSource(account.networkProfiles, account.deviceKeys),
+        localSwitch = ProfileLocalSwitchSource(
+            account.networkProfiles, account.deviceKeys, refused = { account.networkProfileRefresher?.onConnectRefused() },
+        ),
         handshakes = gateway,
         network = SystemNetworkPresence(Application.get()),
         wallClock = System::currentTimeMillis,
@@ -89,6 +91,8 @@ class VpnViewModel : ViewModel() {
         // Tunnel down and an old order of the servers for Auto: read it again, for the next connect.
         account.networkProfileRefresher?.onVisible()
     }
+
+    fun onHidden() = controller.onHidden()
 
     fun retryLoad() = controller.retryLoad()
 

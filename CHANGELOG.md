@@ -15,7 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   does not answer within a few seconds the next one is tried (three at most), and the next Connect
   starts with the one that worked. If none answers, or before the phone has its list of
   servers, it connects as before.
-- A connect goes on when you leave the VPN screen, and the screen shows it when you come back.
+- A connect goes on for up to a minute when you leave the VPN screen, and the screen shows it when you
+  come back.
 
 ### Fixed
 - Switching the VPN off with the Quick Settings tile while it is connecting now stops the connect.

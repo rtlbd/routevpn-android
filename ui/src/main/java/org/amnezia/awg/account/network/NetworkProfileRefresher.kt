@@ -54,6 +54,8 @@ enum class TunnelLink {
  *   and [downSettleMillis] after the tunnel went down, once more [downFollowUpMillis] later when that
  *   brought nothing (the interval did not allow the call, it failed, or it went through the VPN). The latter is cancelled when the tunnel comes up again. Neither
  *   holds up a connect, which reads the stored profile.
+ * - **Connect refused:** [onConnectRefused] refreshes at once ([RefreshReason.CONNECT_REFUSED]), so
+ *   that a profile the Core no longer gives does not make the next connect wait for silent servers.
  * - **Feature turned off:** [localSwitching] (`features.local_switching`) going from true to false,
  *   also from the value stored by an earlier process to this one's first live answer, refreshes
  *   once ([RefreshReason.FEATURE_OFF]):
@@ -131,6 +133,13 @@ class NetworkProfileRefresher(
                 if (isDown()) repository.refreshAutoOrder(RefreshReason.VISIBLE, ::isDown)
             }
         }
+    }
+
+    /** Silent servers, then a refusal from the Core. In this scope: the VPN screen may be gone already. */
+    @Synchronized
+    fun onConnectRefused() {
+        val own = scope ?: return
+        own.launch { guarded("refusal trigger") { repository.refresh(RefreshReason.CONNECT_REFUSED) } }
     }
 
     private suspend fun watchAccount() {

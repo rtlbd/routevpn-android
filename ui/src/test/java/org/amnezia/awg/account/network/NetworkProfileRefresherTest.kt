@@ -117,6 +117,21 @@ class NetworkProfileRefresherTest {
     }
 
     @Test
+    fun aRefusedConnectRefreshesOnce() = runBlocking {
+        account.value = DEVICE
+        val refresher = refresher()
+        refresher.onConnectRefused() // before start: ignored
+        refresher.start(scope)
+        awaitCalls(1) // app start
+        delay(100) // a call still running would be shared
+        assertEquals(1, calls.size)
+        refresher.onConnectRefused()
+        awaitCalls(2)
+        delay(100)
+        assertEquals(2, calls.size)
+    }
+
+    @Test
     fun appStartSignInAndANewDeviceIdRefresh() = runBlocking {
         refresher().start(scope)
         delay(100)

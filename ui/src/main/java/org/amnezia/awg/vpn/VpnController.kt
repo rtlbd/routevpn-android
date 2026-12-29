@@ -60,6 +60,12 @@ class VpnSessionMemory {
     @Volatile
     var connectedSince: Long? = null
 
+    /**
+     * The tunnel was started here and no handshake was seen since. Kept while there is no controller:
+     * the next one learns from the engine whether the server has answered meanwhile.
+     */
+    var unanswered = false
+
     /** The last connects and region changes: path, servers tried, times (see `docs/api/core-api.md`). */
     val switches = SwitchHistory()
 
@@ -125,6 +131,8 @@ class VpnSessionMemory {
  * saved before, or delete the tunnel if there was none ([stopTunnel]). That config is the one that
  * would be saved had there been no attempt; nothing starts it. A VPN whose server answered is left
  * alone when the session ends. The attempt does not depend on the screen: see [VpnControllerHost].
+ * Without a visible one it starts nothing any more [UNATTENDED_MILLIS] after the tap: it stops like
+ * Disconnect.
  *
  * [VpnUiState.connectedSince]: saving a config on a running tunnel tears the interface down and
  * builds it again (the engine has no in-place peer change), so the tunnel passes through DOWN and
@@ -202,7 +210,15 @@ class VpnController(
     private var stopJob: Job? = null
     private var prepareJob: Job? = null
     private var lastLoadAt: Long? = null
-    private var pendingConnect = false
+
+    /** When Connect was tapped before the controller was ready ([now]). */
+    private var pendingConnect: Long? = null
+
+    /** The screens between [onVisible] and [onHidden]; two for a moment when one replaces another. */
+    private var visibleScreens = 0
+
+    /** When the running connect was asked for ([now]). */
+    private var connectTapAt = 0L
 
     /** The location list holds the Core's regions (stored or loaded), not only AUTO. */
     private var locationsKnown = false
@@ -241,6 +257,7 @@ class VpnController(
      * the tunnel state and reload (at most every [RELOAD_INTERVAL_MILLIS]).
      */
     fun onVisible() {
+        visibleScreens++
         if (!started) {
             started = true
             scope.launch { tunnel.status.filterNotNull().collect(::onTunnelStatus) }
@@ -259,19 +276,33 @@ class VpnController(
         if (last == null || now() - last >= RELOAD_INTERVAL_MILLIS) load()
     }
 
+    /** The screen of the last [onVisible] is not visible any more. */
+    fun onHidden() {
+        visibleScreens--
+    }
+
+    /**
+     * One more screen shows this controller ([VpnControllerHost]): it asks about a required update
+     * itself, because an earlier one may have taken that prompt with it.
+     */
+    fun onScreenOpened() {
+        if (ready && !sessionEnded) scope.launch { checkAppVersion() }
+    }
+
     /** Retry after a failed load. */
     fun retryLoad() {
         if (ready && !sessionEnded) load()
     }
 
     /** The user tapped CONNECT (consent already granted) or Retry on a connect error. */
-    fun connect() {
+    fun connect() = connect(now())
+
+    private fun connect(tapAt: Long) {
         if (sessionEnded || connectJob?.isActive == true || !_state.value.canConnect) return
         if (!ready) {
-            pendingConnect = true
+            pendingConnect = tapAt
             return
         }
-        val tapAt = now()
         val stopping = stopJob
         connectJob = scope.launch {
             stopping?.join()
@@ -282,14 +313,14 @@ class VpnController(
     /** Returns once no connect or disconnect runs; at once if there is none. */
     suspend fun awaitIdle() {
         while (true) {
-            val job = listOfNotNull(connectJob, stopJob, startJob.takeIf { pendingConnect }).firstOrNull { it.isActive } ?: return
+            val job = listOfNotNull(connectJob, stopJob, startJob.takeIf { pendingConnect != null }).firstOrNull { it.isActive } ?: return
             job.join()
         }
     }
 
     /** The user tapped CANCEL or DISCONNECT: stop a running connect, then bring the tunnel down. */
     fun disconnect() {
-        pendingConnect = false
+        pendingConnect = null
         closePendingRecord()
         stopThen { if (!stopTunnel()) notice(VpnNotice.DisconnectFailed) }
     }
@@ -297,6 +328,19 @@ class VpnController(
     /** The tile switched the tunnel off: Cancel for a connect in progress, which would start it again. */
     private fun onSwitchedOff() {
         if (connectJob?.isActive == true) disconnect()
+    }
+
+    /**
+     * Called by the running connect before it starts the tunnel. A process frozen in the background may
+     * run again hours later: the VPN must not come on then, without a tap.
+     */
+    private suspend fun stopIfAbandoned() {
+        if (visibleScreens <= 0 && now() - connectTapAt > UNATTENDED_MILLIS) {
+            log("Connect: stopped, no visible screen and the tap is too old")
+            disconnect()
+        }
+        // Also a Cancel while the engine was busy.
+        currentCoroutineContext().ensureActive()
     }
 
     /** Cancels a running connect; once it has stopped, runs [block]. One at a time, in order. */
@@ -317,8 +361,13 @@ class VpnController(
      * before is put back. False if the tunnel could not be brought down.
      */
     private suspend fun stopTunnel(): Boolean = withContext(NonCancellable) {
-        val origin = switchOrigin ?: return@withContext tunnel.down()
-        putBack(origin).also { down -> if (down) switchOrigin = null }
+        val origin = switchOrigin
+        val down = if (origin == null) tunnel.down() else putBack(origin)
+        if (down) {
+            switchOrigin = null
+            memory.unanswered = false
+        }
+        down
     }
 
     /** The tunnel goes down and [origin]'s config is the saved one again. False if it stayed up. */
@@ -327,7 +376,7 @@ class VpnController(
             if (!tunnel.putBack(configToPutBack(origin))) return false
             setServer(origin.server)
         } catch (e: Exception) {
-            log("Local switch: could not store the previous config again (${e.javaClass.simpleName})")
+            log("Local switch: could not delete the tunnel (${e.javaClass.simpleName})")
         }
         return true
     }
@@ -397,9 +446,9 @@ class VpnController(
         showStored()
         load()
         scope.launch { checkAppVersion() }
-        if (pendingConnect) {
-            pendingConnect = false
-            connect()
+        pendingConnect?.let { tapAt ->
+            pendingConnect = null
+            connect(tapAt)
         }
     }
 
@@ -495,6 +544,7 @@ class VpnController(
     /** [tapAt]: when the user asked ([now]), for [SwitchRecord]. */
     private suspend fun runConnect(tapAt: Long) {
         _state.update { it.copy(working = true) }
+        connectTapAt = tapAt
         prepareJob?.cancel()
         timeNextConnect = true
         closePendingRecord()
@@ -541,6 +591,7 @@ class VpnController(
                     notice(VpnNotice.BadServerConfig)
                     return
                 }
+                stopIfAbandoned()
                 val record = SwitchRecord(
                     path = ConnectPath.CORE,
                     coreReason = why.reason,
@@ -556,17 +607,21 @@ class VpnController(
                 pendingTapAt = tapAt
                 pendingPeer = config.peers.singleOrNull()?.publicKey?.toBase64()
                 pendingSilent = why.silent
+                val before = memory.unanswered
+                memory.unanswered = true
                 if (startTunnel(config, result.value.server)) {
                     pendingRecord?.let { pendingRecord = it.copy(tapToUpMillis = now() - tapAt) }
                 } else {
                     pendingRecord = null
+                    // What ran before runs on; but not if the session ended between saving and starting.
+                    if (mayTouchTunnel()) memory.unanswered = before
                 }
             }
             else -> {
                 // No server answered and the Core refuses: the phone may have no access any more. Then
                 // the profile goes, and the next tap gets the Core's reason at once.
                 if (why.reason == CoreReason.LOCAL_FAILED && result is ApiResult.Failure) {
-                    scope.launch { readLocal(Unit) { localSwitch.refreshAfterRefusal() } }
+                    localSwitch.refreshAfterRefusal()
                 }
                 onConnectFailure(result, country)
             }
@@ -640,8 +695,7 @@ class VpnController(
                 if (!mayTouchTunnel()) return LocalOutcome.Done
                 // Read for every server: the user may change the apps meanwhile.
                 val config = withApps(candidate.config, tunnelApps())
-                // Cancel, while the engine was looking up the last server's name.
-                currentCoroutineContext().ensureActive()
+                stopIfAbandoned()
                 tried++
                 val since = wallClock()
                 switchOrigin = before
@@ -674,6 +728,7 @@ class VpnController(
                         tapToHandshakeMillis = now() - tapAt,
                     )
                     switchOrigin = null
+                    memory.unanswered = false
                     remember(record)
                     return LocalOutcome.Done
                 }
@@ -772,6 +827,8 @@ class VpnController(
             }
         } catch (e: Exception) {
             log("Local switch: could not put the previous config back (${e.javaClass.simpleName})")
+            // It ran before. The silent server must be neither running nor saved.
+            putBack(before)
         }
         switchOrigin = null
         true
@@ -886,7 +943,10 @@ class VpnController(
                 onSignedOut()
                 return
             }
-            ConnectRoute.RETRY -> if (result is ApiResult.NetworkError && useSavedConfig()) return
+            ConnectRoute.RETRY -> if (result is ApiResult.NetworkError) {
+                stopIfAbandoned()
+                if (useSavedConfig()) return
+            }
             ConnectRoute.TRY_AUTO, ConnectRoute.MESSAGE -> Unit
         }
         notice(VpnNotice.Api(ConnectErrorRouting.shown(result, signedOut), ConnectErrorRouting.noticeAction(route)))
@@ -902,6 +962,7 @@ class VpnController(
         if (!mayTouchTunnel()) return@withContext false
         try {
             if (!tunnel.hasSavedConfig()) return@withContext false
+            memory.unanswered = true
             tunnel.up()
             notice(VpnNotice.UsedSavedConfig)
             true
@@ -959,6 +1020,7 @@ class VpnController(
                     if (memory.connectedSince == null) memory.connectedSince = now()
                     timeNextConnect = false
                 }
+                memory.unanswered = false
                 pendingRecord?.let { pending ->
                     pendingRecord = null
                     remember(pending.copy(tapToHandshakeMillis = now() - pendingTapAt))
@@ -979,14 +1041,15 @@ class VpnController(
     /**
      * The session ended (refresh token rejected, log out or account deletion elsewhere): stop a
      * connect and open login. A running VPN is left alone (product rule; sign-out brings it down
-     * itself), but not one whose server has not answered: login would go into it.
+     * itself), but not one started here whose server has not answered, a fleet server or the Core's:
+     * login would go into it.
      */
     private fun onSignedOut() {
         if (sessionEnded) return
         sessionEnded = true
-        pendingConnect = false
+        pendingConnect = null
         prepareJob?.cancel()
-        stopThen { if (switchOrigin != null) stopTunnel() }
+        stopThen { if (switchOrigin != null || memory.unanswered) stopTunnel() }
         memory.silentServers.forgetAll()
         effect(VpnEffect.SessionEnded)
     }
@@ -1000,6 +1063,9 @@ class VpnController(
     companion object {
         /** Coming back to the screen reloads subscription and locations at most this often. */
         const val RELOAD_INTERVAL_MILLIS = 30_000L
+
+        /** How long after the tap a connect without a visible screen may still start the tunnel. */
+        const val UNATTENDED_MILLIS = 60_000L
 
         /** A local connect ends when the names of this many servers cannot be looked up. */
         private const val MAX_UNRESOLVED = 2

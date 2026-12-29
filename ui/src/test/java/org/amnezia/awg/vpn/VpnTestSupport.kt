@@ -14,12 +14,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import org.amnezia.awg.account.MemoryDeviceKeys
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.AppConfigDto
 import org.amnezia.awg.account.api.LocationDto
 import org.amnezia.awg.account.api.ServerDto
 import org.amnezia.awg.account.api.SubscriptionDto
 import org.amnezia.awg.account.api.VpnConfigDto
+import org.amnezia.awg.account.network.NetworkProfileRefresher
+import org.amnezia.awg.account.network.NetworkProfileRepository
 import org.amnezia.awg.account.session.AccountKind
 import org.amnezia.awg.account.session.AccountUser
 import org.amnezia.awg.account.session.SessionState
@@ -169,11 +172,19 @@ class FakeTunnel(initial: TunnelStatus = TunnelStatus.DOWN) : TunnelGateway {
         if (!down()) return false
         storeGate?.await()
         if (saved == null) return true
-        if (config != null) save(config) else saved = null
+        try {
+            if (config != null) save(config) else saved = null
+        } catch (e: Exception) {
+            saved = null // As [RouteTunnel.putBack].
+        }
         return true
     }
 
+    /** Runs before a config is stored; may throw (a full disk). */
+    var beforeSave: (Config) -> Unit = {}
+
     override suspend fun save(config: Config) {
+        beforeSave(config)
         saves++
         saved = config
         savedConfigs += config
@@ -341,6 +352,16 @@ class Harness(val scope: CoroutineScope) {
 
     /** Lets every queued coroutine run (single-threaded test dispatcher). */
     suspend fun settle() = repeat(50) { yield() }
+}
+
+/**
+ * The app's source for these tests, with the real [NetworkProfileRefresher] in the harness's scope,
+ * which stands for the application's.
+ */
+fun Harness.profileSource(repository: NetworkProfileRepository): ProfileLocalSwitchSource {
+    val refresher = NetworkProfileRefresher(repository, account = emptyFlow(), tunnel = emptyFlow())
+    refresher.start(scope)
+    return ProfileLocalSwitchSource(repository, MemoryDeviceKeys(keyPair), refresher::onConnectRefused)
 }
 
 /** Runs [block] with a fresh [Harness] whose coroutines are cancelled at the end. */
