@@ -7,6 +7,10 @@ import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -19,6 +23,7 @@ import org.amnezia.awg.crypto.Key
 import org.amnezia.awg.dns.DnsRules
 import org.amnezia.awg.model.ObservableTunnel
 import org.amnezia.awg.model.TunnelManager
+import org.amnezia.awg.model.TunnelOperations
 import org.amnezia.awg.splittunnel.SplitTunnelRules
 import org.amnezia.awg.splittunnel.TunnelApps
 import org.amnezia.awg.splittunnel.TunnelAppsUpdate
@@ -33,7 +38,7 @@ import org.amnezia.awg.splittunnel.TunnelAppsUpdate
  * ([TunnelOwnershipStore]). A tunnel the user imported under that name is never adopted: like every
  * other old tunnel it is deleted ([LegacyTunnelCleanup] at start, or [save] if it is still there).
  *
- * [save], [setApps], [setDns], [dropMissingApps], [up], [down], [toggle], [reconnect] and [delete] hold
+ * [save], [putBack], [setApps], [setDns], [dropMissingApps], [up], [down], [toggle], [reconnect] and [delete] hold
  * [lock], which [LegacyTunnelCleanup] also holds while it deletes, so none of them runs the engine
  * while another one is halfway (`GoBackend.setState` is not synchronised: two transitions at once
  * could leave the tunnel in the wrong state or leak an engine handle). The VPN screen, the Quick
@@ -56,7 +61,15 @@ object RouteTunnel {
     /** Serialises every engine call of the RouteVPN screens, tile and network reconnect (see above). Not reentrant. */
     internal val lock = Mutex()
 
-    private val defaultManager: TunnelManager
+    private val _switchedOff = MutableStateFlow(0)
+
+    /**
+     * How often [toggle] switched the tunnel off in this process: the user's own "off" outside the
+     * VPN screen. [down], the rebuilds of [save] and the gap of [reconnect] do not count.
+     */
+    val switchedOff: StateFlow<Int> = _switchedOff.asStateFlow()
+
+    private val defaultManager: TunnelOperations
         get() = Application.getTunnelManager()
 
     private val defaultOwnership: TunnelOwnershipStore
@@ -67,7 +80,7 @@ object RouteTunnel {
      * connected, or the tunnel named [NAME] is the user's own).
      */
     suspend fun find(
-        manager: TunnelManager = defaultManager,
+        manager: TunnelOperations = defaultManager,
         ownership: TunnelOwnershipStore = defaultOwnership,
     ): ObservableTunnel? {
         val tunnel = manager.getTunnels()[NAME] ?: return null
@@ -81,7 +94,7 @@ object RouteTunnel {
      */
     suspend fun save(
         config: Config,
-        manager: TunnelManager = defaultManager,
+        manager: TunnelOperations = defaultManager,
         ownership: TunnelOwnershipStore = defaultOwnership,
     ): ObservableTunnel = lock.withLock {
         val config = finish(config)
@@ -112,7 +125,7 @@ object RouteTunnel {
      */
     suspend fun setApps(
         apps: TunnelApps,
-        manager: TunnelManager = defaultManager,
+        manager: TunnelOperations = defaultManager,
         ownership: TunnelOwnershipStore = defaultOwnership,
     ): TunnelAppsUpdate = lock.withLock {
         val tunnel = find(manager, ownership) ?: return@withLock TunnelAppsUpdate.NO_TUNNEL
@@ -131,7 +144,7 @@ object RouteTunnel {
      */
     suspend fun setDns(
         transform: suspend (Config) -> Config,
-        manager: TunnelManager = defaultManager,
+        manager: TunnelOperations = defaultManager,
         ownership: TunnelOwnershipStore = defaultOwnership,
     ): TunnelAppsUpdate = lock.withLock {
         val tunnel = find(manager, ownership) ?: return@withLock TunnelAppsUpdate.NO_TUNNEL
@@ -160,7 +173,7 @@ object RouteTunnel {
      */
     suspend fun dropMissingApps(
         isInstalled: (String) -> Boolean,
-        manager: TunnelManager = defaultManager,
+        manager: TunnelOperations = defaultManager,
         ownership: TunnelOwnershipStore = defaultOwnership,
     ): Boolean = lock.withLock {
         val tunnel = find(manager, ownership) ?: return@withLock false
@@ -184,18 +197,25 @@ object RouteTunnel {
     }
 
     /** Brings the tunnel up. Throws `BackendException` (map it with `ErrorMessages`). */
-    suspend fun up(tunnel: ObservableTunnel, manager: TunnelManager = defaultManager): Tunnel.State =
+    suspend fun up(tunnel: ObservableTunnel, manager: TunnelOperations = defaultManager): Tunnel.State =
         lock.withLock { manager.setTunnelState(tunnel, Tunnel.State.UP) }
 
     /**
      * The Quick Settings tile (and `TunnelToggleActivity` after VPN consent): turns [tunnel] off if
      * it is up, otherwise on, under [lock]. The direction comes from the state the tile showed when
      * it was tapped, not from the engine after waiting for the lock, so a tap during a
-     * split-tunnelling reconnect still means "off". Throws like [TunnelManager.setTunnelState].
+     * split-tunnelling reconnect still means "off". Does nothing if the tunnel was deleted meanwhile
+     * ([putBack], sign-out): the engine would start it all the same. Throws like
+     * [TunnelManager.setTunnelState].
      */
-    suspend fun toggle(tunnel: ObservableTunnel): Tunnel.State {
+    suspend fun toggle(tunnel: ObservableTunnel, manager: TunnelOperations = defaultManager): Tunnel.State {
         val target = if (tunnel.state == Tunnel.State.UP) Tunnel.State.DOWN else Tunnel.State.UP
-        return lock.withLock { tunnel.setStateAsync(target) }
+        return lock.withLock {
+            if (manager.getTunnels()[tunnel.name] !== tunnel) return@withLock tunnel.state
+            // Before the engine call: a connect in progress must not start the tunnel again.
+            if (target == Tunnel.State.DOWN) _switchedOff.update { it + 1 }
+            if (tunnel.state == target) target else manager.setTunnelState(tunnel, target)
+        }
     }
 
     /**
@@ -203,21 +223,55 @@ object RouteTunnel {
      * [pauseMillis] later, up again, under [lock]. Does nothing if it is no longer up once the lock
      * is held (the user disconnected meanwhile). Throws like [TunnelManager.setTunnelState].
      */
-    suspend fun reconnect(tunnel: ObservableTunnel, pauseMillis: Long): Unit = lock.withLock {
+    suspend fun reconnect(
+        tunnel: ObservableTunnel,
+        pauseMillis: Long,
+        manager: TunnelOperations = defaultManager,
+    ): Unit = lock.withLock {
         if (tunnel.state != Tunnel.State.UP) return@withLock
-        tunnel.setStateAsync(Tunnel.State.DOWN)
+        manager.setTunnelState(tunnel, Tunnel.State.DOWN)
         delay(pauseMillis)
-        tunnel.setStateAsync(Tunnel.State.UP)
+        manager.setTunnelState(tunnel, Tunnel.State.UP)
     }
 
     /** Brings the RouteVPN tunnel down if it is up. Returns false if that failed (logged). */
     suspend fun down(
-        manager: TunnelManager = defaultManager,
+        manager: TunnelOperations = defaultManager,
         ownership: TunnelOwnershipStore = defaultOwnership,
     ): Boolean = lock.withLock { downLocked(manager, ownership) }
 
+    /**
+     * Ends a connect whose server never answered: brings the tunnel down, then puts [config] (what
+     * was saved before) in place of that server's config, or deletes the tunnel when there was none
+     * (null), so that the tile, Always-on and the offline fallback cannot start it. In one step under
+     * [lock], and never creates a tunnel: sign-out may have deleted it meanwhile. If [config] cannot
+     * be stored the tunnel is deleted too: that server must not stay saved, and a failed write may
+     * have left half a file. Returns false, with nothing changed, if it could not be brought down;
+     * throws if the tunnel cannot be deleted.
+     */
+    suspend fun putBack(
+        config: Config?,
+        manager: TunnelOperations = defaultManager,
+        ownership: TunnelOwnershipStore = defaultOwnership,
+    ): Boolean = lock.withLock {
+        if (!downLocked(manager, ownership)) return@withLock false
+        val tunnel = find(manager, ownership) ?: return@withLock true
+        if (config != null) {
+            try {
+                manager.setTunnelConfig(tunnel, finish(config))
+                return@withLock true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Could not store the previous config, deleting the tunnel: ${e.javaClass.simpleName}")
+            }
+        }
+        manager.delete(tunnel)
+        true
+    }
+
     /** [down] for callers that already hold [lock]. */
-    private suspend fun downLocked(manager: TunnelManager, ownership: TunnelOwnershipStore): Boolean {
+    private suspend fun downLocked(manager: TunnelOperations, ownership: TunnelOwnershipStore): Boolean {
         return try {
             val tunnel = find(manager, ownership) ?: return true
             if (tunnel.state != Tunnel.State.UP) return true
@@ -239,7 +293,7 @@ object RouteTunnel {
      */
     suspend fun delete(
         devicePrivateKey: Key?,
-        manager: TunnelManager = defaultManager,
+        manager: TunnelOperations = defaultManager,
         ownership: TunnelOwnershipStore = defaultOwnership,
     ): Unit = lock.withLock {
         downLocked(manager, ownership)
@@ -274,9 +328,9 @@ object RouteTunnel {
     }
 
     /** True while the RouteVPN tunnel is up (connected or still waiting for the handshake). */
-    suspend fun isUp(manager: TunnelManager = defaultManager): Boolean = find(manager)?.state == Tunnel.State.UP
+    suspend fun isUp(manager: TunnelOperations = defaultManager): Boolean = find(manager)?.state == Tunnel.State.UP
 
-    private suspend fun deleteCopies(devicePrivateKey: Key, manager: TunnelManager) {
+    private suspend fun deleteCopies(devicePrivateKey: Key, manager: TunnelOperations) {
         val tunnels = try {
             manager.getTunnels().toList()
         } catch (e: CancellationException) {

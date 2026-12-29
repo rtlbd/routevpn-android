@@ -118,4 +118,30 @@ class NetworkProfileStoreTest {
         assertEquals(entry(), store.get())
         assertTrue(logged.any { it.contains("damaged") })
     }
+
+    @Test
+    fun theAutoOrderReadsBackTheSame() = runBlocking {
+        val store = store()
+        val saved = entry()
+        val ranked = saved.copy(profile = saved.profile.copy(servers = saved.profile.servers.mapIndexed { i, s -> s.copy(autoRank = 2 - i) }), ownRanks = true, ranksAtElapsedMillis = 77L)
+        store.save(ranked)
+        assertEquals(ranked, store.get())
+        // Kept from an earlier answer: a server without a rank is allowed here.
+        val partial = saved.copy(profile = saved.profile.copy(servers = saved.profile.servers.mapIndexed { i, s -> s.copy(autoRank = if (i == 0) 1 else null) }), ranksAtElapsedMillis = 78L)
+        store.save(partial)
+        assertEquals(partial, store.get())
+    }
+
+    @Test
+    fun aProfileOfAnAppVersionWithoutTheAutoOrderIsFetchedAgainInFull() = runBlocking {
+        val dataStore = dataStore()
+        val store = store(dataStore)
+        dataStore.edit {
+            it[NetworkProfileStore.KEY] = """{"v":1,"etag":"\"abc\"","fetched_at":5,"fetched_elapsed":6,"profile":${NetworkProfileTestData.profileJson()}}"""
+        }
+        val read = requireNotNull(store.get())
+        assertEquals(2, read.profile.servers.size)
+        assertEquals(6L, read.fetchedAtElapsedMillis)
+        assertNull("a 304 would keep the profile without the order", read.etag)
+    }
 }

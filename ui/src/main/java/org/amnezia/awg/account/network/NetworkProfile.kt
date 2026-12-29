@@ -44,6 +44,26 @@ data class NetworkProfile(
     /** The servers of [regionCode] (lower case, as in `GET /vpn/servers`), in the Core's order. */
     fun serversIn(regionCode: String): List<NetworkServer> = servers.filter { it.regionCode == regionCode }
 
+    /** Whether at least one server has a [NetworkServer.autoRank] (an older Core sends none). */
+    val hasAutoRanks: Boolean
+        get() = servers.any { it.autoRank != null }
+
+    /**
+     * This profile with the Auto order of [earlier] (the stored profile of the same device), matched
+     * by server public key, when it has no rank of its own: the Core leaves the ranks out when it
+     * cannot tell where the phone is (a request through the VPN). The kept ranks are numbered again
+     * from 1; a server [earlier] did not rank stays without one.
+     */
+    fun withAutoRanksOf(earlier: NetworkProfile): NetworkProfile {
+        if (hasAutoRanks || !earlier.hasAutoRanks || !earlier.deviceId.equals(deviceId, ignoreCase = true)) return this
+        val order = earlier.servers.filter { it.autoRank != null }.sortedBy { it.autoRank }.map { it.serverPublicKey }.distinct()
+        val ranks = servers.indices
+            .filter { servers[it].serverPublicKey in order }
+            .sortedBy { order.indexOf(servers[it].serverPublicKey) }
+            .withIndex().associate { (rank, index) -> index to rank + 1 }
+        return copy(servers = servers.mapIndexed { index, server -> server.copy(autoRank = ranks[index]) })
+    }
+
     /** True while [nowMillis] (wall clock) is before [expiresAtMillis]. */
     fun isUsableAt(nowMillis: Long): Boolean = nowMillis < expiresAtMillis
 
@@ -62,6 +82,8 @@ data class NetworkProfile(
  * @property serverPublicKey the server's public key, standard Base64 of 32 bytes.
  * @property obfuscation the server's AmneziaWG interface parameters in the Core's order, each key
  *   once. They can differ between servers: use exactly these with this server.
+ * @property autoRank the place in the Core's order for Auto, from 1 (tried first), each rank once in
+ *   a profile (dropped servers leave gaps); null when the Core sent no usable order.
  */
 data class NetworkServer(
     val regionCode: String,
@@ -72,6 +94,7 @@ data class NetworkServer(
     val port: Int,
     val serverPublicKey: String,
     val obfuscation: List<ObfuscationParam>,
+    val autoRank: Int? = null,
 ) {
     override fun toString() = "NetworkServer(region=$regionCode, obfuscation=${obfuscation.map { it.key }})"
 }

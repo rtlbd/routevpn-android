@@ -6,8 +6,10 @@ package org.amnezia.awg.appinfo
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -38,7 +40,9 @@ import java.io.IOException
  * `home` and `pages` came later: a value stored without them has no notice, no banner and no page,
  * and an older build ignores them.
  *
- * A second key holds the [AppBanner.identity] of the VPN screen's banner the user closed last.
+ * A second key holds the [AppBanner.identity] of the VPN screen's banner the user closed last. Two
+ * more hold the last answer's `features.local_switching` and when it came ([StoredFlag]); the Core
+ * sends the same value to everybody, so sign-out keeps it like the rest.
  *
  * Never used for the forced-update decision: it holds no version fields.
  */
@@ -52,7 +56,22 @@ class AppInfoStore(
     /** [AppBanner.identity] of the VPN screen's banner the user closed last, null for none. */
     val closedHomeBanner: Flow<String?> = preferences().map { it[CLOSED_HOME_BANNER] }.distinctUntilChanged()
 
+    /** `features.local_switching` of the last answer, null when none was stored; emits on every change. */
+    val localSwitching: Flow<StoredFlag?> = preferences().map { prefs ->
+        val on = prefs[LOCAL_SWITCHING]
+        val at = prefs[LOCAL_SWITCHING_AT]
+        if (on == null || at == null) null else StoredFlag(on, at)
+    }.distinctUntilChanged()
+
     suspend fun get(): AppInfo = appInfo.first()
+
+    /** Stores [flag] in place of the one before. Throws if the DataStore cannot be written. */
+    suspend fun setLocalSwitching(flag: StoredFlag) {
+        dataStore.edit {
+            it[LOCAL_SWITCHING] = flag.on
+            it[LOCAL_SWITCHING_AT] = flag.atMillis
+        }
+    }
 
     /**
      * Applies one `GET /app/config` answer: each block that was sent replaces its stored fields (a
@@ -138,6 +157,9 @@ class AppInfoStore(
         internal val KEY = stringPreferencesKey("app_info")
 
         private val CLOSED_HOME_BANNER = stringPreferencesKey("closed_home_banner")
+
+        private val LOCAL_SWITCHING = booleanPreferencesKey("local_switching")
+        private val LOCAL_SWITCHING_AT = longPreferencesKey("local_switching_at")
 
         private const val VERSION = 1
         private const val FIELD_VERSION = "v"

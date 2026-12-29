@@ -14,12 +14,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import org.amnezia.awg.account.MemoryDeviceKeys
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.AppConfigDto
 import org.amnezia.awg.account.api.LocationDto
 import org.amnezia.awg.account.api.ServerDto
 import org.amnezia.awg.account.api.SubscriptionDto
 import org.amnezia.awg.account.api.VpnConfigDto
+import org.amnezia.awg.account.network.NetworkProfileRefresher
+import org.amnezia.awg.account.network.NetworkProfileRepository
 import org.amnezia.awg.account.session.AccountKind
 import org.amnezia.awg.account.session.AccountUser
 import org.amnezia.awg.account.session.SessionState
@@ -73,8 +76,12 @@ class FakeAccount : VpnAccountSource {
     /** Runs before [subscription] answers (e.g. the session manager signing out on a rejected refresh). */
     var onSubscription: () -> Unit = {}
 
+    /** While set, [restoreSession] waits for it. */
+    var restoreGate: CompletableDeferred<Unit>? = null
+
     override suspend fun restoreSession() {
         restores++
+        restoreGate?.await()
     }
 
     /** While set, [subscription] waits for it (the Core has not answered yet). */
@@ -143,27 +150,68 @@ class FakeTunnel(initial: TunnelStatus = TunnelStatus.DOWN) : TunnelGateway {
         status.value = real
     }
 
-    override suspend fun hasSavedConfig() = saved != null
+    override suspend fun hasSavedConfig() = saved != null && savedError == null
 
-    override suspend fun savedConfig() = saved
+    /** The stored config exists but cannot be read. */
+    var savedError: Exception? = null
+
+    override suspend fun savedConfig(): Config? {
+        savedError?.let { throw it }
+        return saved
+    }
+
+    override val switchedOff = MutableStateFlow(0)
+
+    /** The Quick Settings tile ([RouteTunnel.toggle]). */
+    fun tileOff() {
+        switchedOff.value++
+        set(TunnelStatus.DOWN)
+    }
+
+    override suspend fun putBack(config: Config?): Boolean {
+        if (!down()) return false
+        storeGate?.await()
+        if (saved == null) return true
+        try {
+            if (config != null) save(config) else saved = null
+        } catch (e: Exception) {
+            saved = null // As [RouteTunnel.putBack].
+        }
+        return true
+    }
+
+    /** Runs before a config is stored; may throw (a full disk). */
+    var beforeSave: (Config) -> Unit = {}
 
     override suspend fun save(config: Config) {
+        beforeSave(config)
         saves++
         saved = config
         savedConfigs += config
     }
 
+    /** Runs before [up] starts the saved config; may throw. */
+    var beforeUp: () -> Unit = {}
+
     override suspend fun up() {
+        beforeUp()
         upError?.let { throw it }
         ups++
         set(afterUp)
     }
+
+    /** While set, [down] waits for it. */
+    var downGate: CompletableDeferred<Unit>? = null
+
+    /** While set, [putBack] waits for it with the tunnel down and nothing stored yet. */
+    var storeGate: CompletableDeferred<Unit>? = null
 
     /** [down] fails (returns false, the tunnel stays as it is). */
     var downFails = false
 
     override suspend fun down(): Boolean {
         downs++
+        downGate?.await()
         if (downFails) return false
         set(TunnelStatus.DOWN)
         return true
@@ -215,7 +263,7 @@ class FakeLocationPreference(var value: String = LocationOption.AUTO_CODE) : Loc
     override suspend fun recent() = recentValue
 }
 
-class Harness(scope: CoroutineScope) {
+class Harness(val scope: CoroutineScope) {
     val account = FakeAccount()
     val tunnel = FakeTunnel()
     val keyPair = KeyPair()
@@ -235,6 +283,10 @@ class Harness(scope: CoroutineScope) {
     val handshakes = FakeHandshakes(tunnel) { wall }
     val logs = mutableListOf<String>()
 
+    /** Whether the phone has a network; counts the reads. */
+    var hasNetwork: () -> Boolean = { true }
+    var networkReads = 0
+
     /** Split tunnelling as the controller reads it at each connect; counts the reads. */
     var tunnelApps: suspend () -> TunnelApps = { TunnelApps.All }
     var tunnelAppsReads = 0
@@ -243,6 +295,10 @@ class Harness(scope: CoroutineScope) {
     var dns: DnsSource = DnsSource.DEFAULT
 
     val controller by lazy {
+        newController(scope).also { controller -> scope.launch { controller.effects.collect { effects += it } } }
+    }
+
+    fun newController(scope: CoroutineScope) =
         VpnController(
             account = account,
             keys = keys,
@@ -264,6 +320,10 @@ class Harness(scope: CoroutineScope) {
             },
             localSwitch = localSwitch,
             handshakes = handshakes,
+            network = NetworkPresence {
+                networkReads++
+                hasNetwork()
+            },
             wallClock = { wall },
             // A test clock: waiting moves both clocks on at once.
             sleep = { millis ->
@@ -272,8 +332,7 @@ class Harness(scope: CoroutineScope) {
                 yield()
             },
             log = { logs += it },
-        ).also { controller -> scope.launch { controller.effects.collect { effects += it } } }
-    }
+        )
 
     val state: VpnUiState
         get() = controller.state.value
@@ -293,6 +352,16 @@ class Harness(scope: CoroutineScope) {
 
     /** Lets every queued coroutine run (single-threaded test dispatcher). */
     suspend fun settle() = repeat(50) { yield() }
+}
+
+/**
+ * The app's source for these tests, with the real [NetworkProfileRefresher] in the harness's scope,
+ * which stands for the application's.
+ */
+fun Harness.profileSource(repository: NetworkProfileRepository): ProfileLocalSwitchSource {
+    val refresher = NetworkProfileRefresher(repository, account = emptyFlow(), tunnel = emptyFlow())
+    refresher.start(scope)
+    return ProfileLocalSwitchSource(repository, MemoryDeviceKeys(keyPair), refresher::onConnectRefused)
 }
 
 /** Runs [block] with a fresh [Harness] whose coroutines are cancelled at the end. */

@@ -68,7 +68,7 @@ class VpnLocalSwitchMockBackendTest {
             DeviceKeySource { account.keys.current()!! }, tunnel, preference, scope, versionCode = 1,
             memory = memory,
             now = { clock },
-            localSwitch = ProfileLocalSwitchSource(profiles, account.keys),
+            localSwitch = ProfileLocalSwitchSource(profiles, account.keys, refused = {}),
             handshakes = handshakes,
             wallClock = { wall },
             sleep = { millis ->
@@ -150,5 +150,21 @@ class VpnLocalSwitchMockBackendTest {
         val saved = tunnel.saved!!
         assertTrue("the Core's session address, not the fleet's", saved.`interface`.addresses.any { it.toString().startsWith("10.8.0.") })
         assertEquals("in", controller.state.value.server?.regionCode)
+    }
+
+    @Test
+    fun autoAfterTheFirstConnectIsLocal() = run {
+        connectSingaporeThroughTheCore()
+        val order = profiles.current()!!.servers.sortedBy { it.autoRank }
+        handshakes.answering += order[1].serverPublicKey
+
+        controller.selectLocation("auto")
+        waitFor { tunnel.saved!!.peers.single().publicKey == Key.fromBase64(order[1].serverPublicKey) }
+
+        assertEquals("no POST /vpn/connect for AUTO", 1, connects.size)
+        assertEquals(ConnectPath.LOCAL, memory.switches.recent.last().path)
+        assertEquals(1, memory.switches.recent.last().timeouts)
+        assertEquals("auto", controller.state.value.selected)
+        assertTrue(effects.isEmpty())
     }
 }

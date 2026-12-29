@@ -193,8 +193,14 @@ interface TunnelGateway {
     suspend fun hasSavedConfig(): Boolean
 
     /**
-     * The stored config of the RouteVPN tunnel, or null if there is none or it cannot be read.
-     * Never throws (except cancellation). Holds the private key: never log it.
+     * The user switched the tunnel off outside the VPN screen (Quick Settings tile): counts up each
+     * time. Not for this app's own [down], a config being replaced or a reconnect.
+     */
+    val switchedOff: StateFlow<Int>
+
+    /**
+     * The stored config of the RouteVPN tunnel, or null if there is no tunnel. Throws if there is one
+     * whose config cannot be read. Holds the private key: never log it.
      */
     suspend fun savedConfig(): Config?
 
@@ -206,10 +212,18 @@ interface TunnelGateway {
 
     /** Brings the tunnel down if it is up. Returns false if that failed. Never throws. */
     suspend fun down(): Boolean
+
+    /**
+     * Ends a connect whose server never answered: [down], then [config] is the stored config again,
+     * or there is no tunnel at all if it is null. Never creates a tunnel. Returns false, with nothing
+     * changed, if the tunnel could not be brought down. If [config] cannot be stored the tunnel is
+     * deleted; throws if that fails too.
+     */
+    suspend fun putBack(config: Config?): Boolean
 }
 
 /**
- * What the local region switch (ADR-0048 Phase 4) reads: the device's fleet network profile and
+ * What the local connect and region switch (ADR-0048 Phase 4) read: the device's fleet network profile and
  * its key. The app's source is `ProfileLocalSwitchSource` (`NetworkProfileRepository` and
  * `DeviceKeyStore`). None of these may throw except for cancellation; a failure reads as "off".
  */
@@ -217,11 +231,21 @@ interface LocalSwitchSource {
     /** `features.local_switching`, or a stored profile for this device. False if unreadable. */
     suspend fun enabled(): Boolean
 
-    /** The usable profile for this device now (before its `expires_at`); no network I/O. */
+    /** The usable profile for this device now (before its `expires_at`), for a chosen region. */
     suspend fun profile(): NetworkProfile?
+
+    /** [profile] for AUTO: never makes or waits for a request. */
+    suspend fun profileForAuto(): NetworkProfile?
 
     /** The forced refresh after every server of a region failed (`RefreshReason.SWITCH_FAILED`). */
     suspend fun refreshAfterFailedSwitch(): ProfileRefreshResult
+
+    /**
+     * The servers stayed silent and the Core refused the connect too: one ordinary refresh, so that
+     * the next connect does not try the same servers again if the account has no profile any more.
+     * Returns at once; the refresh goes on without the VPN screen and its controller.
+     */
+    fun refreshAfterRefusal()
 
     /** The key pair this device is registered with, or null. Never creates one. */
     suspend fun deviceKey(): KeyPair?
@@ -233,10 +257,30 @@ interface LocalSwitchSource {
 
             override suspend fun profile(): NetworkProfile? = null
 
+            override suspend fun profileForAuto(): NetworkProfile? = null
+
             override suspend fun refreshAfterFailedSwitch() = ProfileRefreshResult.NO_DEVICE
+
+            override fun refreshAfterRefusal() = Unit
 
             override suspend fun deviceKey(): KeyPair? = null
         }
+    }
+}
+
+/**
+ * Whether the phone has a network the tunnel could use, read before a connect with AUTO tries the
+ * fleet's servers. The app's source is [SystemNetworkPresence].
+ */
+fun interface NetworkPresence {
+    /**
+     * True if there is a network with internet access other than the VPN; it need not be validated.
+     * May throw: that counts as a network.
+     */
+    suspend fun hasNetwork(): Boolean
+
+    companion object {
+        val ALWAYS = NetworkPresence { true }
     }
 }
 

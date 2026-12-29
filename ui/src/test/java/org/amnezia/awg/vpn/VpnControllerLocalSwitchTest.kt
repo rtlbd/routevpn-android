@@ -7,7 +7,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
-import org.amnezia.awg.account.MemoryDeviceKeys
 import org.amnezia.awg.account.MemoryNetworkProfileCache
 import org.amnezia.awg.account.network.CachedNetworkProfile
 import org.amnezia.awg.account.network.NetworkProfile
@@ -50,7 +49,7 @@ class VpnControllerLocalSwitchTest {
             elapsedClock = { harness.clock },
             wallClock = { harness.wall },
         )
-        val source = ProfileLocalSwitchSource(repository, MemoryDeviceKeys(harness.keyPair))
+        val source = harness.profileSource(repository)
 
         init {
             harness.localSwitch = source
@@ -538,6 +537,7 @@ class VpnControllerLocalSwitchTest {
     fun theSessionEndingMidSwitchStopsEverything() = vpnTest {
         fleet()
         connectedThroughCore()
+        val before = tunnel.saved!!.peerKey()
         handshakes.gate = CompletableDeferred()
         controller.selectLocation("sg")
         eventually { handshakes.probes > 0 }
@@ -547,6 +547,9 @@ class VpnControllerLocalSwitchTest {
         until { !it.working }
         assertTrue(effects.contains(VpnEffect.SessionEnded))
         assertEquals(listOf("auto"), account.configCalls)
+        assertEquals("login must not go into a server that never answered", TunnelStatus.DOWN, tunnel.status.value)
+        assertEquals(before, tunnel.saved!!.peerKey())
+        assertEquals("the old config is not started", 2, tunnel.ups)
     }
 
     /** Nothing of the profile (address, keys, endpoints, obfuscation values) and no private key in the log lines. */

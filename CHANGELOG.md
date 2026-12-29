@@ -8,7 +8,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- With "Auto" selected, the app connects straight to the best server for this phone without asking
+  the service first, as it already does for a chosen country, when the service supports it. This
+  also works right after opening the app, and while the service cannot be reached. When a server
+  does not answer within a few seconds the next one is tried (three at most), and the next Connect
+  starts with the one that worked. If none answers, or before the phone has its list of
+  servers, it connects as before.
+- A connect goes on for up to a minute when you leave the VPN screen, and the screen shows it when you
+  come back.
+
 ### Fixed
+- Switching the VPN off with the Quick Settings tile while it is connecting now stops the connect.
+  Before, it could switch itself on again.
+- A server that never answered no longer stays selected or running when a connect is cancelled, the
+  plan or the login ends, or no server can be reached.
 - You stay logged in when the connection drops, the network or VPN changes, or something between
   the phone and the service answers with an error page. Before, the app could log you out with
   "Your session has ended". Now only the service itself can end your login.

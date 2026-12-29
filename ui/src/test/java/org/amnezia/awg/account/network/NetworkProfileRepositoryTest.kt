@@ -7,9 +7,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -24,6 +26,7 @@ import org.amnezia.awg.account.network.NetworkProfileTestData.NOW
 import org.amnezia.awg.account.network.NetworkProfileTestData.OTHER_DEVICE
 import org.amnezia.awg.account.network.NetworkProfileTestData.entry
 import org.amnezia.awg.account.network.NetworkProfileTestData.profileJson
+import org.amnezia.awg.crypto.KeyPair
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -94,6 +97,19 @@ class NetworkProfileRepositoryTest {
     private fun notModified() = MockResponse().setResponseCode(304).setHeader("ETag", ETAG)
 
     private fun minutes(n: Int) = n * 60_000L
+
+    private fun later(millis: Long) {
+        elapsed += millis
+        wall += millis
+    }
+
+    /** The stored profile, confirmed at this time of the running boot. */
+    private fun confirmedAt(at: Long) = entry(elapsed = at).copy(fetchedAtMillis = wall - (elapsed - at))
+
+    /** The tunnel, as the refresher tells it to the repository. */
+    private var tunnelDown = true
+
+    private suspend fun NetworkProfileRepository.refreshAutoOrder(reason: RefreshReason) = refreshAutoOrder(reason) { tunnelDown }
 
     @Test
     fun okThenNotModifiedWithIfNoneMatch() = runBlocking {
@@ -309,7 +325,7 @@ class NetworkProfileRepositoryTest {
         var calls = 0
         val repository = repository(fetch = { _, _ -> calls++; answer })
         // The feature on: the stored profile is used as it is, no request.
-        cache.entry = entry(elapsed = 1)
+        cache.entry = confirmedAt(1)
         assertNotNull(repository.profileForSwitch())
         assertEquals(0, calls)
 
@@ -321,17 +337,17 @@ class NetworkProfileRepositoryTest {
         assertNull(cache.entry)
 
         // Off, confirmed 5 minutes ago: used without a request.
-        cache.entry = entry(elapsed = elapsed - minutes(5))
+        cache.entry = confirmedAt(elapsed - minutes(5))
         assertNotNull(repository.profileForSwitch())
         assertEquals(1, calls)
 
         // Off, confirmed 20 minutes ago, and the refresh may not run yet (throttled): not used.
-        cache.entry = entry(elapsed = elapsed - minutes(20))
+        cache.entry = confirmedAt(elapsed - minutes(20))
         assertNull(repository.profileForSwitch())
         assertEquals(1, calls)
 
         // The staff case: off for everyone, but this device gets a 200 (or 304): used.
-        elapsed += minutes(16)
+        later(minutes(16))
         answer = NetworkProfileAnswer.NotModified
         assertNotNull(repository.profileForSwitch())
         assertEquals(2, calls)
@@ -484,5 +500,250 @@ class NetworkProfileRepositoryTest {
         assertNull(NetworkProfileApi.retryAfterMillis("Wed, 21 Oct 2026 07:28:00 GMT"))
         assertNull(NetworkProfileApi.retryAfterMillis("-5"))
         assertNull(NetworkProfileApi.retryAfterMillis(null))
+    }
+
+    private fun ranks() = cache.entry?.profile?.servers?.map { it.autoRank }
+
+    private fun servers(vararg ranks: String?) = ranks.mapIndexed { i, rank ->
+        NetworkProfileTestData.serverJson(endpoint = "203.0.113.${i + 1}:51820", key = KEYS[i], rank = rank)
+    }
+
+    @Test
+    fun anAnswerWithoutAnAutoOrderKeepsTheStoredOne() = runBlocking {
+        val repository = repository(policy = RefreshPolicy(minIntervalMillis = 0))
+        answers += profile200(profileJson(servers = servers("2", "1")))
+        repository.refresh(RefreshReason.APP_START)
+        assertEquals(listOf(2, 1), ranks())
+        // Through the VPN: no order in the answer.
+        answers += profile200(profileJson(servers = servers(null, null)), etag = "\"other\"")
+        assertEquals(ProfileRefreshResult.UPDATED, repository.refresh(RefreshReason.PERIODIC))
+        assertEquals(listOf(2, 1), ranks())
+        assertEquals("the new answer's tag", "\"other\"", cache.entry?.etag)
+        // 304: as it is.
+        answers += notModified()
+        assertEquals(ProfileRefreshResult.UNCHANGED, repository.refresh(RefreshReason.PERIODIC))
+        assertEquals(listOf(2, 1), ranks())
+        // An order of its own replaces it.
+        answers += profile200(profileJson(servers = servers("1", "2")))
+        repository.refresh(RefreshReason.PERIODIC)
+        assertEquals(listOf(1, 2), ranks())
+        // After sign-out there is nothing to keep.
+        repository.clear()
+        answers += profile200(profileJson(servers = servers(null, null)))
+        repository.refresh(RefreshReason.PERIODIC)
+        assertEquals(listOf(null, null), ranks())
+    }
+
+    @Test
+    fun autoReadsTheProfileWhileARefreshHangs() = runBlocking {
+        var calls = 0
+        val repository = repository(fetch = { _, _ ->
+            calls++
+            CompletableDeferred<NetworkProfileAnswer>().await()
+        })
+        cache.entry = confirmedAt(elapsed - minutes(20))
+        val hanging = async(start = CoroutineStart.UNDISPATCHED) { repository.refreshAutoOrder(RefreshReason.VISIBLE) }
+        while (calls == 0) delay(1)
+        // Feature on: at once.
+        withTimeout(2_000) { assertNotNull(repository.profileForAuto()) }
+        // Off and not confirmed: the Core at once; no request of its own.
+        flag.value = false
+        withTimeout(2_000) { assertNull(repository.profileForAuto()) }
+        // Off, confirmed recently: at once.
+        cache.entry = confirmedAt(elapsed - minutes(15))
+        assertNotNull(repository.profileForAuto())
+        assertEquals(1, calls)
+        hanging.cancel()
+    }
+
+    private fun rankedProfile(vararg ranks: String?) =
+        requireNotNull(NetworkProfileParser.parse(NetworkProfileTestData.dto(profileJson(servers = servers(*ranks)))))
+
+    private fun fresh(vararg ranks: String?, etag: String = ETAG) = NetworkProfileAnswer.Fresh(rankedProfile(*ranks), etag, 0)
+
+    /** A repository without an interval in the way, answering [answer]; [calls] counts. */
+    private class Asked(var answer: NetworkProfileAnswer) {
+        var calls = 0
+        suspend fun fetch(): NetworkProfileAnswer {
+            calls++
+            return answer
+        }
+    }
+
+    private fun asked(asked: Asked) = repository(fetch = { _, _ -> asked.fetch() }, policy = RefreshPolicy(minIntervalMillis = 0))
+
+    @Test
+    fun onlyAnAnswerWithItsOwnOrderRenewsItsTime() = runBlocking {
+        val asked = Asked(fresh("2", "1"))
+        val repository = asked(asked)
+        repository.refresh(RefreshReason.APP_START)
+        val received = elapsed
+        assertEquals(received, cache.entry?.ranksAtElapsedMillis)
+        // 304 to the answer that had the order: confirmed.
+        later(minutes(2))
+        asked.answer = NetworkProfileAnswer.NotModified
+        repository.refresh(RefreshReason.PERIODIC)
+        val confirmed = elapsed
+        assertEquals(confirmed, cache.entry?.ranksAtElapsedMillis)
+        // Through the VPN: carried over, with the time it had.
+        later(minutes(2))
+        asked.answer = fresh(null, null, etag = "\"vpn\"")
+        repository.refresh(RefreshReason.PERIODIC)
+        assertEquals(listOf(2, 1), ranks())
+        assertEquals(confirmed, cache.entry?.ranksAtElapsedMillis)
+        assertEquals("the profile itself is confirmed", elapsed, cache.entry?.fetchedAtElapsedMillis)
+        // 304 to that answer says nothing about the order.
+        later(minutes(2))
+        asked.answer = NetworkProfileAnswer.NotModified
+        assertEquals(ProfileRefreshResult.UNCHANGED, repository.refresh(RefreshReason.PERIODIC))
+        assertEquals(confirmed, cache.entry?.ranksAtElapsedMillis)
+        // No order left at all: no time either.
+        asked.answer = NetworkProfileAnswer.Fresh(NetworkProfileTestData.profile(), ETAG, 0)
+        repository.refresh(RefreshReason.PERIODIC)
+        assertNull(cache.entry?.ranksAtElapsedMillis)
+    }
+
+    @Test
+    fun theOrderIsAskedForWhenItIsOldHoweverFreshTheProfileIs() = runBlocking {
+        val asked = Asked(fresh("2", "1"))
+        val repository = asked(asked)
+        assertNull("nothing stored: the other triggers bring the first profile", repository.refreshAutoOrder(RefreshReason.VISIBLE))
+        repository.refresh(RefreshReason.APP_START)
+        later(minutes(14))
+        asked.answer = fresh(null, null, etag = "\"vpn\"")
+        repository.refresh(RefreshReason.PERIODIC) // through the VPN, just now
+        later(minutes(1))
+        assertNull("15 minutes old", repository.refreshAutoOrder(RefreshReason.TUNNEL_DOWN))
+        assertEquals(2, asked.calls)
+        later(1)
+        asked.answer = fresh("1", "2")
+        assertEquals(ProfileRefreshResult.UPDATED, repository.refreshAutoOrder(RefreshReason.TUNNEL_DOWN))
+        assertEquals(listOf(1, 2), ranks())
+        assertNull(repository.refreshAutoOrder(RefreshReason.VISIBLE))
+        assertEquals(3, asked.calls)
+    }
+
+    @Test
+    fun aCoreThatSendsNoOrderIsAskedOnceInFifteenMinutes() = runBlocking {
+        cache.entry = confirmedAt(elapsed)
+        val asked = Asked(NetworkProfileAnswer.NotModified)
+        val repository = asked(asked)
+        assertEquals("missing, although just confirmed", ProfileRefreshResult.UNCHANGED, repository.refreshAutoOrder(RefreshReason.VISIBLE))
+        repeat(15) {
+            assertNull(repository.refreshAutoOrder(RefreshReason.TUNNEL_DOWN))
+            later(minutes(1))
+        }
+        assertNull(repository.refreshAutoOrder(RefreshReason.VISIBLE))
+        assertEquals(1, asked.calls)
+        later(1)
+        assertEquals(ProfileRefreshResult.UNCHANGED, repository.refreshAutoOrder(RefreshReason.VISIBLE))
+        // An ordinary refresh (the tunnel may be up) or a failed one does not count as checked.
+        later(minutes(16))
+        repository.refresh(RefreshReason.PERIODIC)
+        asked.answer = NetworkProfileAnswer.NetworkError(IOException("offline"))
+        assertEquals(ProfileRefreshResult.NETWORK_ERROR, repository.refreshAutoOrder(RefreshReason.VISIBLE))
+        asked.answer = NetworkProfileAnswer.NotModified
+        assertEquals(ProfileRefreshResult.UNCHANGED, repository.refreshAutoOrder(RefreshReason.VISIBLE))
+        // Another account starts anew.
+        repository.clear()
+        cache.entry = confirmedAt(elapsed)
+        assertEquals(ProfileRefreshResult.UNCHANGED, repository.refreshAutoOrder(RefreshReason.VISIBLE))
+    }
+
+    @Test
+    fun askingForTheOrderKeepsTheLimits() = runBlocking {
+        cache.entry = confirmedAt(elapsed)
+        val asked = Asked(NetworkProfileAnswer.RetryLater(503, minutes(5)))
+        val repository = repository(fetch = { _, _ -> asked.fetch() })
+        later(59_999)
+        assertEquals(ProfileRefreshResult.THROTTLED, repository.refreshAutoOrder(RefreshReason.TUNNEL_DOWN))
+        later(1)
+        assertEquals(ProfileRefreshResult.RATE_LIMITED, repository.refreshAutoOrder(RefreshReason.TUNNEL_DOWN))
+        later(minutes(5) - 1)
+        assertEquals("Retry-After", ProfileRefreshResult.THROTTLED, repository.refreshAutoOrder(RefreshReason.VISIBLE))
+        assertEquals(1, asked.calls)
+    }
+
+    @Test
+    fun aSharedAnswerDoesNotCountAsAskedOverThePhonesNetwork() = runBlocking {
+        cache.entry = confirmedAt(elapsed)
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        val repository = repository(
+            fetch = { _, _ ->
+                calls++
+                gate.await()
+                NetworkProfileAnswer.NotModified
+            },
+            policy = RefreshPolicy(minIntervalMillis = 0),
+        )
+        // Begun while the tunnel was up.
+        val running = async(start = CoroutineStart.UNDISPATCHED) { repository.refresh(RefreshReason.TUNNEL_CONNECTED) }
+        val shared = async(start = CoroutineStart.UNDISPATCHED) { repository.refreshAutoOrder(RefreshReason.VISIBLE) }
+        gate.complete(Unit)
+        running.await()
+        assertEquals(ProfileRefreshResult.UNCHANGED, shared.await())
+        assertEquals(1, calls)
+        assertEquals(ProfileRefreshResult.UNCHANGED, repository.refreshAutoOrder(RefreshReason.VISIBLE))
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun aConfirmationFromBeforeARebootIsNotRecent() = runBlocking {
+        val repository = repository(fetch = { _, _ -> NetworkProfileAnswer.NotAvailable })
+        flag.value = false
+        // Confirmed ten minutes after the last boot; this boot is eleven minutes old, a day later.
+        elapsed = minutes(11)
+        cache.entry = entry(elapsed = minutes(10)).copy(fetchedAtMillis = wall - 24 * minutes(60), ranksAtElapsedMillis = minutes(10))
+        assertNull(repository.profileForAuto())
+        assertTrue("nor is its order", repository.needsAutoOrder())
+        // The same times in one boot.
+        cache.entry = confirmedAt(minutes(10)).copy(ranksAtElapsedMillis = minutes(10))
+        assertNotNull(repository.profileForAuto())
+        assertFalse(repository.needsAutoOrder())
+        cache.entry = entry(elapsed = minutes(10)).copy(fetchedAtMillis = wall - 24 * minutes(60))
+        assertNull("a region switch asks the Core", repository.profileForSwitch())
+    }
+
+    @Test
+    fun anOrderCarriedOverFromAnotherBootHasNoTime() = runBlocking {
+        for (answer in listOf(fresh(null, null, etag = "\"vpn\""), NetworkProfileAnswer.NotModified)) {
+            elapsed = minutes(11)
+            val old = entry(elapsed = minutes(10)).copy(profile = rankedProfile("2", "1"))
+            cache.entry = old.copy(fetchedAtMillis = wall - 24 * minutes(60), ranksAtElapsedMillis = minutes(10))
+            val repository = asked(Asked(answer))
+            repository.refresh(RefreshReason.PERIODIC)
+            assertEquals(listOf(2, 1), ranks())
+            assertNull(cache.entry?.ranksAtElapsedMillis)
+            assertTrue(repository.needsAutoOrder())
+        }
+    }
+
+    @Test
+    fun anAnswerThatMayHaveComeThroughTheVpnIsNoCheckOfTheOrder() = runBlocking {
+        for ((before, after) in listOf(true to false, false to true)) {
+            cache.entry = confirmedAt(elapsed)
+            var calls = 0
+            val repository = repository(
+                fetch = { _, _ ->
+                    calls++
+                    tunnelDown = after
+                    NetworkProfileAnswer.NotModified
+                },
+                policy = RefreshPolicy(minIntervalMillis = 0),
+            )
+            tunnelDown = before
+            assertEquals(ProfileRefreshResult.UNCHANGED, repository.refreshAutoOrder(RefreshReason.VISIBLE))
+            assertTrue("$before, $after", repository.needsAutoOrder())
+            tunnelDown = true
+            // Down before and after.
+            if (after) repository.refreshAutoOrder(RefreshReason.VISIBLE)
+            assertEquals(!after, repository.needsAutoOrder())
+            assertEquals(if (after) 2 else 1, calls)
+        }
+    }
+
+    private companion object {
+        val KEYS = List(2) { KeyPair().publicKey.toBase64() }
     }
 }

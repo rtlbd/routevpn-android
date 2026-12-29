@@ -146,6 +146,7 @@ class VpnActivity : RouteVpnActivity() {
 
     override fun onStop() {
         if (::binding.isInitialized) {
+            viewModel.onHidden()
             binding.vpnTime.stop()
             ringTurn.cancel()
             lastLook = null // The first state after onStart draws the button again and restarts the ring.

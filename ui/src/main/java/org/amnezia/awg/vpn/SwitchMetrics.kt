@@ -7,7 +7,7 @@ import java.util.Locale
 
 /** How a connect or region change reached the engine. */
 enum class ConnectPath {
-    /** Local switch: a server of the network profile answered, no Core call. */
+    /** Local connect (a region or Auto): a server of the network profile answered, no Core call. */
     LOCAL,
 
     /** Local switch after the forced profile refresh (every server had failed once). */
@@ -19,13 +19,16 @@ enum class ConnectPath {
 
 /** Why a connect went to the Core ([ConnectPath.CORE]). */
 enum class CoreReason {
-    /** AUTO is chosen: the Core picks the server. */
+    /** AUTO is chosen and the profile has no order for it (`auto_rank`): the Core picks the server. */
     AUTO,
 
     /** `features.local_switching` is off and no profile is stored. */
     DISABLED,
 
-    /** No usable profile (none yet, e.g. the device's first connect, or expired). */
+    /** AUTO is chosen and the phone has no network: no server was tried. */
+    NO_NETWORK,
+
+    /** No usable profile (none yet, e.g. the device's first connect, expired, or not confirmed). */
     NO_PROFILE,
 
     /** The profile has no server in the chosen region. */
@@ -34,13 +37,22 @@ enum class CoreReason {
     /** The device key could not be read. */
     NO_DEVICE_KEY,
 
-    /** No server of the region could be turned into a config. */
+    /** No candidate server could be turned into a config. */
     NO_USABLE_SERVER,
 
-    /** The engine refused a local config (the Core path will show its own error if it fails too). */
+    /** The config saved before cannot be read, so it could not be put back: no server was tried. */
+    SAVED_CONFIG_UNREADABLE,
+
+    /**
+     * The engine refused a local config, or could not look up the names of two servers (the Core path
+     * will show its own error if it fails too).
+     */
     ENGINE_ERROR,
 
-    /** Every server of the region timed out, also after the forced refresh. */
+    /**
+     * Every server tried timed out: a region's also after the forced refresh, AUTO's once (or the
+     * network went away while they were tried).
+     */
     LOCAL_FAILED,
 }
 
@@ -99,8 +111,10 @@ class SwitchHistory(private val capacity: Int = 20) {
  * @property handshakeTimeoutMillis how long each server gets, after the tunnel is up, to complete
  *   a handshake before the next one is tried.
  * @property pollIntervalMillis how often the engine's statistics are read while waiting.
+ * @property maxAutoServers how many servers a connect with AUTO tries before it asks the Core.
  */
 data class LocalSwitchPolicy(
     val handshakeTimeoutMillis: Long = 3_000L,
     val pollIntervalMillis: Long = 100L,
+    val maxAutoServers: Int = 3,
 )

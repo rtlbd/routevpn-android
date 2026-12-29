@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -16,42 +17,54 @@ import org.amnezia.awg.BuildConfig
 import org.amnezia.awg.account.store.SelectedLocationStore
 import org.amnezia.awg.appinfo.AppBanner
 
-/**
- * VPN home screen state holder. Thin: it wires [VpnController] to the app's account layer and
- * the RouteVPN tunnel, and keeps it across configuration changes. Holds no Context or View.
- *
- * Only create it when `Application.getAccount().isAvailable` (the repository throws otherwise).
- */
-class VpnViewModel : ViewModel() {
+/** The controller and the gateway it works through, made and closed together ([VpnControllerHost]). */
+private class VpnScreenParts(scope: CoroutineScope) {
     private val account = Application.getAccount()
-    private val gateway = RouteTunnelGateway(Application.getTunnelManager())
+    val gateway = RouteTunnelGateway(Application.getTunnelManager(), account.tunnelOwnership)
 
-    private val controller = VpnController(
+    val controller = VpnController(
         account = RepositoryVpnAccountSource(
             account.repository, account.appInfoRepository::appConfig, account.connectPreparer::run,
         ),
         keys = DeviceKeySource { account.deviceKeys.getOrCreate() },
         tunnel = gateway,
         locationPreference = StoreLocationPreference(account.selectedLocation),
-        scope = viewModelScope,
+        scope = scope,
         versionCode = BuildConfig.VERSION_CODE,
         memory = VpnSessionMemory.process,
         now = SystemClock::elapsedRealtime,
         appInfo = account.appInfoRepository.appInfo,
         splitTunnel = account.splitTunnel.source,
         dns = account.dns.applier,
-        localSwitch = ProfileLocalSwitchSource(account.networkProfiles, account.deviceKeys),
+        localSwitch = ProfileLocalSwitchSource(
+            account.networkProfiles, account.deviceKeys, refused = { account.networkProfileRefresher?.onConnectRefused() },
+        ),
         handshakes = gateway,
+        network = SystemNetworkPresence(Application.get()),
         wallClock = System::currentTimeMillis,
         // Outcome categories, counts and times only (no region, key, endpoint or config).
-        log = { message -> Log.i(TAG, message) },
+        log = { message -> Log.i("AmneziaWG/VpnController", message) },
     )
+}
+
+/**
+ * VPN home screen state holder. Thin: it shows the process's [VpnController] (wired to the app's
+ * account layer and the RouteVPN tunnel in [VpnScreenParts]) and keeps it across configuration
+ * changes. The controller outlives it while a connect runs ([VpnControllerHost]). Holds no Context
+ * or View.
+ *
+ * Only create it when `Application.getAccount().isAvailable` (the repository throws otherwise).
+ */
+class VpnViewModel : ViewModel() {
+    private val account = Application.getAccount()
+    private val parts = host.acquire()
+    private val controller = parts.controller
 
     val state: StateFlow<VpnUiState> = controller.state
     val effects: Flow<VpnEffect> = controller.effects
 
     /** Download and upload while connected, null otherwise. Reads the engine only while collected. */
-    val traffic: Flow<Traffic?> = TrafficFeed(gateway::trafficTotals, SystemClock::elapsedRealtime)
+    val traffic: Flow<Traffic?> = TrafficFeed(parts.gateway::trafficTotals, SystemClock::elapsedRealtime)
         .of(controller.state.map { it.look == VpnLook.ON })
 
     private val homeBanner = HomeBanner(
@@ -75,7 +88,11 @@ class VpnViewModel : ViewModel() {
         // So that a new or removed banner shows up when the user comes back to a screen that is
         // still alive. At most one call per AppInfoRepository.TTL_MILLIS, shared with the version check.
         viewModelScope.launch { account.appInfoRepository.refresh() }
+        // Tunnel down and an old order of the servers for Auto: read it again, for the next connect.
+        account.networkProfileRefresher?.onVisible()
     }
+
+    fun onHidden() = controller.onHidden()
 
     fun retryLoad() = controller.retryLoad()
 
@@ -89,11 +106,17 @@ class VpnViewModel : ViewModel() {
     fun selectLocation(code: String) = controller.selectLocation(code)
 
     override fun onCleared() {
-        gateway.close()
+        host.release(parts)
     }
 
     private companion object {
-        const val TAG = "AmneziaWG/VpnController"
+        val host = VpnControllerHost(
+            parent = Application.getCoroutineScope(),
+            controllerOf = VpnScreenParts::controller,
+            close = { it.gateway.close() },
+            create = ::VpnScreenParts,
+        )
+
         const val TAG_BANNER = "AmneziaWG/HomeBanner"
     }
 }

@@ -3,10 +3,20 @@
  */
 package org.amnezia.awg.account.api
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.nullable
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 // Request and response bodies of the RouteVPN Core API (`/api/v1`, see docs/api/core-api.md and
 // the Core's api/openapi/openapi.yaml). Only the fields the app uses are declared: the JSON
@@ -306,6 +316,20 @@ data class NetworkProfileDto(
     override fun toString() = "NetworkProfileDto(servers=${servers?.size ?: 0})"
 }
 
+/** An optional whole number that must not fail the answer: any other JSON value reads as null. */
+internal object LenientIntSerializer : KSerializer<Int?> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("LenientInt", PrimitiveKind.INT).nullable
+
+    override fun deserialize(decoder: Decoder): Int? {
+        val value = (decoder as JsonDecoder).decodeJsonElement() as? JsonPrimitive
+        return value?.takeUnless { it.isString }?.intOrNull
+    }
+
+    override fun serialize(encoder: Encoder, value: Int?) {
+        if (value == null) encoder.encodeNull() else encoder.encodeInt(value)
+    }
+}
+
 /** One fleet server of a [NetworkProfileDto]. */
 @Serializable
 data class NetworkServerDto(
@@ -315,6 +339,8 @@ data class NetworkServerDto(
     val endpoint: String? = null,
     @SerialName("server_public_key") val serverPublicKey: String? = null,
     val obfuscation: List<EngineParamDto>? = null,
+    @Serializable(with = LenientIntSerializer::class)
+    @SerialName("auto_rank") val autoRank: Int? = null,
 ) {
     override fun toString() = "NetworkServerDto(region=$regionCode)"
 }
