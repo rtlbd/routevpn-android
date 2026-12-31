@@ -8,6 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- The app knows several addresses of the RouteVPN service. When a network blocks one, it goes on with
+  the next by itself, and learns new ones from the service. A payment, a card or a connect is never
+  sent twice.
+- When no address can be reached, the app looks them up again over encrypted DNS, in case the
+  network's DNS gives wrong answers.
+
+### Changed
+- Split tunnelling with "only selected apps": RouteVPN's own requests now go through the VPN too, so
+  the plan and the locations load where the service is blocked.
+
 ## [1.3.11]
 
 ### Changed

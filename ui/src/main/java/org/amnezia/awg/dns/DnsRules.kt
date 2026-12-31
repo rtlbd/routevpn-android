@@ -66,17 +66,16 @@ object DnsRules {
     fun isEncrypted(config: Config): Boolean = DnsProxy.ADDRESS in of(config)
 
     /**
-     * [config] with RouteVPN itself among the apps that use the VPN while [isEncrypted], and without
-     * it otherwise (split tunnelling "only selected apps"; other configs are returned as they are).
-     * The app asks the encrypted server for all of them, and that must go through the tunnel too,
-     * not past it from the phone's own address (or nowhere, with Android's lockdown).
+     * [config] with RouteVPN itself among the apps that use the VPN (split tunnelling "only selected
+     * apps"; other configs are returned as they are). Its API calls then work through the tunnel
+     * where the network blocks the API's domains, and so do the queries it sends to an encrypted DNS
+     * server for the other apps.
      */
     @Throws(BadConfigException::class, IOException::class)
     fun withOwnApp(config: Config, ownPackage: String): Config {
         val included = (SplitTunnelRules.appsOf(config) as? TunnelApps.Included)?.packages ?: return config
-        if ((ownPackage in included) == isEncrypted(config)) return config
-        val packages = if (isEncrypted(config)) (included + ownPackage).sorted() else included - ownPackage
-        return SplitTunnelRules.apply(config, if (packages.isEmpty()) TunnelApps.All else TunnelApps.Included(packages))
+        if (ownPackage in included) return config
+        return SplitTunnelRules.apply(config, TunnelApps.Included((included + ownPackage).sorted()))
     }
 
     /** [configText] with the `DNS` lines of `[Interface]` replaced by one for [entries] (none if empty). */

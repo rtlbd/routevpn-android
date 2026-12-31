@@ -14,11 +14,13 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import org.amnezia.awg.Application
 import org.amnezia.awg.BuildConfig
 import org.amnezia.awg.account.api.ApiClientFactory
 import org.amnezia.awg.account.api.ApiConfig
+import org.amnezia.awg.account.api.ApiHosts
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.ApiTokenRefresher
 import org.amnezia.awg.account.api.RouteApi
@@ -46,13 +48,14 @@ import org.amnezia.awg.dns.DnsContainer
 import org.amnezia.awg.pages.PageRepository
 import org.amnezia.awg.pages.PageStore
 import org.amnezia.awg.splittunnel.SplitTunnelContainer
+import java.io.IOException
 import java.util.Locale
 
 /**
  * Builds the account layer (manual DI, see routevpn-architecture). One instance per process:
  * use [get] or `Application.getAccount()`.
  *
- * The API address comes from the Gradle properties `routevpnApiBaseUrl` and `routevpnApiPins`
+ * The API addresses (one or more, comma-separated) come from the Gradle properties `routevpnApiBaseUrl` and `routevpnApiPins`
  * (BuildConfig). A debug build without an address talks to [MockBackendInterceptor]; a release
  * build without one has no account features ([isAvailable] is false).
  */
@@ -146,6 +149,7 @@ class AccountContainer private constructor(context: Context) {
             clock = SystemClock::elapsedRealtime,
             log = ::warn,
             rule = if (BuildConfig.GOOGLE_PLAY) GooglePlayRule else null,
+            onApiHosts = { apiHosts.learn(it) },
         )
     }
 
@@ -163,20 +167,43 @@ class AccountContainer private constructor(context: Context) {
     }
 
     /** The API client and its session, shared by [repository] and [networkProfiles]. */
-    private class Client(val api: RouteApi, val session: SessionManager, val http: OkHttpClient)
+    private class Client(val api: RouteApi, val session: SessionManager, val http: OkHttpClient, val config: ApiConfig)
+
+    private val apiPins = BuildConfig.API_PINS.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** The API's domains: the built-in ones and those the Core named (see [ApiHosts]). */
+    private val apiHosts: ApiHosts by lazy {
+        val builtIn = if (useMock) listOf(MOCK_BASE_URL) else BuildConfig.API_BASE_URL.split(',')
+        ApiHosts(
+            builtIn,
+            canLearn = builtIn.size > 1 && apiPins.isEmpty(),
+            load = appInfoStore::apiHosts,
+            save = { hosts ->
+                Application.getCoroutineScope().launch {
+                    try {
+                        appInfoStore.setApiHosts(hosts::stored)
+                    } catch (e: IOException) {
+                        warn("Could not store the API domains", e)
+                    }
+                }
+            },
+        )
+    }
 
     private val clientLazy = lazy {
         check(isAvailable) { "this build has no RouteVPN API address" }
         val config = ApiConfig(
-            baseUrl = if (useMock) MOCK_BASE_URL else BuildConfig.API_BASE_URL,
-            pins = BuildConfig.API_PINS.split(',').map { it.trim() }.filter { it.isNotEmpty() },
+            baseUrl = if (useMock) MOCK_BASE_URL else BuildConfig.API_BASE_URL.substringBefore(','),
+            pins = apiPins,
             userAgent = userAgent(),
             testInterceptor = if (useMock) MockBackendInterceptor() else null,
+            hosts = apiHosts,
+            log = ::warn,
         )
         val base = ApiClientFactory.baseClient(config)
         val store = DataStoreTokenStore(dataStore, box, ApiClientFactory.json, log = ::warn)
         val session = SessionManager(store, ApiTokenRefresher(ApiClientFactory.refreshApi(config, base)), SystemClock::elapsedRealtime, ::warn)
-        Client(ApiClientFactory.routeApi(config, session, base), session, base)
+        Client(ApiClientFactory.routeApi(config, session, base), session, base, config)
     }
 
     private val client: Client by clientLazy
@@ -184,10 +211,14 @@ class AccountContainer private constructor(context: Context) {
     /**
      * Closes the API's pooled connections and the encrypted DNS server's. Called when the network or the RouteVPN tunnel changes:
      * a connection opened on the previous network would fail the next request although the phone
-     * is online. Cheap; does nothing before the first API call.
+     * is online. What was learned about blocked API domains is forgotten too. Cheap; does nothing before the first API call.
      */
     fun dropApiConnections() {
-        if (clientLazy.isInitialized()) client.http.connectionPool.evictAll()
+        if (clientLazy.isInitialized()) {
+            client.http.connectionPool.evictAll()
+            client.config.hosts.networkChanged()
+            client.config.dns.forgetAll()
+        }
         if (dnsLazy.isInitialized()) dns.proxy.dropConnections()
     }
 

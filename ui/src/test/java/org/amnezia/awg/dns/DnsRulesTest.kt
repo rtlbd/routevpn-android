@@ -76,24 +76,20 @@ class DnsRulesTest {
     }
 
     @Test
-    fun encryptedDnsTakesRouteVpnIntoAnIncludeList() {
+    fun anIncludeListAlwaysHasRouteVpnItself() {
         val own = "io.example.own"
         val browser = TunnelApps.Included(listOf("com.example.browser"))
         val included = SplitTunnelRules.apply(config, browser)
-        assertSame(included, DnsRules.withOwnApp(included, own))
-        val encrypted = DnsRules.withOwnApp(DnsRules.apply(included, listOf(DnsProxy.ADDRESS)), own)
-        assertEquals(TunnelApps.Included(listOf("com.example.browser", own)), SplitTunnelRules.appsOf(encrypted))
-        assertSame(encrypted, DnsRules.withOwnApp(encrypted, own))
-        // Back to plain DNS: RouteVPN's own traffic goes past the tunnel again, as before.
-        val plain = DnsRules.withOwnApp(DnsRules.apply(encrypted, DnsRules.of(config)), own)
-        assertEquals(browser, SplitTunnelRules.appsOf(plain))
+        val withOwn = DnsRules.withOwnApp(included, own)
+        assertEquals(TunnelApps.Included(listOf("com.example.browser", own)), SplitTunnelRules.appsOf(withOwn))
+        assertSame(withOwn, DnsRules.withOwnApp(withOwn, own))
         // Every other config already carries RouteVPN's traffic.
         val all = DnsRules.apply(config, listOf(DnsProxy.ADDRESS))
         assertSame(all, DnsRules.withOwnApp(all, own))
         val excluded = SplitTunnelRules.apply(all, TunnelApps.Excluded(listOf("com.example.bank")))
         assertSame(excluded, DnsRules.withOwnApp(excluded, own))
         // The chosen app was removed: like any emptied include list, every app uses the VPN.
-        val left = SplitTunnelRules.withoutMissingApps(encrypted, own) { it == own }
+        val left = SplitTunnelRules.withoutMissingApps(withOwn, own) { it == own }
         assertEquals(TunnelApps.All, SplitTunnelRules.appsOf(left))
     }
 }

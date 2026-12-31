@@ -4,6 +4,7 @@
 package org.amnezia.awg.dns.proxy
 
 import java.io.ByteArrayOutputStream
+import java.net.InetAddress
 
 /*
  * The little of the DNS message format (RFC 1035, EDNS: RFC 6891) that forwarding needs. Messages
@@ -134,6 +135,35 @@ internal fun addressQuery(id: Int, host: String): ByteArray? {
     out.write(byteArrayOf(0, 0, TYPE_A.toByte(), 0, 1))
     return out.toByteArray().takeIf { it.questionEnd() > 0 }
 }
+
+/** The addresses of a name and how long they may be used, 5 minutes to an hour. */
+internal class FoundAddresses(val addresses: List<InetAddress>, val seconds: Long)
+
+/** The A records of the name this answer is about, or of the name its CNAMEs lead to, as addresses of [host]. */
+internal fun ByteArray.addressesOf(host: String): FoundAddresses? {
+    if (questionEnd() < 0 || rcode != RCODE_OK) return null
+    val records = records(questionEnd())?.filter { it.section == 1 } ?: return null
+    var name = readName(DNS_HEADER) ?: return null
+    var seconds = MAX_ADDRESS_SECONDS
+    repeat(MAX_CNAMES) {
+        val own = records.filter { readName(it.ownerAt) == name }
+        val addresses = own.filter { it.type == TYPE_A && it.dataLength == 4 }
+        val cname = own.firstOrNull { it.type == TYPE_CNAME }
+        for (record in addresses + listOfNotNull(cname)) seconds = minOf(seconds, ttl(record.ttlAt))
+        if (addresses.isNotEmpty()) {
+            return FoundAddresses(
+                addresses.map { InetAddress.getByAddress(host, copyOfRange(it.dataAt, it.dataAt + 4)) },
+                seconds.coerceAtLeast(MIN_ADDRESS_SECONDS),
+            )
+        }
+        name = cname?.let { readName(it.dataAt) } ?: return null
+    }
+    return null
+}
+
+private const val MAX_CNAMES = 8
+private const val MIN_ADDRESS_SECONDS = 300L
+private const val MAX_ADDRESS_SECONDS = 3600L
 
 /** A query an app sent, and the answers made for it. */
 internal class DnsQuery private constructor(val message: ByteArray, val questionEnd: Int, private val opt: DnsRecord?) {

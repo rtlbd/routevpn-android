@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonElement
 import org.amnezia.awg.account.api.ApiResult
 import org.amnezia.awg.account.api.AppConfigDto
 
@@ -46,6 +47,7 @@ import org.amnezia.awg.account.api.AppConfigDto
  *
  * @param fetch the raw call (`AccountRepository.appConfig`).
  * @param clock monotonic milliseconds (SystemClock.elapsedRealtime on Android).
+ * @param onApiHosts gets the `api` block of every answer (`ApiHosts.learn`).
  * @param wallClock epoch milliseconds, for the age of the stored flag.
  */
 class AppInfoRepository(
@@ -56,6 +58,7 @@ class AppInfoRepository(
     private val log: (String, Throwable?) -> Unit = { _, _ -> },
     private val rule: GooglePlayRule? = null,
     private val wallClock: () -> Long = System::currentTimeMillis,
+    private val onApiHosts: (JsonElement?) -> Unit = {},
 ) {
     private class Fetched(val sequence: Long, val at: Long, val result: ApiResult<AppConfigDto>)
 
@@ -147,6 +150,7 @@ class AppInfoRepository(
         val localSwitching = AppFeatures.localSwitching(config.features)
         // First: an answer that turns it off counts at once, whatever the store does.
         liveLocalSwitching.value = localSwitching
+        onApiHosts(config.api)
         try {
             store.setLocalSwitching(StoredFlag(localSwitching, wallClock()))
             store.update(config.links, config.about, config.login, config.home, config.pages)

@@ -20,6 +20,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import org.amnezia.awg.pages.AppPage
+import org.amnezia.awg.account.api.StoredApiHosts
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -250,5 +251,17 @@ class AppInfoStoreTest {
         store.setLocalSwitching(StoredFlag(false, 6L))
         assertEquals(StoredFlag(false, 6L), store.localSwitching.first())
         assertEquals(before, store.get())
+    }
+
+    @Test
+    fun theApiDomainsAreKeptApartFromTheTexts() = runBlocking {
+        val store = store()
+        assertEquals(StoredApiHosts(), store.apiHosts())
+        val hosts = StoredApiHosts(listOf("a.example.com", "b.example.com"), "https://b.example.com/", 5L)
+        store.setApiHosts { hosts }
+        store.update(json("""{"renew":"https://example.com/renew"}"""), null)
+        assertEquals(hosts, store.apiHosts())
+        store.setApiHosts { hosts.copy(used = null, usedSince = 0) }
+        assertEquals(hosts.copy(used = null, usedSince = 0), store.apiHosts())
     }
 }

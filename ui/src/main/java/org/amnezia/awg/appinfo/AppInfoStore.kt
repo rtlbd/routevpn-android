@@ -24,6 +24,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
+import org.amnezia.awg.account.api.StoredApiHosts
 import org.amnezia.awg.pages.PageParser
 import java.io.IOException
 
@@ -42,7 +43,8 @@ import java.io.IOException
  *
  * A second key holds the [AppBanner.identity] of the VPN screen's banner the user closed last. Two
  * more hold the last answer's `features.local_switching` and when it came ([StoredFlag]); the Core
- * sends the same value to everybody, so sign-out keeps it like the rest.
+ * sends the same value to everybody, so sign-out keeps it like the rest. The last three hold the API's
+ * domains ([StoredApiHosts]).
  *
  * Never used for the forced-update decision: it holds no version fields.
  */
@@ -70,6 +72,26 @@ class AppInfoStore(
         dataStore.edit {
             it[LOCAL_SWITCHING] = flag.on
             it[LOCAL_SWITCHING_AT] = flag.atMillis
+        }
+    }
+
+    /** The API's domains as last stored; none when there are none or they cannot be read. */
+    suspend fun apiHosts(): StoredApiHosts = preferences().map { prefs ->
+        StoredApiHosts(
+            names = prefs[API_HOSTS].orEmpty().split(' ').filter(String::isNotEmpty),
+            used = prefs[API_HOST_USED],
+            usedSince = prefs[API_HOST_USED_SINCE] ?: 0,
+        )
+    }.first()
+
+    /** Stores [hosts], read when it is this write's turn, so that the last change always wins. */
+    suspend fun setApiHosts(hosts: () -> StoredApiHosts) {
+        dataStore.edit {
+            val value = hosts()
+            it[API_HOSTS] = value.names.joinToString(" ")
+            val used = value.used
+            if (used == null) it.remove(API_HOST_USED) else it[API_HOST_USED] = used
+            it[API_HOST_USED_SINCE] = value.usedSince
         }
     }
 
@@ -160,6 +182,10 @@ class AppInfoStore(
 
         private val LOCAL_SWITCHING = booleanPreferencesKey("local_switching")
         private val LOCAL_SWITCHING_AT = longPreferencesKey("local_switching_at")
+
+        private val API_HOSTS = stringPreferencesKey("api_hosts")
+        private val API_HOST_USED = stringPreferencesKey("api_host_used")
+        private val API_HOST_USED_SINCE = longPreferencesKey("api_host_used_since")
 
         private const val VERSION = 1
         private const val FIELD_VERSION = "v"

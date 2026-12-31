@@ -74,6 +74,16 @@ class AppInfoRepositoryTest {
     )
 
     @Test
+    fun theApiDomainsOfEachLiveAnswerAreHandedOn() = runBlocking {
+        val api = json("""{"hosts":["a.example.com"]}""")
+        val given = mutableListOf<JsonElement?>()
+        answer = { ApiResult.Success(withBlocks(minVersion = 1).copy(api = api)) }
+        val repository = AppInfoRepository({ answer() }, store(), clock = { clock }, ttlMillis = 60_000, onApiHosts = { given += it })
+        repeat(2) { repository.appConfig() }
+        assertEquals(listOf<JsonElement?>(api), given)
+    }
+
+    @Test
     fun concurrentCallersShareOneCall() = runBlocking {
         val entered = CompletableDeferred<Unit>()
         val gate = CompletableDeferred<ApiResult<AppConfigDto>>()

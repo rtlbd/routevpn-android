@@ -27,7 +27,7 @@ android {
         versionCode = providers.gradleProperty("amneziawgVersionCode").get().toInt()
         versionName = providers.gradleProperty("amneziawgVersionName").get()
         buildConfigField("int", "MIN_SDK_VERSION", minSdk.toString())
-        // RouteVPN API address and its SPKI pins (comma-separated "sha256/..."), from Gradle
+        // RouteVPN API addresses and their SPKI pins (comma-separated "sha256/..."), from Gradle
         // properties so no environment is hard-coded. Empty: debug builds use the in-app mock API,
         // release builds have no account features. Not secrets: both end up in the APK anyway.
         // Both are checked here so a bad value fails the build instead of every app start.
@@ -116,15 +116,18 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
 }
 
-/** `routevpnApiBaseUrl`: empty, or an https:// URL (http:// only for localhost, as the app allows). */
+/**
+ * `routevpnApiBaseUrl`: empty, or comma-separated https:// URLs (http:// only for localhost, as the
+ * app allows) of the same Core, the main one first.
+ */
 fun apiBaseUrl(value: String): String {
-    val url = value.trim()
-    if (url.isEmpty()) return url
+    if (value.isBlank()) return ""
     val local = Regex("^http://(localhost|127\\.0\\.0\\.1)(:[0-9]+)?(/.*)?$")
-    require(Regex("^https://[^/\\s]+(/\\S*)?$").matches(url) || local.matches(url)) {
-        "routevpnApiBaseUrl must be an https:// URL"
+    val urls = value.split(',').map { it.trim() }
+    require(urls.all { Regex("^https://[^/\\s]+(/\\S*)?$").matches(it) || local.matches(it) }) {
+        "routevpnApiBaseUrl must be https:// URLs"
     }
-    return url
+    return urls.joinToString(",")
 }
 
 /**

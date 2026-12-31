@@ -65,14 +65,14 @@ one; `python3 scripts/ci/release_tool.py check-version --tag v<version>` prints 
 ## RouteVPN API address
 
 The account layer (`ui/.../account/`) reads its server from Gradle properties.
-`routevpnApiBaseUrl` is set in the committed `gradle.properties` (`https://api.rtlbd.com`);
+`routevpnApiBaseUrl` is set in the committed `gradle.properties` (three domains of the same Core);
 `routevpnApiPins` is optional, passed with `-P` or set in `~/.gradle/gradle.properties`. A `-P`
 value overrides the committed one.
 
 | Property | Meaning |
 |---|---|
-| `routevpnApiBaseUrl` | API origin, e.g. `https://api.rtlbd.com` (`/v1/` is appended). HTTPS only |
-| `routevpnApiPins` | Comma-separated SPKI pins `sha256/…` for that host: none, or at least two (primary and backup) |
+| `routevpnApiBaseUrl` | API origins, comma-separated, the main one first, e.g. `https://routevpn.net,https://api.rtlbd.com` (`/api/v1/` is appended). HTTPS only. All of them must be the same Core ([API domains](../api/core-api.md#api-domains)); a build with one uses no other. **Never remove one from service that a released app has built in** |
+| `routevpnApiPins` | Comma-separated SPKI pins `sha256/…` for those hosts: none, or at least two (primary and backup) |
 
 `routevpnApiBaseUrl` and `routevpnApiPins` are checked when Gradle configures the `:ui` project: a
 non-https address, a single pin or a malformed pin fails the build instead of every app start.

@@ -11,6 +11,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import org.amnezia.awg.account.api.ApiHostInterceptor.Companion.withHosts
 import org.amnezia.awg.account.network.NetworkProfileApi
 import org.amnezia.awg.account.session.RefreshResult
 import org.amnezia.awg.account.session.SessionManager
@@ -18,12 +19,16 @@ import org.amnezia.awg.account.session.TokenRefresher
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.io.IOException
+import java.net.InetAddress
+import java.net.Socket
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLSocketFactory
 
 /**
  * @property baseUrl the API origin, e.g. `https://api.example.com/`; `/api/v1/` is appended.
- * @property pins SPKI pins for the API host (`sha256/…`): none, or at least two (primary and
+ * @property pins SPKI pins for the built-in API domains (`sha256/…`): none, or at least two (primary and
  *   backup), so that one certificate change cannot lock every user out.
+ * @property hosts the domains requests go to, [baseUrl] one of them (see [ApiHostInterceptor]).
  * @property testInterceptor answers requests itself instead of the network (debug mock only).
  */
 class ApiConfig(
@@ -31,6 +36,9 @@ class ApiConfig(
     val pins: List<String> = emptyList(),
     val userAgent: String,
     val testInterceptor: Interceptor? = null,
+    val hosts: ApiHosts = ApiHosts(listOf(baseUrl)),
+    val dns: ApiDns = ApiDns(),
+    val log: (String, Throwable?) -> Unit = { _, _ -> },
 )
 
 /** Builds the OkHttp clients and Retrofit services of the RouteVPN API. */
@@ -61,17 +69,18 @@ object ApiClientFactory {
     internal fun refreshClient(config: ApiConfig, base: OkHttpClient): OkHttpClient = base.newBuilder()
         .connectionPool(ConnectionPool(0, 1, TimeUnit.MILLISECONDS))
         .withUserAgent(config)
+        .withHosts(config, base.connectionPool)
         .withTestInterceptor(config)
         .build()
 
     /**
-     * The API, with [session] adding the access token and refreshing it on 401. A `GET` that fails
-     * on a stale connection is sent once more ([GetRetryInterceptor]); other methods never are.
+     * The API, with [session] adding the access token and refreshing it on 401. A domain
+     * that cannot be reached leaves the request to the next one ([ApiHostInterceptor]).
      */
     fun routeApi(config: ApiConfig, session: SessionManager, base: OkHttpClient = baseClient(config)): RouteApi {
         val client = base.newBuilder()
-            .addInterceptor(GetRetryInterceptor(base.connectionPool))
             .withUserAgent(config)
+            .withHosts(config, base.connectionPool)
             .addInterceptor(session)
             .authenticator(session)
             .withTestInterceptor(config)
@@ -82,25 +91,52 @@ object ApiClientFactory {
     /**
      * Timeouts and pinning shared by every client, and the connection pool of all but the token
      * refresh ([refreshClient]). OkHttp's own retry stays off so that no `POST` is ever sent twice;
-     * `GET`s get one retry from [GetRetryInterceptor].
+     * what may be sent again is up to [ApiHostInterceptor]. A blocked domain often accepts the
+     * connection and stays silent in the TLS handshake, so that has its own, short timeout.
      */
     fun baseClient(config: ApiConfig): OkHttpClient {
         val builder = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(CONNECT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)
             .callTimeout(40, TimeUnit.SECONDS)
             .retryOnConnectionFailure(false)
+            .dns(config.dns)
         if (config.pins.isNotEmpty()) {
             require(config.pins.size >= 2) { "pin at least two keys (primary and backup)" }
             require(config.pins.all { it.startsWith("sha256/") }) { "pins must be sha256/… SPKI hashes" }
-            val host = apiUrl(config.baseUrl).host
             builder.certificatePinner(
-                CertificatePinner.Builder().apply { config.pins.forEach { add(host, it) } }.build()
+                CertificatePinner.Builder().apply {
+                    for (host in config.hosts.builtIn) config.pins.forEach { add(host.host, it) }
+                }.build()
             )
         }
-        return builder.build()
+        val client = builder.build()
+        val trust = checkNotNull(client.x509TrustManager) { "no trust manager" }
+        return client.newBuilder().sslSocketFactory(HandshakeTimeout(client.sslSocketFactory), trust).build()
     }
+
+    /**
+     * Sockets that give up when the server is silent for [HANDSHAKE_SECONDS]. OkHttp sets the read
+     * timeout of the client once the handshake is done.
+     */
+    private class HandshakeTimeout(private val real: SSLSocketFactory) : SSLSocketFactory() {
+        override fun createSocket(socket: Socket, host: String, port: Int, autoClose: Boolean): Socket =
+            real.createSocket(socket, host, port, autoClose).apply { soTimeout = HANDSHAKE_SECONDS * 1000 }
+
+        override fun getDefaultCipherSuites(): Array<String> = real.defaultCipherSuites
+        override fun getSupportedCipherSuites(): Array<String> = real.supportedCipherSuites
+        override fun createSocket(host: String, port: Int): Socket = throw UnsupportedOperationException()
+        override fun createSocket(host: String, port: Int, local: InetAddress, localPort: Int): Socket =
+            throw UnsupportedOperationException()
+        override fun createSocket(host: InetAddress, port: Int): Socket = throw UnsupportedOperationException()
+        override fun createSocket(host: InetAddress, port: Int, local: InetAddress, localPort: Int): Socket =
+            throw UnsupportedOperationException()
+    }
+
+    /** Short enough that a call can try several domains, long enough for a slow mobile network. */
+    private const val CONNECT_SECONDS = 5L
+    private const val HANDSHAKE_SECONDS = 6
 
     private fun retrofit(config: ApiConfig, client: OkHttpClient): Retrofit = Retrofit.Builder()
         .baseUrl(apiUrl(config.baseUrl))
