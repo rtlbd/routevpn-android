@@ -71,7 +71,7 @@ value overrides the committed one.
 
 | Property | Meaning |
 |---|---|
-| `routevpnApiBaseUrl` | API origins, comma-separated, the main one first, e.g. `https://routevpn.net,https://api.rtlbd.com` (`/api/v1/` is appended). HTTPS only. All of them must be the same Core ([API domains](../api/core-api.md#api-domains)); a build with one uses no other. **Never remove one from service that a released app has built in** |
+| `routevpnApiBaseUrl` | API origins, comma-separated, the main one first, e.g. `https://api.routevpn.net,https://api.rtlbd.com` (`/api/v1/` is appended). HTTPS only. All of them must be the same Core ([API domains](../api/core-api.md#api-domains)); a build with one uses no other. **Never remove one from service that a released app has built in** |
 | `routevpnApiPins` | Comma-separated SPKI pins `sha256/…` for those hosts: none, or at least two (primary and backup) |
 
 `routevpnApiBaseUrl` and `routevpnApiPins` are checked when Gradle configures the `:ui` project: a

@@ -12,7 +12,7 @@ the app never uses.
 
 ## Transport
 
-- Base URLs: `routevpnApiBaseUrl` in `gradle.properties` (`https://routevpn.net`,
+- Base URLs: `routevpnApiBaseUrl` in `gradle.properties` (`https://api.routevpn.net`,
   `https://api.rtlbd.com`, `https://cdn-rv.imzami.com`), all of them the same Core; see
   [API domains](#api-domains). The app appends `/api/v1/` (`ApiClientFactory.apiUrl`). HTTPS only; plain HTTP only to `localhost` /
   `127.0.0.1` in tests.
