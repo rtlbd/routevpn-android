@@ -101,6 +101,7 @@ object ApiClientFactory {
             .writeTimeout(20, TimeUnit.SECONDS)
             .callTimeout(40, TimeUnit.SECONDS)
             .retryOnConnectionFailure(false)
+            .followRedirects(false)
             .dns(config.dns)
         if (config.pins.isNotEmpty()) {
             require(config.pins.size >= 2) { "pin at least two keys (primary and backup)" }

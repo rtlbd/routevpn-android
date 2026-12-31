@@ -50,7 +50,10 @@ itself: `account/api/ApiHosts` (which ones, in what order) and `ApiHostIntercept
 - **Next domain** when one has no address, no connection within 5 s, no TLS handshake (6 s of
   silence) or another name's certificate. A request other than `GET` moves on only while it was
   not sent; once it was, the failure is the caller's. A `GET` that lost its connection goes to the
-  same domain once more, then to the next. Any HTTP answer, `4xx` and `5xx` too, is the answer.
+  same domain once more, then to the next. Any other HTTP
+  answer, `4xx` and `5xx` too, is the answer, except Cloudflare's own for a domain that does not
+  lead to the Core: 521, 523, 525, 526, 530 and redirects (never followed). The Core has not seen
+  such a request, so every request moves on.
 - **All failed:** `ApiDns` asks 1.1.1.1, 8.8.8.8 and 9.9.9.9 over DNS over HTTPS (for the API's names
   only). Domains with other addresses than the phone's DNS gave get one more try.
 - **No internet:** a domain counts as failed only once another one answered, so nothing changes.

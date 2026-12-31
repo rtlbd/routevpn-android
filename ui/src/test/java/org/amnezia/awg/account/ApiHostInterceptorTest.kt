@@ -128,6 +128,19 @@ class ApiHostInterceptorTest {
     }
 
     @Test
+    fun anAnswerThatIsNotTheCoresLeavesTheRequestToTheNext() {
+        for (code in listOf(308, 525)) {
+            val first = server().apply { enqueue(MockResponse().setResponseCode(code).setHeader("Location", "/api/v1/vpn/connect")) }
+            val second = server().apply { enqueue(MockResponse().setBody("ok")) }
+            assertEquals("200 ok", api(first.base(), second.base()).post())
+            assertEquals(1, first.requestCount)
+        }
+        // The Core may have the request after this one.
+        val slow = server().apply { enqueue(MockResponse().setResponseCode(524)) }
+        assertEquals("524 ", api(slow.base(), nothing()).post())
+    }
+
+    @Test
     fun aCertificateOfAnotherNameLeavesTheRequestToTheNext() {
         val fake = server(TestTls.otherServer)
         val real = server(TestTls.goodServer).apply { enqueue(MockResponse().setBody("ok")) }
