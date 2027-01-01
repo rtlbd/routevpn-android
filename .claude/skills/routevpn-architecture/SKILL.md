@@ -47,7 +47,7 @@ description: Architecture of the RouteVPN Android app and where new code goes - 
   `Application.getAccount().networkProfiles`); plus `org.amnezia.awg.appinfo` (`AppInfoRepository`, the only caller
   of the public `GET /app/config`: version check, and the admin-set links and "about" texts kept
   in their own DataStore `app_info` as `AppInfo`; a null link means "hide that entry"; `GooglePlayRule` filters it for the `googleplay` build, so screens never ask which build it is) and `org.amnezia.awg.pages` (`PageRepository`, the only caller of `GET /app/pages/{page}`: FAQ, privacy, terms, DataStore `app_pages`). The API is the RouteVPN Core API (`docs/api/core-api.md`; its OpenAPI document in `rtlbd/routevpn-core` is the contract); `gradle.properties` sets
-  `routevpnApiBaseUrl=https://api.rtlbd.com`; debug builds with it empty
+  `routevpnApiBaseUrl` (several domains of one Core, `account/api/ApiHosts`); debug builds with it empty
   (`-ProutevpnApiBaseUrl=`, as `scripts/ci/emulator-run.sh` does) use `MockBackendInterceptor`, which implements every endpoint. Results are
   `ApiResult`; map them to text with `ui/ApiErrorMessages` (strings in `strings_errors.xml`).
 - RouteVPN screens: `launch/LaunchActivity` is the launcher (routes with `LaunchRouter`); login in

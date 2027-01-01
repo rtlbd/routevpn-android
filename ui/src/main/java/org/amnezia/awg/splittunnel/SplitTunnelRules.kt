@@ -21,9 +21,9 @@ import java.util.Locale
  *
  * - in EXCLUDE mode RouteVPN's own traffic (account API) keeps using the VPN, as the
  *   vpn-lifecycle rule "never exclude the app itself" asks;
- * - in INCLUDE mode RouteVPN is not added either, so its own API calls go outside the tunnel, as
- *   they do while the VPN is off. The exception is encrypted DNS, which RouteVPN sends for every
- *   app: `DnsRules.withOwnApp` adds RouteVPN when such a config is saved.
+ * - in INCLUDE mode `DnsRules.withOwnApp` adds RouteVPN when the config is saved: its API calls
+ *   then get through where the network blocks the API, and so does the encrypted DNS it sends for
+ *   every app.
  *
  * Server lines: the RouteVPN Core does not send per-app lines, and any it sends anyway are dropped
  * ([apply]), like a `PrivateKey` in `RouteConfig.withPrivateKey`: only this phone's setting decides.
@@ -115,7 +115,7 @@ object SplitTunnelRules {
      * [config] without the apps [isInstalled] says are missing, or [config] itself when every
      * listed app is installed (or none is listed). An include list that ends up empty becomes
      * "every app uses the VPN", like an empty choice in [resolve]; so does one with only
-     * [ownPackage] left, which is there for encrypted DNS.
+     * [ownPackage] left.
      */
     @Throws(BadConfigException::class, IOException::class)
     fun withoutMissingApps(

@@ -124,9 +124,10 @@ KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").app
   expiry plan; a wrong pin bricks login for every user. Never pin on the VPN data path (the engine
   authenticates by public key).
 - Timeouts, no automatic retry on non-idempotent requests, and no tokens in URLs/query strings.
-  OkHttp's `retryOnConnectionFailure` stays off; only a `GET` that failed on the connection is
-  sent once more (`account/api/GetRetryInterceptor`, not for TLS errors or a wrong pin). Never
-  extend it to `POST`/`PATCH`/`DELETE`.
+  OkHttp's `retryOnConnectionFailure` stays off; only `account/api/ApiHostInterceptor`
+  sends again: any request to the API's next domain while it was not sent yet (no connection, or TLS
+  did not prove the domain), and a `GET` also after that. Never extend the second to
+  `POST`/`PATCH`/`DELETE`. Domain names from the Core are checked (`ApiHosts`) and never logged.
 - Server-supplied configs are untrusted input: parse with `Config.parse()` and surface
   `BadConfigException` through `ErrorMessages`; never execute or eval anything from the payload.
 - With Always-on lockdown, API calls only work while the tunnel is up (see `vpn-lifecycle`).

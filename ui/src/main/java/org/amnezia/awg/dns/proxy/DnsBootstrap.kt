@@ -25,13 +25,11 @@ internal class DnsBootstrap(
     private val servers: suspend () -> List<String>,
     private val tuning: DnsProxyTuning,
 ) {
-    private class Found(val addresses: List<InetAddress>, val seconds: Long)
-
     private val fixed = server.ips.mapNotNull(::ipv4).ifEmpty { listOfNotNull(ipv4(server.host)) }
         .map { InetAddress.getByAddress(server.host, it) }
     private val lookup = Mutex()
     private val lock = Any()
-    private var found: Found? = null
+    private var found: FoundAddresses? = null
     private var foundAt = 0L
     private var generation = 0
 
@@ -62,7 +60,7 @@ internal class DnsBootstrap(
         found = null
     }
 
-    private suspend fun ask(): Found {
+    private suspend fun ask(): FoundAddresses {
         val usable = servers().filter { it != DnsProxy.ADDRESS }.mapNotNull(::ipv4)
         for (address in usable.ifEmpty { FALLBACK.mapNotNull(::ipv4) }.take(MAX_SERVERS)) {
             try {
@@ -74,7 +72,7 @@ internal class DnsBootstrap(
         throw UnknownHostException("DNS server")
     }
 
-    private fun askServer(dns: InetAddress): Found? {
+    private fun askServer(dns: InetAddress): FoundAddresses? {
         val query = addressQuery(random.nextInt(0x10000), server.host)?.let(DnsQuery::parse) ?: return null
         DatagramSocket().use { socket ->
             // Connected: the system drops packets from any other address or port.
@@ -89,40 +87,15 @@ internal class DnsBootstrap(
                 packet.length = MAX_PACKET
                 socket.receive(packet)
                 val answer = packet.data.copyOf(packet.length)
-                if (query.isAnsweredBy(answer) && answer.u16(0) == query.message.u16(0)) return read(answer)
+                if (query.isAnsweredBy(answer) && answer.u16(0) == query.message.u16(0)) return answer.addressesOf(server.host)
             }
         }
-    }
-
-    /** The A records of the server's name, or of the name its CNAMEs lead to. */
-    private fun read(answer: ByteArray): Found? {
-        if (answer.rcode != RCODE_OK) return null
-        val records = answer.records(answer.questionEnd())?.filter { it.section == 1 } ?: return null
-        var name = answer.readName(DNS_HEADER) ?: return null
-        var seconds = MAX_SECONDS
-        repeat(MAX_CNAMES) {
-            val own = records.filter { answer.readName(it.ownerAt) == name }
-            val addresses = own.filter { it.type == TYPE_A && it.dataLength == 4 }
-            val cname = own.firstOrNull { it.type == TYPE_CNAME }
-            for (record in addresses + listOfNotNull(cname)) seconds = minOf(seconds, answer.ttl(record.ttlAt))
-            if (addresses.isNotEmpty()) {
-                return Found(
-                    addresses.map { InetAddress.getByAddress(server.host, answer.copyOfRange(it.dataAt, it.dataAt + 4)) },
-                    seconds.coerceAtLeast(MIN_SECONDS),
-                )
-            }
-            name = cname?.let { answer.readName(it.dataAt) } ?: return null
-        }
-        return null
     }
 
     private companion object {
         val FALLBACK = listOf("1.1.1.1", "9.9.9.9")
         const val MAX_SERVERS = 4
-        const val MAX_CNAMES = 8
         const val MAX_PACKET = 1500
-        const val MIN_SECONDS = 300L
-        const val MAX_SECONDS = 3600L
         val random = SecureRandom()
 
         /** The bytes of an IPv4 address; null for anything else (`InetAddress` would look names up). */

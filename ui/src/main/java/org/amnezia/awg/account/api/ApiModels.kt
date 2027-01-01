@@ -289,6 +289,7 @@ data class AppConfigDto(
     val home: JsonElement? = null,
     val pages: JsonElement? = JsonObject(emptyMap()),
     val features: JsonElement? = null,
+    val api: JsonElement? = null,
 ) {
     // Links and texts are public, but full responses are never logged (secure-config-storage).
     override fun toString() = "AppConfigDto(min_version_code=$minVersionCode, latest_version_code=$latestVersionCode)"

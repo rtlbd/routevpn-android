@@ -115,10 +115,9 @@ every build). Screen: Menu → "Split tunnelling" (`SplitTunnelActivity`).
   `ExcludedApplications`/`IncludedApplications` line goes into `[Interface]`. Uninstalled (or, on API
   30+, invisible) apps, malformed names and RouteVPN's own package are never listed: GoBackend calls
   `addDisallowedApplication`/`addAllowedApplication` without catching `NameNotFoundException`, so one
-  missing app would stop the tunnel from coming up. In INCLUDE mode RouteVPN's own API calls
-  therefore go outside the tunnel (as while the VPN is off), except with encrypted DNS: then every
-  save in `RouteTunnel` adds RouteVPN to the list (`DnsRules.withOwnApp`), because it asks the DNS
-  server for the chosen apps.
+  missing app would stop the tunnel from coming up. In INCLUDE mode every
+  save in `RouteTunnel` then adds RouteVPN itself (`DnsRules.withOwnApp`): its API calls get through
+  where the API's domains are blocked, and it asks the encrypted DNS server for the chosen apps.
 - **Connect:** `VpnController` reads `SplitTunnelSource` at every connect and `RouteConfig.build`
   adds the line; the saved config carries it, so the tile, Always-on, restore after restart and the
   network-change reconnect follow the same rules without reading the setting.

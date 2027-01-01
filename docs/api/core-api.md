@@ -12,10 +12,11 @@ the app never uses.
 
 ## Transport
 
-- Base URL: `routevpnApiBaseUrl` in `gradle.properties` (`https://api.rtlbd.com`). The app
-  appends `/api/v1/` (`ApiClientFactory.apiUrl`). HTTPS only; plain HTTP only to `localhost` /
+- Base URLs: `routevpnApiBaseUrl` in `gradle.properties` (`https://api.routevpn.net`,
+  `https://api.rtlbd.com`, `https://cdn-rv.imzami.com`), all of them the same Core; see
+  [API domains](#api-domains). The app appends `/api/v1/` (`ApiClientFactory.apiUrl`). HTTPS only; plain HTTP only to `localhost` /
   `127.0.0.1` in tests.
-- The API hostname is behind Cloudflare and serves only `/api/` and `/healthz`; the admin API
+- The API hostnames are behind Cloudflare and serves only `/api/` and `/healthz`; the admin API
   and the dashboard's cookie sign-in are not available there. The app sends no
   `X-Token-Transport` header: tokens travel in JSON bodies.
 - No certificate pinning: Cloudflare manages the edge certificate and may change it at any time.
@@ -28,12 +29,37 @@ the app never uses.
 - Unknown JSON fields are ignored (`ignoreUnknownKeys`): the Core adds fields within v1.
   The Core itself rejects unknown fields in requests, so the app sends only fields of the spec.
 - Retries: OkHttp's own retry is off (`retryOnConnectionFailure(false)`), so no `POST` is ever
-  sent twice. A `GET` that fails on the connection (reset, closed, timed out; not TLS, not a
-  failed token refresh) is sent once more after the pooled connections are dropped
-  (`GetRetryInterceptor`), within the same 40 s call timeout. The pool is also dropped when the network changes and when the RouteVPN
+  sent twice. What may be sent again is up to `ApiHostInterceptor` (next section), within the 40 s
+  call timeout. The pool is also dropped when the network changes and when the RouteVPN
   tunnel goes up or down (`AccountContainer.dropApiConnections`, from `Application`): a
   connection opened on the previous network would otherwise fail the next request, which the
   screens showed as "No internet connection" although the phone was online.
+
+## API domains
+
+A network may block a domain of the API. The app knows several (Core ADR-0063) and moves on by
+itself: `account/api/ApiHosts` (which ones, in what order) and `ApiHostInterceptor` (when).
+
+- **List:** `api.hosts` of `GET app/config`, in the Core's order, then the built-in domains it does
+  not name. The Core can add and reorder, never remove a built-in one. Kept in the `app_info`
+  DataStore, also after sign-out. A block that is missing, null or without a valid name changes
+  nothing. A build with one address in `routevpnApiBaseUrl` (staging) or with certificate pins uses
+  its built-in ones only.
+- **Order:** the domain that answered last, the rest in list order, those that failed within 10
+  minutes last. The main one (the first) gets another try after an hour.
+- **Next domain** when one has no address, no connection within 5 s, no TLS handshake (6 s of
+  silence) or another name's certificate. A request other than `GET` moves on only while it was
+  not sent; once it was, the failure is the caller's. A `GET` that lost its connection goes to the
+  same domain once more, then to the next. Any other HTTP
+  answer, `4xx` and `5xx` too, is the answer, except Cloudflare's own for a domain that does not
+  lead to the Core: 521, 523, 525, 526, 530 and redirects (never followed). The Core has not seen
+  such a request, so every request moves on.
+- **All failed:** `ApiDns` asks 1.1.1.1, 8.8.8.8 and 9.9.9.9 over DNS over HTTPS (for the API's names
+  only). Domains with other addresses than the phone's DNS gave get one more try.
+- **No internet:** a domain counts as failed only once another one answered, so nothing changes.
+- **Logs** name a domain by its number only.
+- With split tunnelling "only selected apps", RouteVPN itself uses the VPN too
+  (`DnsRules.withOwnApp`), so its calls work through the tunnel where the domains are blocked.
 
 ## Sessions
 
@@ -61,7 +87,7 @@ The user stays signed in unless the Core itself refuses the refresh token:
 
 - A request that has no access token yet (after an app restart) is not sent when the refresh fails:
   it ends with `SessionRefreshException`, which `apiCall` turns into `NetworkError` (no answer) or
-  `UnexpectedResponse` without a status (any answer), both with "Retry". `GetRetryInterceptor` does
+  `UnexpectedResponse` without a status (any answer), both with "Retry". `ApiHostInterceptor` does
   not repeat it. A request that was sent and got a `401` ends with that `401`; the screens show it
   as a passing problem while the session exists (`ConnectErrorRouting.shown`).
 - A refresh that failed counts for every request sent before it failed: they do not refresh again
@@ -561,7 +587,7 @@ or `{card_code}` (a card the account redeemed) for card accounts (wrong: `422 in
 ## App config
 
 `GET app/config?platform=android` → `{platform, min_version_code, latest_version_code,
-update_url, links, about, login, home, pages, features?}`:
+update_url, links, about, login, home, pages, features?, api?}`:
 
 ```json
 {"data": {"platform": "android", "min_version_code": 10, "latest_version_code": 12, "update_url": "https://…",
@@ -626,6 +652,7 @@ update_url, links, about, login, home, pages, features?}`:
   website, FAQ, privacy and terms links and the links of the notice and the banners from everything
   `AppInfoRepository` hands out, and replaces `update_url` by the app's page on Google Play. Support
   stays, so its address must not be a page that sells plans.
+- **API domains.** `api: {hosts}` or null: see [API domains](#api-domains).
 - **Features.** `features.prepare_connect` (optional): `POST vpn/connect` accepts `prepare`; read
   through `AppInfoRepository.prepareConnect()`, which waits for an answer. `features.local_switching` (optional; `true` only when the Core runs
   `VPN_FLEET_MODE=all`) is read like the links (`appinfo/AppFeatures`): a missing or malformed
