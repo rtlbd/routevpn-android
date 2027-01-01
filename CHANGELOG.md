@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.3.12]
+
 ### Added
 - The app knows several addresses of the RouteVPN service. When a network blocks one, it goes on with
   the next by itself, and learns new ones from the service. A payment, a card or a connect is never
